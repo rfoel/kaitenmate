@@ -3,8 +3,9 @@
 // Infra do Kaitenmate (SST v4, AWS, serverless):
 // - site estático (S3 + CloudFront) em kaitenmate.com (www redireciona)
 // - online por API Gateway WebSocket + Lambda em ws.kaitenmate.com
-// - uma única tabela DynamoDB (single-table design) para salas e conexões,
-//   que somem sozinhas após 1 dia sem uso
+// - uma única tabela DynamoDB (single-table design) para salas, conexões, contas e ranking
+//   (layout das chaves em server/app.ts); salas, códigos e sessões somem sozinhos (TTL)
+// - emails de login pelo Amazon SES, de noreply@kaitenmate.com
 const DOMAIN = 'kaitenmate.com';
 
 export default $config({
@@ -23,12 +24,17 @@ export default $config({
   async run() {
     const isProd = $app.stage === 'production';
 
-    // pk/sk genéricos: ROOM#<código>/ROOM e CONN#<conexão>/CONN (ver server/socket.ts)
+    // pk/sk genéricos (ROOM#…, USER#…, QUEUE…: ver server/app.ts)
     const table = new sst.aws.Dynamo('Table', {
-      fields: { pk: 'string', sk: 'string' },
+      fields: { pk: 'string', sk: 'string', lb: 'string', rating: 'number' },
       primaryIndex: { hashKey: 'pk', rangeKey: 'sk' },
+      // ranking: só os usuários com lb = "LB" (já jogaram ranqueada), ordenados pela nota
+      globalIndexes: { Leaderboard: { hashKey: 'lb', rangeKey: 'rating' } },
       ttl: 'expiresAt',
     });
+
+    // o domínio é verificado no SES uma vez (produção); outros stages reaproveitam a mesma identidade
+    const email = isProd ? new sst.aws.Email('Email', { sender: DOMAIN }) : sst.aws.Email.get('Email', DOMAIN);
 
     const socket = new sst.aws.ApiGatewayWebSocket('Socket', {
       domain: isProd ? `ws.${DOMAIN}` : undefined,
@@ -37,7 +43,7 @@ export default $config({
       handler: 'server/socket.handler',
       runtime: 'nodejs22.x' as const,
       memory: '512 MB' as const,
-      link: [table, socket],
+      link: [table, socket, email],
       // permissão para responder aos jogadores conectados
       permissions: [
         {

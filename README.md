@@ -9,6 +9,9 @@ npm install
 npm run dev        # jogo (http://localhost:5173) + servidor online (porta 8787), ambos recarregam sozinhos
 ```
 
+No `npm run dev` não sai email: o código de login aparece no terminal do servidor e já vem preenchido
+na tela (`DEV_LOGIN_CODES=1`). Contas, salas e ranking ficam na memória e somem ao reiniciar.
+
 ### Testar o online no seu computador
 
 1. `npm run dev`
@@ -26,7 +29,10 @@ Publicado em **https://kaitenmate.com** (online em `wss://ws.kaitenmate.com`), c
 npm run deploy     # = sst deploy --stage production
 ```
 
-Infra em `sst.config.ts`: site estático (S3 + CloudFront), API Gateway WebSocket + Lambda (`server/socket.ts`) e uma tabela DynamoDB única (single-table: `ROOM#<código>` e `CONN#<conexão>`).
+Infra em `sst.config.ts`: site estático (S3 + CloudFront), API Gateway WebSocket + Lambda (`server/socket.ts`),
+uma tabela DynamoDB única (salas, conexões, contas, sessões, fila e ranking; layout em `server/app.ts`)
+com o índice `Leaderboard`, e o Amazon SES para os emails de login (de `noreply@kaitenmate.com`, domínio
+verificado pelo SST no Route 53).
 
 ## Lançando uma versão nova
 
@@ -50,7 +56,8 @@ npm start                                        # porta em PORT (padrão 8787)
 ```
 
 Funciona em qualquer hospedagem que rode Node e aceite WebSocket (Render, Railway, Fly.io, um VPS…).
-As salas ficam na memória do servidor: reiniciar o servidor encerra as partidas em andamento.
+Salas, contas e ranking ficam na memória do servidor: reiniciar apaga tudo. Esse servidor não manda
+email (o código de login só aparece no log), então o login e o ranking são para a versão na AWS.
 
 ## Estrutura
 
@@ -58,6 +65,9 @@ As salas ficam na memória do servidor: reiniciar o servidor encerra as partidas
 - `src/engine/ai.ts` — IA (minimax com alpha-beta), roda num Web Worker.
 - `src/scene3d.ts` — cena 3D (Three.js): tabuleiro, peças, animações, câmera. Cores em `PAL`.
 - `src/audio.ts` — efeitos e música lo-fi sintetizados (Web Audio).
-- `src/net/` + `server/index.ts` — online: salas com código de 4 letras, servidor valida e aplica os lances.
+- `src/net/` — regras do online, puras: salas (`rooms.ts`), Elo e username (`rating.ts`), mensagens (`protocol.ts`).
+- `server/app.ts` — servidor online (salas, login por código, fila ranqueada, ranking), igual no Node local
+  (`server/index.ts`, memória) e na Lambda (`server/socket.ts`, DynamoDB + SES).
+- `src/i18n.ts` — textos em inglês (padrão) e português.
 - `src/textures.ts` — texturas e imagens geradas por código (arroz, nori, aquarela, céu, papel).
 - `public/` — favicon, ícones, manifesto (instalar como app), imagem de prévia (`og-image.png`), robots.txt.

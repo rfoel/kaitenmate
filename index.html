@@ -52,7 +52,7 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -65,6 +65,7 @@
             <button class="pill" data-d="medium" data-i18n="medium">Medium</button>
             <button class="pill" data-d="hard" data-i18n="hard">Hard</button>
           </div>
+          <button class="account-btn" id="btn-account"><span class="account-icon" id="account-icon"></span><span class="account-label" id="account-label"></span></button>
           <label class="lang-select">
             <span class="lang-icon" id="lang-icon"></span>
             <select id="lang" data-i18n-title="language"></select>
@@ -89,7 +90,7 @@
           <div class="player-card bottom" id="card-me">
             <div class="avatar" id="avatar-me"></div>
             <div class="who">
-              <div class="name" data-i18n="you">You</div>
+              <div class="name" id="name-me"></div>
               <div class="status" id="status-me"></div>
             </div>
             <div class="plates" id="plates-me" data-i18n-title="platesTitle"><span class="plate-icon"></span><span class="plates-n"></span></div>
@@ -109,6 +110,11 @@
 
           <div class="card online" id="online-card" hidden>
             <div id="online-idle">
+              <div class="card-title"><span class="chip chip-coral" id="chip-ranked"></span><span data-i18n="ranked"></span></div>
+              <div class="ranked-me" id="ranked-me"></div>
+              <button class="btn" id="btn-queue" data-i18n="playRanked"></button>
+              <button class="link-btn lb-link" id="btn-leaderboard" data-i18n="leaderboard"></button>
+              <div class="divider"></div>
               <div class="card-title" data-i18n="playWithFriend"></div>
               <button class="btn btn-sage" id="btn-create" data-i18n="createRoom"></button>
               <div class="or" data-i18n="orJoin"></div>
@@ -123,9 +129,18 @@
               <button class="btn btn-small btn-sage" id="btn-copy" data-i18n="copyLink"></button>
               <div class="card-sub waiting"><span class="dots"><span></span><span></span><span></span></span><span data-i18n="waitingOpponent"></span></div>
             </div>
+            <div id="online-queue" hidden>
+              <div class="card-title" data-i18n="findingOpponent"></div>
+              <div class="card-sub waiting"><span class="dots"><span></span><span></span><span></span></span><span id="queue-who"></span></div>
+              <button class="btn btn-small btn-ghost" id="btn-unqueue" data-i18n="cancel"></button>
+            </div>
             <div id="online-playing" hidden>
-              <div class="card-title"><span data-i18n="room"></span> <span id="room-code-2"></span></div>
+              <div class="card-title" id="playing-title"></div>
               <div class="card-sub" id="online-info"></div>
+              <div class="claim" id="claim" hidden>
+                <div class="card-sub" data-i18n="claimHint"></div>
+                <button class="btn btn-small btn-sage" id="btn-claim" data-i18n="claimWin"></button>
+              </div>
             </div>
             <div class="online-error" id="online-error"></div>
           </div>
@@ -160,6 +175,7 @@
         <div class="modal-emoji" id="modal-emoji"></div>
         <div class="modal-title" id="modal-title"></div>
         <div class="modal-sub" id="modal-sub"></div>
+        <div class="modal-rating" id="modal-rating"></div>
         <button class="btn" id="btn-again">Jogar de novo</button>
         <button class="btn btn-ghost" id="btn-modal-leave" data-i18n="leaveRoom" hidden></button>
       </div>
@@ -181,6 +197,54 @@
         <ol class="rules-list" id="rules-list"></ol>
         <button class="btn" id="btn-rules-ok" data-i18n="gotIt"></button>
         <div class="version-row"><span id="version-label"></span> · <button class="link-btn" id="btn-news" data-i18n="whatsNew"></button></div>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="account" role="dialog" aria-modal="true" aria-labelledby="account-title">
+      <div class="modal-card account-card">
+        <button class="icon-btn modal-close" id="btn-account-close" data-i18n-title="close"></button>
+        <div class="modal-emoji" id="account-art"></div>
+        <form class="acc-step" id="acc-email">
+          <div class="modal-title" data-i18n="signInTitle"></div>
+          <p class="acc-text" data-i18n="signInIntro"></p>
+          <input class="acc-input" id="in-email" type="email" autocomplete="email" required data-i18n-placeholder="emailPlaceholder" />
+          <button class="btn" type="submit" data-i18n="sendCode"></button>
+        </form>
+        <form class="acc-step" id="acc-code" hidden>
+          <div class="modal-title" data-i18n="checkEmail"></div>
+          <p class="acc-text" id="code-intro"></p>
+          <input class="acc-input code-input" id="in-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required />
+          <button class="btn" type="submit" data-i18n="verify"></button>
+          <div class="acc-links">
+            <button type="button" class="link-btn" id="btn-other-email" data-i18n="otherEmail"></button> ·
+            <button type="button" class="link-btn" id="btn-resend" data-i18n="resend"></button>
+          </div>
+        </form>
+        <form class="acc-step" id="acc-name" hidden>
+          <div class="modal-title" data-i18n="pickUsernameTitle"></div>
+          <p class="acc-text" data-i18n="pickUsernameIntro"></p>
+          <input class="acc-input" id="in-name" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" required data-i18n-placeholder="usernamePlaceholder" />
+          <button class="btn" type="submit" data-i18n="claim"></button>
+        </form>
+        <div class="acc-step" id="acc-profile" hidden>
+          <div class="modal-title" id="prof-name"></div>
+          <div class="prof-rating"><span id="prof-rating"></span><small data-i18n="rating"></small></div>
+          <div class="prof-stats" id="prof-stats"></div>
+          <div class="prof-email" id="prof-email"></div>
+          <button class="btn btn-sage" id="btn-prof-lb" data-i18n="leaderboard"></button>
+          <button class="btn btn-ghost" id="btn-signout" data-i18n="signOut"></button>
+        </div>
+        <div class="acc-error" id="acc-error"></div>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="leaderboard" role="dialog" aria-modal="true" aria-labelledby="lb-title">
+      <div class="modal-card lb-card">
+        <button class="icon-btn modal-close" id="btn-lb-close" data-i18n-title="close"></button>
+        <div class="modal-emoji" id="lb-art"></div>
+        <div class="modal-title" id="lb-title" data-i18n="leaderboard"></div>
+        <ol class="lb-list" id="lb-list"></ol>
+        <div class="lb-me" id="lb-me"></div>
       </div>
     </div>
 

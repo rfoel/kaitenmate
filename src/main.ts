@@ -20,7 +20,8 @@ import AiWorker from './ai.worker?worker';
 import { Board3D, SyncMode } from './scene3d';
 import { audio } from './audio';
 import { OnlineClient } from './net/client';
-import type { ServerMsg } from './net/protocol';
+import type { ErrorCode, LeaderRow, Profile, Seat, ServerMsg } from './net/protocol';
+import { CLAIM_AFTER_MS } from './net/rating';
 import { paperDataURL, skyDataURL } from './textures';
 import { ICON, maki, onigiri, robot } from './icons';
 import { VERSION } from './version';
@@ -41,6 +42,10 @@ document.getElementById('lang-icon')!.innerHTML = ICON.globe;
 document.getElementById('rules-icon')!.innerHTML = ICON.book;
 document.getElementById('btn-rules-close')!.innerHTML = ICON.close;
 document.getElementById('news-icon')!.innerHTML = ICON.sparkle18;
+document.getElementById('account-icon')!.innerHTML = ICON.user;
+document.getElementById('chip-ranked')!.innerHTML = ICON.trophy;
+document.getElementById('lb-art')!.innerHTML = ICON.trophyBig;
+for (const id of ['btn-account-close', 'btn-lb-close']) document.getElementById(id)!.innerHTML = ICON.close;
 document.getElementById('avatar-me')!.innerHTML = onigiri('neutral', 40);
 
 const GLYPH: Record<Kind, string> = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
@@ -52,7 +57,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // ---------- estado ----------
 
 type Mode = 'ai' | 'online';
-type OnlinePhase = 'idle' | 'waiting' | 'playing';
+type OnlinePhase = 'idle' | 'queue' | 'waiting' | 'playing';
 
 let mode: Mode = 'ai';
 let myColor: Color = 'w';
@@ -71,6 +76,42 @@ let opponentAway = false;
 let reconnecting = false;
 let reconnectTries = 0;
 let rematchAsked = false; // o oponente já pediu revanche (texto do modal de resultado)
+
+// ranqueada
+let rankedSeats: Record<Color, Seat> | null = null; // jogadores da partida atual (null = partida casual)
+let rated: { before: number; after: number } | null = null; // minha nota antes/depois (fim de ranqueada)
+let wonBy: 'left' | 'away' | null = null; // vitória sem último lance
+let canClaim = false; // o oponente sumiu há tempo suficiente para pegar a vitória
+let claimTimer: number | undefined;
+
+// conta (a sessão é um token guardado no navegador; o perfil fica em cache para aparecer na hora)
+const SESSION_KEY = 'kaitenmate:session';
+const PROFILE_KEY = 'kaitenmate:profile';
+const store = {
+  get: (k: string) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set: (k: string, v: string | null) => {
+    try {
+      if (v === null) localStorage.removeItem(k);
+      else localStorage.setItem(k, v);
+    } catch {
+      /* sem storage */
+    }
+  },
+};
+let session: string | null = store.get(SESSION_KEY);
+let profile: Profile | null = (() => {
+  try {
+    return session ? (JSON.parse(store.get(PROFILE_KEY) ?? 'null') as Profile | null) : null;
+  } catch {
+    return null;
+  }
+})();
 
 // lugar reservado em cada sala (sessionStorage: sobrevive ao refresh, mas cada aba é um jogador)
 const seatKey = (code: string) => `kaitenmate:seat:${code}`;
@@ -131,7 +172,10 @@ $('btn-sfx').addEventListener('click', () => {
 $('btn-new').addEventListener('click', startLocalGame);
 $('btn-again').addEventListener('click', () => {
   if (mode === 'ai') startLocalGame();
-  else {
+  else if (rankedSeats) {
+    leaveRoom();
+    playRanked();
+  } else {
     net.send({ t: 'rematch' });
     const b = $('btn-again');
     b.textContent = t().waitingRematch;
@@ -156,7 +200,13 @@ $('btn-copy').addEventListener('click', async () => {
   }
   setTimeout(() => ($('btn-copy').textContent = t().copyLink), 2000);
 });
-for (const id of ['btn-leave', 'btn-modal-leave']) $(id).addEventListener('click', leaveRoom);
+for (const id of ['btn-leave', 'btn-modal-leave']) {
+  $(id).addEventListener('click', () => {
+    // sair de uma ranqueada em andamento é desistir
+    if (rankedSeats && onlinePhase === 'playing' && !state.winner && !confirm(t().forfeitConfirm)) return;
+    leaveRoom();
+  });
+}
 $('btn-camera').addEventListener('click', () => board.resetCamera());
 
 // o tabuleiro é enquadrado no espaço que a interface deixa livre
@@ -188,13 +238,23 @@ function renderChrome() {
   $('difficulty').hidden = online;
   $('online-card').hidden = !online;
   $('btn-new').hidden = online;
-  $('btn-leave').hidden = !online || onlinePhase === 'idle';
+  $('btn-leave').hidden = !online || onlinePhase === 'idle' || onlinePhase === 'queue';
   $('online-idle').hidden = onlinePhase !== 'idle';
+  $('online-queue').hidden = onlinePhase !== 'queue';
   $('online-waiting').hidden = onlinePhase !== 'waiting';
   $('online-playing').hidden = onlinePhase !== 'playing';
   $('room-code').textContent = roomCode;
-  $('room-code-2').textContent = roomCode;
   const tr = t();
+  $('playing-title').textContent = rankedSeats ? tr.rankedGame : `${tr.room} ${roomCode}`;
+  $('claim').hidden = !(canClaim && opponentAway && rankedSeats && !state.winner);
+  const named = profile?.username;
+  $('account-label').textContent = named ?? (profile ? tr.account : tr.signIn);
+  $('btn-account').classList.toggle('signed', !!profile);
+  $('btn-account').title = named ?? (profile ? tr.account : tr.signIn);
+  $('ranked-me').innerHTML = named
+    ? `<b>${escapeHtml(named)}</b> · ${profile!.rating}`
+    : escapeHtml(tr.rankedSignIn);
+  $('queue-who').textContent = named ? `${named} · ${profile!.rating}` : '';
   $('online-info').textContent = reconnecting
     ? tr.reconnectingInfo
     : !opponentPresent
@@ -208,7 +268,10 @@ function renderChrome() {
     $('avatar-opp').innerHTML = oppAvatar;
     $('avatar-opp').dataset.kind = String(online);
   }
-  $('name-opp').textContent = online ? tr.opponent : tr.robot;
+  const opp = rankedSeats?.[opponent(myColor)];
+  $('name-opp').textContent = opp ? `${opp.username} · ${opp.rating}` : online ? tr.opponent : tr.robot;
+  const me = rankedSeats?.[myColor];
+  $('name-me').textContent = me ? `${me.username} · ${me.rating}` : tr.you;
   $('stat-opp-label').textContent = online ? tr.opponentPieces : tr.robotPieces;
 }
 
@@ -457,6 +520,8 @@ function leaveRoom() {
   if (roomCode) clearSeat(roomCode);
   reconnecting = false;
   opponentAway = false;
+  rankedSeats = null;
+  setCanClaim(false);
   onlinePhase = 'idle';
   roomCode = '';
   opponentPresent = false;
@@ -494,6 +559,11 @@ function onServer(msg: ServerMsg) {
       roomCode = msg.code;
       opponentPresent = true;
       if (!msg.resumed) opponentAway = false;
+      rankedSeats = msg.ranked ?? null;
+      rated = null;
+      wonBy = null;
+      setCanClaim(false);
+      if (rankedSeats && opponentAway) watchClaim();
       playback = Promise.resolve();
       history.replaceState(null, '', `?room=${msg.code}`);
       setOnlineError('');
@@ -522,12 +592,14 @@ function onServer(msg: ServerMsg) {
       break;
     case 'opponent-away':
       opponentAway = true;
+      if (rankedSeats) watchClaim();
       renderChrome();
       render();
       toast(t().toastOpponentAway, 'gold');
       break;
     case 'opponent-back':
       opponentAway = false;
+      setCanClaim(false);
       renderChrome();
       render();
       toast(t().toastOpponentBack, 'green');
@@ -539,7 +611,50 @@ function onServer(msg: ServerMsg) {
       render();
       toast(t().toastOpponentLeft, 'gold');
       break;
+    case 'forfeit': {
+      const token = gameToken;
+      playback = playback.then(async () => {
+        if (token !== gameToken) return;
+        state = msg.state;
+        wonBy = msg.reason;
+        setCanClaim(false);
+        await afterTurn();
+      });
+      break;
+    }
+    case 'rated': {
+      const token = gameToken;
+      const mine = msg.changes[myColor];
+      // depois da animação do último lance (o modal de resultado já está montado)
+      playback = playback.then(() => {
+        if (token !== gameToken) return;
+        rated = { before: mine.before, after: mine.after };
+        if (profile) setProfile({ ...profile, rating: mine.after });
+        if (session) net.send({ t: 'me', session }); // vitórias/derrotas atualizadas
+        fillResult();
+      });
+      break;
+    }
+    case 'queued':
+      onlinePhase = 'queue';
+      renderChrome();
+      break;
+    case 'login-sent':
+    case 'login-ok':
+    case 'profile':
+    case 'logged-out':
+    case 'leaderboard':
+      onAccount(msg);
+      break;
     case 'error':
+      if (ACCOUNT_ERRORS.includes(msg.code)) {
+        onAccountError(msg.code);
+        break;
+      }
+      if (msg.code === 'cannot-claim') {
+        toast(t().errors['cannot-claim'], 'gold');
+        break;
+      }
       busy = false;
       if (msg.code === 'not-found' && roomCode) {
         // a sala acabou (expirou ou todos saíram): esquece o lugar
@@ -558,6 +673,11 @@ function onServer(msg: ServerMsg) {
 
 /** A conexão caiu: tenta voltar para a mesma sala sozinho (o lugar está reservado). */
 function onDisconnect() {
+  // na fila: o servidor tirou a gente ao cair, entra de novo
+  if (mode === 'online' && onlinePhase === 'queue') {
+    setTimeout(() => onlinePhase === 'queue' && playRanked(), 1000);
+    return;
+  }
   if (mode !== 'online' || onlinePhase === 'idle' || !roomCode) return;
   if (reconnectTries >= 8) {
     reconnecting = false;
@@ -577,6 +697,240 @@ function onDisconnect() {
     if (reconnecting && roomCode === code) joinSala(code);
   }, delay);
 }
+
+// ---------- conta, fila ranqueada e ranking ----------
+
+type AccStep = 'email' | 'code' | 'name' | 'profile';
+let accStep: AccStep = 'email';
+let loginEmail = '';
+let accError: ErrorCode | null = null;
+/** Clicou em "Jogar ranqueada" sem conta/username: entra na fila assim que terminar. */
+let pendingQueue = false;
+let lbData: { top: LeaderRow[]; me: LeaderRow | null } | null = null;
+
+const ACCOUNT_ERRORS: ErrorCode[] = [
+  'bad-email', 'wait-to-resend', 'email-failed', 'bad-code', 'code-expired', 'too-many-attempts',
+  'name-invalid', 'name-taken', 'login-required', 'need-username',
+];
+
+function setProfile(p: Profile | null) {
+  profile = p;
+  store.set(PROFILE_KEY, p ? JSON.stringify(p) : null);
+  renderChrome();
+  if (!$('account').classList.contains('hidden')) renderAccount();
+}
+
+function setSession(s: string | null) {
+  session = s;
+  store.set(SESSION_KEY, s);
+}
+
+const accountOpen = () => !$('account').classList.contains('hidden');
+
+function openAccount() {
+  accStep = !profile ? (accStep === 'code' && loginEmail ? 'code' : 'email') : profile.username ? 'profile' : 'name';
+  accError = null;
+  renderAccount();
+  $('account').classList.remove('hidden');
+  const focus = { email: 'in-email', code: 'in-code', name: 'in-name', profile: '' }[accStep];
+  if (focus) setTimeout(() => $(focus).focus(), 50);
+}
+
+function closeAccount() {
+  $('account').classList.add('hidden');
+  pendingQueue = false;
+}
+
+function renderAccount() {
+  const tr = t();
+  for (const step of ['email', 'code', 'name', 'profile'] as AccStep[]) $(`acc-${step}`).hidden = step !== accStep;
+  $('account-art').innerHTML = onigiri(accStep === 'profile' ? 'happy' : 'neutral', 72);
+  $('code-intro').innerHTML = tr.codeIntro(escapeHtml(loginEmail));
+  $('acc-error').textContent = accError ? tr.errors[accError] : '';
+  if (profile) {
+    $('prof-name').textContent = profile.username ?? '';
+    $('prof-rating').textContent = String(profile.rating);
+    $('prof-stats').textContent = tr.record(profile.wins, profile.losses, profile.draws);
+    $('prof-email').textContent = profile.email;
+  }
+}
+
+function onAccountError(code: ErrorCode) {
+  // pediu ranqueada sem conta ou sem username: abre o login no passo certo
+  if (code === 'login-required') {
+    setSession(null);
+    setProfile(null);
+  }
+  if (code === 'login-required' || code === 'need-username') {
+    if (onlinePhase === 'queue') onlinePhase = 'idle';
+    pendingQueue = true;
+    renderChrome();
+    openAccount();
+    return;
+  }
+  accError = code;
+  if (!accountOpen()) openAccount();
+  else renderAccount();
+}
+
+function welcome() {
+  hideAccount();
+  if (profile?.username) toast(t().welcome(profile.username), 'green');
+  if (pendingQueue) {
+    pendingQueue = false;
+    if (mode !== 'online') setMode('online');
+    playRanked();
+  }
+}
+const hideAccount = () => $('account').classList.add('hidden');
+
+function onAccount(msg: Extract<ServerMsg, { t: 'login-sent' | 'login-ok' | 'profile' | 'logged-out' | 'leaderboard' }>) {
+  switch (msg.t) {
+    case 'login-sent': {
+      const again = accStep === 'code' && loginEmail === msg.email;
+      loginEmail = msg.email;
+      accStep = 'code';
+      accError = null;
+      const code = $<HTMLInputElement>('in-code');
+      code.value = msg.devCode ?? ''; // servidor local de desenvolvimento: já vem preenchido
+      renderAccount();
+      if (again) toast(t().codeResent, 'green');
+      setTimeout(() => code.focus(), 50);
+      break;
+    }
+    case 'login-ok':
+      setSession(msg.session);
+      setProfile(msg.profile);
+      if (msg.profile.username) welcome();
+      else {
+        accStep = 'name';
+        accError = null;
+        renderAccount();
+        setTimeout(() => $('in-name').focus(), 50);
+      }
+      break;
+    case 'profile': {
+      const claimed = !profile?.username && !!msg.profile.username;
+      setProfile(msg.profile);
+      if (claimed && accountOpen() && accStep === 'name') welcome();
+      break;
+    }
+    case 'logged-out': {
+      const was = !!profile;
+      setSession(null);
+      setProfile(null);
+      accStep = 'email';
+      if (accountOpen()) renderAccount();
+      if (was) toast(t().signedOut, 'gold');
+      break;
+    }
+    case 'leaderboard':
+      lbData = { top: msg.top, me: msg.me };
+      renderLeaderboard();
+      break;
+  }
+}
+
+$('btn-account').addEventListener('click', openAccount);
+$('btn-account-close').addEventListener('click', closeAccount);
+$('acc-email').addEventListener('submit', (e) => {
+  e.preventDefault();
+  accError = null;
+  renderAccount();
+  net.send({ t: 'login-start', email: $<HTMLInputElement>('in-email').value, lang: getLang() });
+});
+$('acc-code').addEventListener('submit', (e) => {
+  e.preventDefault();
+  net.send({ t: 'login-verify', email: loginEmail, code: $<HTMLInputElement>('in-code').value });
+});
+$('btn-other-email').addEventListener('click', () => {
+  accStep = 'email';
+  accError = null;
+  renderAccount();
+  $('in-email').focus();
+});
+$('btn-resend').addEventListener('click', () => net.send({ t: 'login-start', email: loginEmail, lang: getLang() }));
+$('acc-name').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (session) net.send({ t: 'claim-username', session, username: $<HTMLInputElement>('in-name').value.trim() });
+});
+$('btn-signout').addEventListener('click', () => {
+  if (session) net.send({ t: 'logout', session });
+  closeAccount();
+});
+$('btn-prof-lb').addEventListener('click', () => {
+  closeAccount();
+  openLeaderboard();
+});
+
+// ---- fila ----
+
+function playRanked() {
+  if (!session || !profile?.username) {
+    pendingQueue = true;
+    openAccount();
+    return;
+  }
+  setOnlineError('');
+  onlinePhase = 'queue';
+  renderChrome();
+  net.send({ t: 'queue', session, v: VERSION });
+}
+
+$('btn-queue').addEventListener('click', playRanked);
+$('btn-unqueue').addEventListener('click', () => {
+  net.send({ t: 'unqueue' });
+  onlinePhase = 'idle';
+  renderChrome();
+});
+
+// ---- pegar a vitória quando o oponente some numa ranqueada ----
+
+function setCanClaim(v: boolean) {
+  clearTimeout(claimTimer);
+  canClaim = v;
+  renderChrome();
+}
+function watchClaim() {
+  clearTimeout(claimTimer);
+  // um segundinho a mais que o servidor, para não chegar antes da hora
+  claimTimer = window.setTimeout(() => setCanClaim(true), CLAIM_AFTER_MS + 1000);
+}
+$('btn-claim').addEventListener('click', () => net.send({ t: 'claim-win' }));
+
+// ---- ranking ----
+
+function openLeaderboard() {
+  lbData = null;
+  renderLeaderboard();
+  $('leaderboard').classList.remove('hidden');
+  net.send({ t: 'leaderboard', session: session ?? undefined });
+}
+const closeLeaderboard = () => $('leaderboard').classList.add('hidden');
+
+function renderLeaderboard() {
+  const tr = t();
+  const row = (r: LeaderRow, me = false) =>
+    `<li class="${me ? 'me' : ''}"><span class="lb-rank">${r.rank}</span><span class="lb-name">${escapeHtml(r.username)}</span>` +
+    `<span class="lb-rec">${r.wins}–${r.losses}${r.draws ? `–${r.draws}` : ''}</span><span class="lb-rating">${r.rating}</span></li>`;
+  if (!lbData) {
+    $('lb-list').innerHTML = `<li class="lb-empty">${tr.loading}</li>`;
+    $('lb-me').innerHTML = '';
+    return;
+  }
+  const mine = profile?.username;
+  $('lb-list').innerHTML = lbData.top.length
+    ? lbData.top.map((r) => row(r, r.username === mine)).join('')
+    : `<li class="lb-empty">${tr.leaderboardEmpty}</li>`;
+  // eu fora do top: aparece embaixo
+  const me = lbData.me;
+  $('lb-me').innerHTML = me && !lbData.top.some((r) => r.username === me.username) ? `<ol class="lb-list">${row(me, true)}</ol>` : '';
+}
+
+$('btn-leaderboard').addEventListener('click', openLeaderboard);
+$('btn-lb-close').addEventListener('click', closeLeaderboard);
+$('leaderboard').addEventListener('click', (e) => e.target === e.currentTarget && closeLeaderboard());
+$('account').addEventListener('click', (e) => e.target === e.currentTarget && closeAccount());
 
 // ---------- versão, novidades e regras ----------
 
@@ -669,7 +1023,9 @@ $('rules').addEventListener('click', (e) => e.target === e.currentTarget && clos
 $('news').addEventListener('click', (e) => e.target === e.currentTarget && infoDismissable && closeInfo());
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (!$('rules').classList.contains('hidden')) closeRules();
+  if (accountOpen()) closeAccount();
+  else if (!$('leaderboard').classList.contains('hidden')) closeLeaderboard();
+  else if (!$('rules').classList.contains('hidden')) closeRules();
   else if (!$('news').classList.contains('hidden') && infoDismissable) closeInfo();
 });
 
@@ -699,6 +1055,8 @@ function renderTexts() {
   render();
   $('online-error').textContent = onlineError();
   redrawInfo?.();
+  renderAccount();
+  renderLeaderboard();
   if (!$('modal').classList.contains('hidden')) fillResult();
 }
 
@@ -709,7 +1067,7 @@ function hideModal() {
   rematchAsked = false;
   const again = $('btn-again');
   again.removeAttribute('disabled');
-  again.textContent = mode === 'online' ? t().rematch : t().playAgain;
+  again.textContent = mode === 'ai' ? t().playAgain : rankedSeats ? t().findNew : t().rematch;
   $('btn-modal-leave').hidden = mode !== 'online';
 }
 
@@ -720,7 +1078,7 @@ function fillResult() {
   const title = $('modal-title');
   if (w === myColor) {
     title.textContent = tr.youWon;
-    $('modal-sub').textContent = tr.kingCapturedAt(round(state));
+    $('modal-sub').textContent = wonBy === 'left' ? tr.wonByLeave : wonBy === 'away' ? tr.wonByAway : tr.kingCapturedAt(round(state));
   } else if (w === 'draw') {
     title.textContent = tr.draw;
     $('modal-sub').textContent = tr.drawSub;
@@ -729,9 +1087,11 @@ function fillResult() {
     $('modal-sub').textContent = tr.youLostSub;
   }
   if (rematchAsked) $('modal-sub').textContent = tr.opponentWantsRematch;
+  $('modal-rating').textContent = rated ? tr.ratingChange(rated.before, rated.after) : '';
+  $('modal-rating').className = `modal-rating ${rated ? (rated.after >= rated.before ? 'up' : 'down') : ''}`;
   const again = $('btn-again');
   if (again.hasAttribute('disabled')) again.textContent = tr.waitingRematch;
-  else again.textContent = mode === 'online' ? tr.rematch : tr.playAgain;
+  else again.textContent = mode === 'ai' ? tr.playAgain : rankedSeats ? tr.findNew : tr.rematch;
 }
 
 function showResult() {
@@ -761,6 +1121,7 @@ function showResult() {
 applyStatic();
 renderRules();
 renderChrome();
+if (session) net.send({ t: 'me', session }); // confere a sessão salva e atualiza o perfil
 const params = new URLSearchParams(location.search);
 const salaParam = params.get('room') ?? params.get('sala'); // ?sala= era o link antigo
 if (salaParam) {

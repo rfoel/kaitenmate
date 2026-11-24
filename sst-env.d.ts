@@ -6,6 +6,11 @@
 
 declare module "sst" {
   export interface Resource {
+    "Email": {
+      "configSet": string
+      "sender": string
+      "type": "sst.aws.Email"
+    }
     "Socket": {
       "managementEndpoint": string
       "type": "sst.aws.ApiGatewayWebSocket"

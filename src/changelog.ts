@@ -19,6 +19,32 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.5.0',
+    date: '2026-11-24',
+    en: {
+      title: 'Climb the leaderboard',
+      changes: [
+        'Accounts: sign in with your email (we send you a code, no password) and claim your username.',
+        'Ranked games: "Play ranked" pairs you with someone at your level. Wins and losses change your rating.',
+        'Leaderboard with the best players and your position.',
+        'Leaving a ranked game counts as a loss. If your opponent disappears for a minute, you can claim the win.',
+        'Games with friends by code stay just for fun: they don\'t change your rating.',
+        'New fonts, rounder and easier to read.',
+      ],
+    },
+    pt: {
+      title: 'Suba no ranking',
+      changes: [
+        'Contas: entre com seu email (mandamos um código, sem senha) e escolha seu username.',
+        'Partidas ranqueadas: "Jogar ranqueada" encontra alguém do seu nível. Vitórias e derrotas mudam sua nota.',
+        'Ranking com os melhores jogadores e a sua posição.',
+        'Sair de uma ranqueada conta como derrota. Se o oponente sumir por um minuto, você pode pegar a vitória.',
+        'Partidas com amigos por código continuam só por diversão: não mudam sua nota.',
+        'Fontes novas, mais redondas e fáceis de ler.',
+      ],
+    },
+  },
+  {
     version: '0.4.0',
     date: '2026-11-24',
     en: {

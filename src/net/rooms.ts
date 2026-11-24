@@ -15,7 +15,8 @@ import {
   newGame,
   opponent,
 } from '../engine/game';
-import type { ServerMsg } from './protocol';
+import type { Seat, ServerMsg } from './protocol';
+import { CLAIM_AFTER_MS } from './rating';
 
 export interface Room {
   code: string;
@@ -25,6 +26,14 @@ export interface Room {
   tokens: Partial<Record<Color, string>>;
   state: GameState | null;
   rematch: Color[];
+  /** Partida ranqueada (fila): quem é quem. Sem revanche; sair conta como derrota. */
+  ranked?: Record<Color, RankedSeat>;
+  /** Desde quando (ms) cada jogador está desconectado. */
+  awaySince?: Partial<Record<Color, number>>;
+}
+
+export interface RankedSeat extends Seat {
+  userId: string;
 }
 
 export interface Outgoing {
@@ -36,7 +45,17 @@ export interface Result {
   /** Sala atualizada; null = apagar a sala. */
   room: Room | null;
   out: Outgoing[];
+  /** Uma ranqueada acabou agora: o servidor aplica as notas. */
+  ended?: RankedEnd;
 }
+
+export interface RankedEnd {
+  seats: Record<Color, RankedSeat>;
+  winner: Color | 'draw';
+}
+
+const endOf = (room: Room, winner: Color | 'draw' | null): RankedEnd | undefined =>
+  room.ranked && winner ? { seats: room.ranked, winner } : undefined;
 
 const COLORS: Color[] = ['w', 'b'];
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -59,12 +78,31 @@ const tell = (room: Room, c: Color, msg: ServerMsg): Outgoing[] => {
 };
 
 function startMsg(room: Room, c: Color, resumed = false): ServerMsg {
-  return { t: 'start', code: room.code, color: c, state: room.state!, token: room.tokens[c]!, resumed };
+  const ranked = room.ranked && {
+    w: { username: room.ranked.w.username, rating: room.ranked.w.rating },
+    b: { username: room.ranked.b.username, rating: room.ranked.b.rating },
+  };
+  return { t: 'start', code: room.code, color: c, state: room.state!, token: room.tokens[c]!, resumed, ranked };
 }
 
 export function createRoom(code: string, conn: string, token: string): Result {
   const room: Room = { code, players: { w: conn }, tokens: { w: token }, state: null, rematch: [] };
   return { room, out: [{ to: conn, msg: { t: 'created', code, token } }] };
+}
+
+/** Ranqueada: os dois jogadores já vêm da fila, a partida começa na hora. */
+export function createRankedRoom(
+  code: string,
+  seats: Record<Color, { conn: string; token: string; seat: RankedSeat }>,
+): Result {
+  return start({
+    code,
+    players: { w: seats.w.conn, b: seats.b.conn },
+    tokens: { w: seats.w.token, b: seats.b.token },
+    state: null,
+    rematch: [],
+    ranked: { w: seats.w.seat, b: seats.b.seat },
+  });
 }
 
 function start(room: Room): Result {
@@ -79,7 +117,9 @@ function start(room: Room): Result {
 export function joinRoom(room: Room, conn: string, token: string | undefined, fresh: string): Result {
   const mine = token ? COLORS.find((c) => room.tokens[c] === token) : undefined;
   if (mine) {
-    const next: Room = { ...room, players: { ...room.players, [mine]: conn } };
+    const awaySince = { ...room.awaySince };
+    delete awaySince[mine];
+    const next: Room = { ...room, players: { ...room.players, [mine]: conn }, awaySince };
     const other = opponent(mine);
     const out: Outgoing[] = next.state
       ? [{ to: conn, msg: startMsg(next, mine, true) }, ...tell(next, other, { t: 'opponent-back' })]
@@ -115,12 +155,33 @@ export function playMove(room: Room, conn: string, move: Move | null): Result {
   const after = makeMove(room.state, move);
   const steps = endOfTurnSteps(after);
   const next: Room = { ...room, state: steps.length ? steps[steps.length - 1].state : after };
-  return { room: next, out: COLORS.flatMap((p) => tell(next, p, { t: 'turn', after, steps })) };
+  return { room: next, out: COLORS.flatMap((p) => tell(next, p, { t: 'turn', after, steps })), ended: endOf(room, after.winner) };
+}
+
+/** Quem fica leva a vitória (o outro saiu ou sumiu). */
+function forfeit(room: Room, winner: Color, reason: 'left' | 'away'): { room: Room; out: Outgoing[] } {
+  const state = { ...room.state!, winner };
+  const next: Room = { ...room, state };
+  return { room: next, out: tell(next, winner, { t: 'forfeit', state, reason }) };
+}
+
+const inProgress = (room: Room) => !!room.state && !room.state.winner;
+
+/** Ranqueada: o oponente está fora há CLAIM_AFTER_MS ou mais, quem ficou pede a vitória. */
+export function claimWin(room: Room, conn: string, now: number): Result {
+  const c = colorOf(room, conn);
+  if (!c || !room.ranked || !inProgress(room)) return { room, out: [] };
+  const opp = opponent(c);
+  const since = room.awaySince?.[opp];
+  if (room.players[opp] || since === undefined || now - since < CLAIM_AFTER_MS) {
+    return { room, out: [{ to: conn, msg: { t: 'error', code: 'cannot-claim' } }] };
+  }
+  return { ...forfeit(room, c, 'away'), ended: endOf(room, c) };
 }
 
 export function requestRematch(room: Room, conn: string): Result {
   const c = colorOf(room, conn);
-  if (!c || !room.state?.winner) return { room, out: [] };
+  if (!c || !room.state?.winner || room.ranked) return { room, out: [] };
   const rematch = room.rematch.includes(c) ? room.rematch : [...room.rematch, c];
   if (rematch.length < 2) return { room: { ...room, rematch }, out: tell(room, opponent(c), { t: 'rematch-wait' }) };
   // revanche: troca as cores (cada um leva o seu token junto)
@@ -132,12 +193,12 @@ export function requestRematch(room: Room, conn: string): Result {
 }
 
 /** A conexão caiu (refresh, internet...): o lugar continua reservado. */
-export function disconnect(room: Room, conn: string): Result {
+export function disconnect(room: Room, conn: string, now: number): Result {
   const c = colorOf(room, conn);
   if (!c) return { room, out: [] };
   const players = { ...room.players };
   delete players[c];
-  const next: Room = { ...room, players };
+  const next: Room = { ...room, players, awaySince: { ...room.awaySince, [c]: now } };
   return { room: next, out: next.state ? tell(next, opponent(c), { t: 'opponent-away' }) : [] };
 }
 
@@ -149,7 +210,13 @@ export function leaveRoom(room: Room, conn: string): Result {
   const tokens = { ...room.tokens };
   delete players[c];
   delete tokens[c];
-  if (!tokens[opponent(c)]) return { room: null, out: [] };
+  // sair de uma ranqueada em andamento é desistir: o oponente vence
+  const quit = !!room.ranked && inProgress(room);
+  if (!tokens[opponent(c)]) return { room: null, out: [], ended: quit ? endOf(room, opponent(c)) : undefined };
   const next: Room = { ...room, players, tokens };
+  if (quit) {
+    const f = forfeit(next, opponent(c), 'left');
+    return { room: f.room, out: [...f.out, ...tell(f.room, opponent(c), { t: 'opponent-left' })], ended: endOf(room, opponent(c)) };
+  }
   return { room: next, out: tell(next, opponent(c), { t: 'opponent-left' }) };
 }

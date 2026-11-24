@@ -1,5 +1,5 @@
 // Servidor online do Kaitenmate.
-// - WebSocket em /ws: salas com código, servidor é a autoridade (valida e aplica os lances).
+// - WebSocket em /ws: salas, contas e ranking (lógica em server/app.ts), servidor é a autoridade.
 // - Em produção também serve o build do front (pasta dist/).
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -7,91 +7,32 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
-import { ClientMsg, ServerMsg, WS_PATH } from '../src/net/protocol';
-import { VERSION } from '../src/version';
-import {
-  createRoom,
-  disconnect,
-  joinRoom,
-  leaveRoom,
-  normalizeCode,
-  Outgoing,
-  playMove,
-  randomCode,
-  requestRematch,
-  Result,
-  Room,
-} from '../src/net/rooms';
+import { ClientMsg, WS_PATH } from '../src/net/protocol';
+import type { Outgoing } from '../src/net/rooms';
+import { createApp } from './app';
+import { MemoryStore } from './memory-store';
+import { consoleMailer } from './email';
 
 const PORT = Number(process.env.PORT) || 8787;
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 
-// estado em memória: salas e "conexão → sala" (na AWS isso fica no DynamoDB)
-const rooms = new Map<string, Room>();
-const connRoom = new Map<string, string>();
 const sockets = new Map<string, WebSocket>();
 
-function deliver(out: Outgoing[]) {
+async function deliver(out: Outgoing[]) {
   for (const { to, msg } of out) {
     const ws = sockets.get(to);
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   }
 }
 
-function commit(code: string, res: Result) {
-  if (res.room) rooms.set(code, res.room);
-  else rooms.delete(code);
-  deliver(res.out);
-}
-
-/** Sair de verdade (libera o lugar) ou só cair (lugar continua reservado para voltar). */
-function leave(conn: string, how: 'leave' | 'drop' = 'leave') {
-  const code = connRoom.get(conn);
-  if (!code) return;
-  connRoom.delete(conn);
-  const room = rooms.get(code);
-  if (room) commit(code, how === 'leave' ? leaveRoom(room, conn) : disconnect(room, conn));
-}
-
-function handle(conn: string, msg: ClientMsg) {
-  const send = (m: ServerMsg) => deliver([{ to: conn, msg: m }]);
-  // navegador com versão antiga: pede para recarregar antes de entrar/criar sala
-  if ((msg.t === 'create' || msg.t === 'join') && msg.v !== VERSION) return send({ t: 'outdated', version: VERSION });
-  switch (msg.t) {
-    case 'create': {
-      leave(conn);
-      let code: string;
-      do code = randomCode();
-      while (rooms.has(code));
-      connRoom.set(conn, code);
-      commit(code, createRoom(code, conn, randomUUID()));
-      break;
-    }
-    case 'join': {
-      const code = normalizeCode(msg.code);
-      const room = rooms.get(code);
-      if (!room) return send({ t: 'error', code: 'not-found' });
-      if (connRoom.get(conn) !== code) leave(conn);
-      const res = joinRoom(rooms.get(code) ?? room, conn, msg.token, randomUUID());
-      if (res.room && Object.values(res.room.players).includes(conn)) connRoom.set(conn, code);
-      commit(code, res);
-      break;
-    }
-    case 'move':
-    case 'rematch': {
-      const code = connRoom.get(conn);
-      const room = code ? rooms.get(code) : undefined;
-      if (!code || !room) return;
-      commit(code, msg.t === 'move' ? playMove(room, conn, msg.move) : requestRematch(room, conn));
-      break;
-    }
-    case 'leave':
-      leave(conn);
-      break;
-    case 'ping':
-      break;
-  }
-}
+// Tudo em memória (salas, contas, ranking): reiniciar o servidor apaga. Sem email: o código de
+// login aparece no terminal (e, com DEV_LOGIN_CODES=1, também na tela, para testar rápido).
+const app = createApp({
+  store: new MemoryStore(),
+  mailer: consoleMailer,
+  deliver,
+  devCodes: process.env.DEV_LOGIN_CODES === '1',
+});
 
 // ---------- arquivos estáticos (produção) ----------
 
@@ -146,11 +87,10 @@ wss.on('connection', (ws) => {
     } catch {
       return;
     }
-    handle(conn, msg);
+    app.handle(conn, msg).catch((e) => console.error(e));
   });
   ws.on('close', () => {
-    leave(conn, 'drop');
-    sockets.delete(conn);
+    app.drop(conn).finally(() => sockets.delete(conn));
   });
 });
 

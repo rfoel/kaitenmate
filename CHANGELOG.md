@@ -2,6 +2,17 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.5.0 — 2026-11-24
+
+**Climb the leaderboard**
+
+- Accounts: sign in with your email (we send you a code, no password) and claim your username.
+- Ranked games: "Play ranked" pairs you with someone at your level. Wins and losses change your rating.
+- Leaderboard with the best players and your position.
+- Leaving a ranked game counts as a loss. If your opponent disappears for a minute, you can claim the win.
+- Games with friends by code stay just for fun: they don't change your rating.
+- New fonts, rounder and easier to read.
+
 ## 0.4.0 — 2026-11-24
 
 **Hello, world**
