@@ -3,49 +3,96 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Xadrez Esteira</title>
+    <title>Kaitenmate — xadrez no sushi de esteira</title>
+    <meta name="description" content="Xadrez em que as metades do tabuleiro são esteiras de sushi: as peças são empurradas para o centro, novas peças chegam pela fila e cada captura vira um pratinho na sua conta. Jogue contra o robô ou online com um amigo." />
+    <meta name="theme-color" content="#d2553a" />
+    <meta name="color-scheme" content="light" />
+    <link rel="canonical" href="%SITE_URL%/" />
+
+    <!-- ícones -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- prévia ao compartilhar (WhatsApp, Discord, Twitter/X, Facebook...) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Kaitenmate" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:title" content="Kaitenmate — xadrez no sushi de esteira" />
+    <meta property="og:description" content="As esteiras empurram as peças para o centro, novas peças chegam pela fila e cada captura vira um pratinho na sua conta." />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:image" content="%SITE_URL%/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Tabuleiro de xadrez em esteiras de sushi, com peças de arroz e de nori em pratinhos" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Kaitenmate — xadrez no sushi de esteira" />
+    <meta name="twitter:description" content="As esteiras empurram as peças para o centro, novas peças chegam pela fila e cada captura vira um pratinho na sua conta." />
+    <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
+
+    <!-- dados estruturados para buscadores -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": "Kaitenmate",
+        "alternateName": "Xadrez no sushi de esteira",
+        "description": "Variante de xadrez em que as metades do tabuleiro são esteiras de sushi que empurram as peças para o centro. Jogue contra o computador ou online.",
+        "genre": ["Xadrez", "Estratégia", "Tabuleiro"],
+        "inLanguage": "pt-BR",
+        "gamePlatform": "Navegador web",
+        "applicationCategory": "Game",
+        "playMode": ["SinglePlayer", "MultiPlayer"],
+        "url": "%SITE_URL%/",
+        "image": "%SITE_URL%/og-image.png",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" }
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <div class="app">
       <header class="topbar">
-        <div class="logo"><span class="logo-icon">♜&#xFE0E;</span>xadrez <span class="logo-accent">esteira</span></div>
+        <div class="logo"><img class="logo-icon" src="/favicon.svg" alt="" width="42" height="42" /><span class="logo-name">kaiten<span class="logo-accent">mate</span></span><span class="logo-jp">回転すし</span></div>
         <div class="top-right">
           <div class="pills" id="difficulty">
             <button class="pill" data-d="easy">Fácil</button>
             <button class="pill" data-d="medium">Médio</button>
             <button class="pill" data-d="hard">Difícil</button>
           </div>
-          <button class="icon-btn" id="btn-music" title="Música">♪</button>
-          <button class="icon-btn" id="btn-sfx" title="Efeitos sonoros">🔊&#xFE0E;</button>
+          <button class="icon-btn" id="btn-music" title="Música" aria-label="Música"></button>
+          <button class="icon-btn" id="btn-sfx" title="Efeitos sonoros" aria-label="Efeitos sonoros"></button>
         </div>
       </header>
 
       <div class="main">
         <div class="stage" id="stage">
           <div class="player-card top" id="card-opp">
-            <div class="avatar" id="avatar-opp">🤖</div>
+            <div class="avatar" id="avatar-opp"></div>
             <div class="who">
               <div class="name" id="name-opp">Robô</div>
               <div class="status" id="status-opp"></div>
             </div>
+            <div class="plates" id="plates-opp" title="pratinhos pegos (peças capturadas)"><span class="plate-icon"></span><span class="plates-n"></span></div>
             <div class="queue" id="queue-opp"></div>
           </div>
 
           <div class="player-card bottom" id="card-me">
-            <div class="avatar" id="avatar-me">🙂</div>
+            <div class="avatar" id="avatar-me"></div>
             <div class="who">
               <div class="name">Você</div>
               <div class="status" id="status-me"></div>
             </div>
+            <div class="plates" id="plates-me" title="pratinhos pegos (peças capturadas)"><span class="plate-icon"></span><span class="plates-n"></span></div>
             <div class="queue" id="queue-me"></div>
           </div>
 
           <div class="toast" id="toast"></div>
-          <button class="icon-btn cam-btn" id="btn-camera" title="Voltar a câmera">⟲</button>
+          <button class="icon-btn cam-btn" id="btn-camera" title="Voltar a câmera" aria-label="Voltar a câmera"></button>
           <div class="cam-hint" id="cam-hint">arraste para girar · role para zoom</div>
         </div>
 
@@ -79,12 +126,12 @@
           </div>
 
           <div class="card">
-            <div class="card-title"><span class="chip chip-green">⟳</span>Esteira</div>
+            <div class="card-title"><span class="chip chip-green" id="chip-conveyor"></span>Esteira</div>
             <div class="progress"><div class="fill fill-green" id="bar-conveyor"></div></div>
             <div class="card-sub" id="txt-conveyor"></div>
           </div>
           <div class="card">
-            <div class="card-title"><span class="chip chip-gold">✦</span>Novas peças</div>
+            <div class="card-title"><span class="chip chip-gold" id="chip-spawn"></span>Novas peças</div>
             <div class="progress"><div class="fill fill-gold" id="bar-spawn"></div></div>
             <div class="card-sub" id="txt-spawn"></div>
           </div>
@@ -98,7 +145,7 @@
           <details class="card rules">
             <summary class="card-title">Como jogar</summary>
             <ul>
-              <li>A <b>esteira</b> empurra as peças para as <b>duas linhas centrais</b> (amarelas). Se a casa da frente estiver ocupada, a peça não anda.</li>
+              <li>A <b>esteira</b> empurra as peças para a <b>bandeja fixa</b> do meio (borda vermelha). Se a casa da frente estiver ocupada, a peça não anda.</li>
               <li>A cada poucas rodadas, cada lado recebe a <b>próxima peça da fila</b> na sua última fileira.</li>
               <li>Não existe xeque: <b>capture o rei</b> adversário para vencer. E proteja o seu!</li>
               <li>Peão que chega ao fim do tabuleiro vira dama.</li>
@@ -118,6 +165,11 @@
       </div>
     </div>
 
+    <noscript>
+      <h1>Kaitenmate — xadrez no sushi de esteira</h1>
+      <p>Ative o JavaScript para jogar. As metades do tabuleiro são esteiras que empurram as peças para o centro, novas peças chegam pela fila e cada captura vira um pratinho na sua conta.</p>
+    </noscript>
+    <div class="paper" id="paper"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

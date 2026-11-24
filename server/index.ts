@@ -1,4 +1,4 @@
-// Servidor online do Xadrez Esteira.
+// Servidor online do Kaitenmate.
 // - WebSocket em /ws: salas com código, servidor é a autoridade (valida e aplica os lances).
 // - Em produção também serve o build do front (pasta dist/).
 import { createServer } from 'node:http';
@@ -6,129 +6,86 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
-import {
-  allMoves,
-  Color,
-  endOfTurnSteps,
-  GameState,
-  makeMove,
-  Move,
-  movesFrom,
-  newGame,
-  opponent,
-} from '../src/engine/game';
+import { randomUUID } from 'node:crypto';
 import { ClientMsg, ServerMsg, WS_PATH } from '../src/net/protocol';
+import {
+  createRoom,
+  disconnect,
+  joinRoom,
+  leaveRoom,
+  normalizeCode,
+  Outgoing,
+  playMove,
+  randomCode,
+  requestRematch,
+  Result,
+  Room,
+} from '../src/net/rooms';
 
 const PORT = Number(process.env.PORT) || 8787;
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 
-interface Room {
-  code: string;
-  players: Partial<Record<Color, WebSocket>>;
-  state: GameState | null;
-  rematch: Set<Color>;
-}
-
+// estado em memória: salas e "conexão → sala" (na AWS isso fica no DynamoDB)
 const rooms = new Map<string, Room>();
-const socketRoom = new Map<WebSocket, Room>();
+const connRoom = new Map<string, string>();
+const sockets = new Map<string, WebSocket>();
 
-const send = (ws: WebSocket | undefined, msg: ServerMsg) => {
-  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
-};
-
-function newCode(): string {
-  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  let code: string;
-  do {
-    code = Array.from({ length: 4 }, () => letters[Math.floor(Math.random() * letters.length)]).join('');
-  } while (rooms.has(code));
-  return code;
-}
-
-function colorOf(room: Room, ws: WebSocket): Color | null {
-  if (room.players.w === ws) return 'w';
-  if (room.players.b === ws) return 'b';
-  return null;
-}
-
-function startGame(room: Room) {
-  room.state = newGame();
-  room.rematch.clear();
-  for (const c of ['w', 'b'] as Color[]) {
-    send(room.players[c], { t: 'start', code: room.code, color: c, state: room.state });
+function deliver(out: Outgoing[]) {
+  for (const { to, msg } of out) {
+    const ws = sockets.get(to);
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   }
 }
 
-function leave(ws: WebSocket) {
-  const room = socketRoom.get(ws);
-  if (!room) return;
-  socketRoom.delete(ws);
-  const c = colorOf(room, ws);
-  if (c) {
-    delete room.players[c];
-    send(room.players[opponent(c)], { t: 'opponent-left' });
-  }
-  if (!room.players.w && !room.players.b) rooms.delete(room.code);
+function commit(code: string, res: Result) {
+  if (res.room) rooms.set(code, res.room);
+  else rooms.delete(code);
+  deliver(res.out);
 }
 
-function isValidMove(s: GameState, color: Color, move: Move | null): boolean {
-  if (s.winner || s.turn !== color) return false;
-  if (move === null) return allMoves(s).length === 0;
-  if (typeof move.from !== 'number' || typeof move.to !== 'number') return false;
-  const p = s.board[move.from];
-  if (!p || p.color !== color) return false;
-  return movesFrom(s, move.from).some((m) => m.to === move.to);
+/** Sair de verdade (libera o lugar) ou só cair (lugar continua reservado para voltar). */
+function leave(conn: string, how: 'leave' | 'drop' = 'leave') {
+  const code = connRoom.get(conn);
+  if (!code) return;
+  connRoom.delete(conn);
+  const room = rooms.get(code);
+  if (room) commit(code, how === 'leave' ? leaveRoom(room, conn) : disconnect(room, conn));
 }
 
-function handle(ws: WebSocket, msg: ClientMsg) {
+function handle(conn: string, msg: ClientMsg) {
+  const send = (m: ServerMsg) => deliver([{ to: conn, msg: m }]);
   switch (msg.t) {
     case 'create': {
-      leave(ws);
-      const room: Room = { code: newCode(), players: { w: ws }, state: null, rematch: new Set() };
-      rooms.set(room.code, room);
-      socketRoom.set(ws, room);
-      send(ws, { t: 'created', code: room.code });
+      leave(conn);
+      let code: string;
+      do code = randomCode();
+      while (rooms.has(code));
+      connRoom.set(conn, code);
+      commit(code, createRoom(code, conn, randomUUID()));
       break;
     }
     case 'join': {
-      const room = rooms.get(String(msg.code).toUpperCase().trim());
-      if (!room) return send(ws, { t: 'error', message: 'Sala não encontrada.' });
-      if (socketRoom.get(ws) === room) return;
-      const free = (['w', 'b'] as Color[]).find((c) => !room.players[c]);
-      if (!free) return send(ws, { t: 'error', message: 'Essa sala já está cheia.' });
-      leave(ws);
-      room.players[free] = ws;
-      socketRoom.set(ws, room);
-      if (room.players.w && room.players.b) startGame(room);
+      const code = normalizeCode(msg.code);
+      const room = rooms.get(code);
+      if (!room) return send({ t: 'error', message: 'Sala não encontrada.' });
+      if (connRoom.get(conn) !== code) leave(conn);
+      const res = joinRoom(rooms.get(code) ?? room, conn, msg.token, randomUUID());
+      if (res.room && Object.values(res.room.players).includes(conn)) connRoom.set(conn, code);
+      commit(code, res);
       break;
     }
-    case 'move': {
-      const room = socketRoom.get(ws);
-      const c = room && colorOf(room, ws);
-      if (!room || !room.state || !c) return;
-      if (!isValidMove(room.state, c, msg.move)) return send(ws, { t: 'error', message: 'Lance inválido.' });
-      const after = makeMove(room.state, msg.move);
-      const steps = endOfTurnSteps(after);
-      room.state = steps.length ? steps[steps.length - 1].state : after;
-      for (const p of ['w', 'b'] as Color[]) send(room.players[p], { t: 'turn', after, steps });
-      break;
-    }
+    case 'move':
     case 'rematch': {
-      const room = socketRoom.get(ws);
-      const c = room && colorOf(room, ws);
-      if (!room || !c || !room.state?.winner) return;
-      room.rematch.add(c);
-      if (room.rematch.size < 2) {
-        send(room.players[opponent(c)], { t: 'rematch-wait' });
-        return;
-      }
-      // troca as cores na revanche
-      room.players = { w: room.players.b, b: room.players.w };
-      startGame(room);
+      const code = connRoom.get(conn);
+      const room = code ? rooms.get(code) : undefined;
+      if (!code || !room) return;
+      commit(code, msg.t === 'move' ? playMove(room, conn, msg.move) : requestRematch(room, conn));
       break;
     }
     case 'leave':
-      leave(ws);
+      leave(conn);
+      break;
+    case 'ping':
       break;
   }
 }
@@ -142,6 +99,10 @@ const MIME: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
+  '.txt': 'text/plain; charset=utf-8',
+  '.json': 'application/json',
+  '.jpg': 'image/jpeg',
 };
 
 const http = createServer(async (req, res) => {
@@ -171,6 +132,8 @@ const wss = new WebSocketServer({ server: http, path: WS_PATH });
 const alive = new WeakMap<WebSocket, boolean>();
 
 wss.on('connection', (ws) => {
+  const conn = randomUUID();
+  sockets.set(conn, ws);
   alive.set(ws, true);
   ws.on('pong', () => alive.set(ws, true));
   ws.on('message', (data) => {
@@ -180,9 +143,12 @@ wss.on('connection', (ws) => {
     } catch {
       return;
     }
-    handle(ws, msg);
+    handle(conn, msg);
   });
-  ws.on('close', () => leave(ws));
+  ws.on('close', () => {
+    leave(conn, 'drop');
+    sockets.delete(conn);
+  });
 });
 
 // derruba conexões mortas
@@ -197,4 +163,4 @@ setInterval(() => {
   }
 }, 30_000);
 
-http.listen(PORT, () => console.log(`servidor do Xadrez Esteira em http://localhost:${PORT} (ws em ${WS_PATH})`));
+http.listen(PORT, () => console.log(`servidor do Kaitenmate em http://localhost:${PORT} (ws em ${WS_PATH})`));

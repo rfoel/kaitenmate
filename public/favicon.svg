@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Kaitenmate: torre de nori num pratinho de kaiten, fundo laca vermelha -->
+  <rect width="64" height="64" rx="14" fill="#d2553a"/>
+  <ellipse cx="32" cy="51" rx="25" ry="7" fill="#fbf8f1" stroke="#34509a" stroke-width="2.5"/>
+  <g fill="#24302a">
+    <path d="M17 12h7v6h4.5v-6h7v6h4.5v-6h7v13H17z"/>
+    <rect x="19" y="25" width="26" height="4" rx="1"/>
+    <path d="M21.5 29h21l2.5 15H19z"/>
+    <rect x="15" y="44" width="34" height="6" rx="2"/>
+  </g>
+</svg>

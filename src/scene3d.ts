@@ -1,9 +1,10 @@
-// Cena 3D do tabuleiro: Three.js com materiais suaves e clima aconchegante. As metades do tabuleiro são esteiras.
+// Cena 3D: balcão de kaiten-zushi em clima de anime aquarela. As metades do tabuleiro são esteiras de sushi.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Rubber, studRubber } from './textures';
+import { noriTexture, PaintTex, riceTexture, seigaihaTexture, watercolorTile } from './textures';
+import { opponent } from './engine/game';
 import type { Color, GameState, Kind, Move } from './engine/game';
 
 const N = 8;
@@ -11,21 +12,22 @@ const N = 8;
 // ---------- paleta ----------
 const PAL = {
   outline: 0x2b2230,
-  white: 0xf6eedf,
-  black: 0x4a4266,
-  gold: 0xf2c14e,
-  conveyLight: 0xe3eccb,
-  conveyDark: 0xa9c48d,
-  midLight: 0xf8e2a8,
-  midDark: 0xe9bc6a,
-  wood: 0x9a6744,
-  table: 0xe8c9a0,
-  roller: 0x8d99ae,
-  frame: 0x6f9a8d,
-  rubber: 0x4a4038,
-  steel: 0xb8b2a7,
-  target: 0x5aa9e6,
-  capture: 0xe76f51,
+  rice: 0xf7f2e7, // peças brancas: arroz
+  nori: 0x2c3a30, // peças pretas: alga
+  salmon: 0xf28c5e, // detalhes das peças de arroz
+  tamago: 0xf2c14e, // detalhes das peças de nori
+  conveyLight: 0xf3ede2, // casas da esteira
+  conveyDark: 0x34302f,
+  midLight: 0xf6ecd8, // casas fixas do centro (cerâmica marfim)
+  midDark: 0x1c1517, // (laca preta)
+  lacquer: 0xc8432f, // laca vermelha da plataforma central
+  counter: 0xb98c5c, // madeira do balcão sob as esteiras
+  table: 0xead2a8, // tampo de hinoki
+  roller: 0xc9ccd1,
+  rubber: 0x5a5350,
+  porcelain: 0xfbf8f1,
+  target: 0x3f6fb5,
+  capture: 0xd9502f,
   danger: 0xe63946,
   selected: 0xfff1b8,
   last: 0xffc96b,
@@ -132,21 +134,72 @@ function kindParts(kind: Kind): Parts[] {
 }
 
 const partsCache = new Map<Kind, Parts[]>();
-const MATS: Record<Color | 'gold' | 'eye', THREE.Material> = {
-  w: toon(PAL.white, 0.45),
-  b: toon(PAL.black, 0.45),
-  gold: new THREE.MeshStandardMaterial({ color: PAL.gold, roughness: 0.3, metalness: 0.45 }),
+
+/**
+ * UV por projeção de caixa: cada triângulo usa o plano em que ele mais "olha" (x, y ou z).
+ * Assim a textura (grãos de arroz, fibras de nori) fica do mesmo tamanho em toda a peça,
+ * sem esticar na haste como acontece com o UV do torno.
+ */
+const UV_SCALE = 1.7; // a textura cobre ~0.6 unidade
+function boxUV(geom: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = geom.index ? geom.toNonIndexed() : geom.clone();
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const uv = new Float32Array(pos.count * 2);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1);
+    c.fromBufferAttribute(pos, i + 2);
+    n.subVectors(c, b).cross(a.clone().sub(b));
+    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+    for (let k = 0; k < 3; k++) {
+      const v = k === 0 ? a : k === 1 ? b : c;
+      const [u, w] = ax >= ay && ax >= az ? [v.z, v.y] : ay >= az ? [v.x, v.z] : [v.x, v.y];
+      uv[(i + k) * 2] = u * UV_SCALE;
+      uv[(i + k) * 2 + 1] = w * UV_SCALE;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+const RICE = riceTexture();
+const NORI = noriTexture();
+for (const t of [RICE.map, RICE.bump]) t.repeat.set(1, 1);
+for (const t of [NORI.map, NORI.bump]) t.repeat.set(0.7, 0.7);
+const MATS: Record<Color | 'accentW' | 'accentB' | 'eye', THREE.Material> = {
+  w: new THREE.MeshStandardMaterial({ color: PAL.rice, roughness: 0.9, map: RICE.map, bumpMap: RICE.bump, bumpScale: 0.9 }),
+  b: new THREE.MeshStandardMaterial({ color: PAL.nori, roughness: 0.55, map: NORI.map, bumpMap: NORI.bump, bumpScale: 1 }),
+  accentW: new THREE.MeshStandardMaterial({ color: PAL.salmon, roughness: 0.35 }), // "salmão" nas peças de arroz
+  accentB: new THREE.MeshStandardMaterial({ color: PAL.tamago, roughness: 0.4 }), // "tamago" nas peças de nori
   eye: toon(PAL.outline, 0.3),
 };
 
+// pratinho de kaiten-zushi: a cor diz de quem é a peça (arroz = vermelho, nori = índigo)
+const PLATE_H = 0.07;
+const PLATE_GEOM = lathe([[0, 0], [0.24, 0], [0.25, 0.015], [0.23, 0.025], [0.36, 0.04], [0.43, 0.065], [0.44, PLATE_H], [0.41, PLATE_H], [0.34, 0.055], [0, 0.05]]);
+const RIM_GEOM = new THREE.TorusGeometry(0.425, 0.022, 8, 40);
+RIM_GEOM.rotateX(Math.PI / 2);
+const PLATE_MAT = toon(PAL.porcelain, 0.25);
+const PLATE_MATS: Record<Color, THREE.Material> = { w: PLATE_MAT, b: toon(0xdfe6f2, 0.25) };
+const RIM_MATS: Record<Color, THREE.Material> = {
+  w: new THREE.MeshStandardMaterial({ color: 0xd9503f, roughness: 0.3 }),
+  b: new THREE.MeshStandardMaterial({ color: 0x34509a, roughness: 0.3 }),
+};
+
 function buildPiece(kind: Kind, color: Color): THREE.Group {
-  if (!partsCache.has(kind)) partsCache.set(kind, kindParts(kind));
+  if (!partsCache.has(kind)) partsCache.set(kind, kindParts(kind).map((p) => ({ ...p, geom: boxUV(p.geom) })));
   const root = new THREE.Group();
+  const plate = part(PLATE_GEOM, PLATE_MATS[color]);
+  const rim = new THREE.Mesh(RIM_GEOM, RIM_MATS[color]);
+  rim.position.y = PLATE_H - 0.004;
+  plate.add(rim);
+  root.add(plate);
   const body = new THREE.Group();
-  body.scale.setScalar(1.15);
+  body.scale.setScalar(1.1);
+  body.position.y = 0.05; // em cima do prato
   root.add(body);
   partsCache.get(kind)!.forEach((p) => {
-    const mat = p.eye ? MATS.eye : p.gold ? MATS.gold : MATS[color];
+    const mat = p.eye ? MATS.eye : p.gold ? (color === 'w' ? MATS.accentW : MATS.accentB) : MATS[color];
     const g = part(p.geom, mat);
     if (p.pos) g.position.set(...p.pos);
     if (p.rotY) g.rotation.y = p.rotY;
@@ -154,11 +207,15 @@ function buildPiece(kind: Kind, color: Color): THREE.Group {
   });
   // cavalos ficam de perfil para a câmera: brancos olham para a direita, pretos para a esquerda
   if (color === 'b') body.rotation.y = Math.PI;
+
   return root;
 }
 
 // ---------- utilidades ----------
-const sqPos = (i: number) => new THREE.Vector3((i % N) - (N - 1) / 2, 0, Math.floor(i / N) - (N - 1) / 2);
+/** Vão entre cada esteira e a plataforma fixa do meio. */
+const GAP = 0.5; // grande o bastante para a esteira dar a volta no tambor sem encostar na bandeja
+const rowZ = (r: number) => r - (N - 1) / 2 + (r < N / 2 - 1 ? -GAP : r > N / 2 ? GAP : 0);
+const sqPos = (i: number) => new THREE.Vector3((i % N) - (N - 1) / 2, 0, rowZ(Math.floor(i / N)));
 // Esteira: cada metade é um laço de placas (uma placa = uma fileira) que dá a volta em dois tambores.
 const BELT_ROWS = N / 2 - 1; // fileiras visíveis por esteira
 const BELT_R = 1 / Math.PI; // raio da curva no tambor (meia volta = exatamente 1 casa)
@@ -167,24 +224,21 @@ const BELT_Y = -0.06; // centro das placas (o topo fica em y = 0)
 const TABLE_Y = -1.6; // tampo da mesa
 const PLINTH_TOP = -0.79; // topo do bloco de madeira (logo abaixo da volta de baixo da esteira)
 
-const RUBBER = studRubber();
-// as casas da esteira são extrudadas: o UV do topo vai de -0.47 a 0.47 — desloca para centralizar as bolinhas
-const BELT_RUBBER: Rubber = {
-  map: RUBBER.map.clone(),
-  bump: RUBBER.bump.clone(),
-  rough: RUBBER.rough.clone(),
-};
-for (const t of [BELT_RUBBER.map, BELT_RUBBER.bump, BELT_RUBBER.rough]) t.offset.set(0.5, -0.09);
-/** Material de casa: borracha com bolinhas em relevo (tipo piso de ônibus). */
-function rubberTile(color: number, tex: Rubber = RUBBER) {
-  return new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.85,
-    map: tex.map,
-    bumpMap: tex.bump,
-    bumpScale: 1.2,
-    roughnessMap: tex.rough,
-  });
+const PAINT = watercolorTile();
+// as casas da esteira são extrudadas: o UV do topo vai de -0.47 a 0.47 — desloca para centralizar a pintura
+const BELT_PAINT: PaintTex = { map: PAINT.map.clone(), bump: PAINT.bump.clone() };
+for (const t of [BELT_PAINT.map, BELT_PAINT.bump]) t.offset.set(0.5, -0.09);
+/** Material de casa: pintada em aquarela (lavagem irregular, borda mais escura, grão de papel). */
+function paintedTile(color: number, tex: PaintTex = PAINT) {
+  // cada casa pega um pedaço diferente da pintura (sem "carimbo" repetido)
+  const map = tex.map.clone(), bump = tex.bump.clone();
+  const ox = tex.map.offset.x + Math.random(), oy = tex.map.offset.y + Math.random();
+  for (const t of [map, bump]) {
+    t.offset.set(ox, oy);
+    t.center.set(0.5, 0.5);
+    t.rotation = Math.floor(Math.random() * 4) * (Math.PI / 2);
+  }
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.8, map, bumpMap: bump, bumpScale: 0.6 });
 }
 const BELT_MS = 560;
 
@@ -246,7 +300,7 @@ interface Tween {
   obj?: THREE.Object3D;
 }
 
-interface PieceObj { group: THREE.Group; kind: Kind; sq: number }
+interface PieceObj { group: THREE.Group; kind: Kind; color: Color; sq: number }
 
 export type SyncMode = 'move' | 'conveyor' | 'spawn' | 'reset';
 
@@ -269,18 +323,24 @@ export class Board3D {
   private tweens: Tween[] = [];
   private markers: THREE.Group[] = [];
   private dangerRings: THREE.Mesh[] = [];
-  private dust!: THREE.Points;
+  private petals!: THREE.InstancedMesh;
+  private petalState: { x: number; y: number; z: number; spin: number; speed: number }[] = [];
   private hovered = -1;
   private hl: Highlights = { selected: null, targets: [], last: null, danger: [] };
   private clock = new THREE.Clock();
   private controls: OrbitControls;
   private fitDist = 20;
   private placedCamera = false;
+  private userMoved = false; // a pessoa já girou/aproximou a câmera?
+  /** Áreas da tela cobertas pela interface (px): o tabuleiro é enquadrado no espaço que sobra. */
+  private insets = { top: 0, right: 0, bottom: 0 };
   private downAt: { x: number; y: number } | null = null;
   private side: 1 | -1 = 1; // 1 = câmera do lado das brancas, -1 = das pretas
   private shakeUntil = 0;
   /** Avisos para o áudio sincronizar com as animações. */
-  onSound?: (name: 'land' | 'drop' | 'capture') => void;
+  onSound?: (name: 'land' | 'drop' | 'capture' | 'plate') => void;
+  /** Pilhas de pratinhos no balcão: peças que cada cor capturou (a "conta" do kaiten). */
+  private stacks: Record<Color, THREE.Object3D[]> = { w: [], b: [] };
 
   constructor(private container: HTMLElement, private onClick: (sq: number) => void) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -291,7 +351,7 @@ export class Board3D {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.35;
+    this.scene.environmentIntensity = 0.3;
     container.appendChild(this.renderer.domElement);
 
     this.buildLights();
@@ -309,6 +369,7 @@ export class Board3D {
     this.controls.maxDistance = 32;
     this.controls.maxPolarAngle = THREE.MathUtils.degToRad(80); // não deixa ir para baixo da mesa
     this.controls.rotateSpeed = 0.6;
+    this.controls.addEventListener('start', () => (this.userMoved = true));
 
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
@@ -329,9 +390,9 @@ export class Board3D {
   // ---------- montagem ----------
 
   private buildLights() {
-    this.scene.add(new THREE.HemisphereLight(0xfff4e0, 0xc9a27a, 1.0));
-    const sun = new THREE.DirectionalLight(0xffe8c7, 2.0);
-    sun.position.set(-5, 12, 6);
+    this.scene.add(new THREE.HemisphereLight(0xd6ecff, 0xe9c9a0, 1.15));
+    const sun = new THREE.DirectionalLight(0xffdcb0, 2.3);
+    sun.position.set(-7, 10, 4);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
@@ -353,21 +414,47 @@ export class Board3D {
 
     // plataforma central fixa (as duas linhas do meio)
     // bloco de madeira que levanta o tabuleiro todo (esteiras apoiadas em cima)
-    const wood = toon(PAL.wood);
+    const wood = toon(PAL.counter);
+    const lacquer = toon(PAL.lacquer, 0.3);
     const plinthH = PLINTH_TOP - TABLE_Y;
-    const plinth = part(new RoundedBoxGeometry(8.4, plinthH, 7.9, 4, 0.12), wood);
+    const plinth = part(new RoundedBoxGeometry(8.4, plinthH, 7.9 + 2 * GAP, 4, 0.12), wood);
     plinth.position.y = TABLE_Y + plinthH / 2;
     this.scene.add(plinth);
     // plataforma central fixa (as duas linhas do meio)
     const baseH = -0.24 - PLINTH_TOP;
-    const base = part(new RoundedBoxGeometry(8.4, baseH, 2.0, 4, 0.08), wood);
+    // "bandeja" de laca vermelha: base + borda elevada que ocupa o vão até as esteiras
+    // borda fina encostada nas casas fixas (que vão até ±0.975); a volta da esteira começa em ±1.12
+    const RIM_Z = 1.03, RIM_D = 0.1;
+    const base = part(new RoundedBoxGeometry(8.4, baseH, 2 * RIM_Z + RIM_D, 4, 0.04), lacquer);
     base.position.y = PLINTH_TOP + baseH / 2;
     this.scene.add(base);
+    const rimTop = 0.07;
+    for (const z of [-RIM_Z, RIM_Z]) {
+      const rail = part(new RoundedBoxGeometry(8.28, rimTop + 0.3, RIM_D, 3, 0.03), lacquer);
+      rail.position.set(0, (rimTop - 0.3) / 2, z);
+      this.scene.add(rail);
+    }
+    for (const x of [-4.07, 4.07]) {
+      const rail = part(new RoundedBoxGeometry(0.14, rimTop + 0.3, 2 * RIM_Z + RIM_D, 3, 0.03), lacquer);
+      rail.position.set(x, (rimTop - 0.3) / 2, 0);
+      this.scene.add(rail);
+    }
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xd9b45a, roughness: 0.3, metalness: 0.6 });
+    for (const x of [-4.07, 4.07]) {
+      for (const z of [-RIM_Z, RIM_Z]) {
+        const cap = part(new THREE.CylinderGeometry(0.09, 0.1, 0.06, 20), capMat);
+        cap.position.set(x, rimTop + 0.02, z);
+        this.scene.add(cap);
+      }
+    }
+    // casas fixas: cerâmica brilhante com seigaiha (bem diferente da esteira fosca e pintada)
+    const wave = seigaihaTexture();
+    const ceramic = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.22, map: wave });
+    const ivory = ceramic(PAL.midLight), black = ceramic(PAL.midDark);
     const tileGeom = new RoundedBoxGeometry(0.95, 0.24, 0.95, 3, 0.06);
     for (const r of [N / 2 - 1, N / 2]) {
       for (let c = 0; c < N; c++) {
-        const dark = (r + c) % 2 === 1;
-        const tile = new THREE.Mesh(tileGeom, rubberTile(dark ? PAL.midDark : PAL.midLight));
+        const tile = new THREE.Mesh(tileGeom, (r + c) % 2 ? black : ivory);
         tile.position.copy(sqPos(r * N + c)).setY(-0.12);
         tile.receiveShadow = true;
         this.scene.add(tile);
@@ -376,8 +463,8 @@ export class Board3D {
 
     // as duas esteiras: a de cima anda para +z, a de baixo para -z (sempre rumo ao centro)
     const half = N / 2;
-    this.buildBelt(1, -half, -1);
-    this.buildBelt(-1, half, 1);
+    this.buildBelt(1, -half - GAP, -1 - GAP);
+    this.buildBelt(-1, half + GAP, 1 + GAP);
   }
 
   private buildBelt(dir: 1 | -1, zOuter: number, zInner: number) {
@@ -406,7 +493,7 @@ export class Board3D {
       const parts: BentPart[] = [bent(rubberGeom, rubber, 0, -0.05)];
       const mats: THREE.MeshStandardMaterial[] = [];
       for (let c = 0; c < N; c++) {
-        const mat = rubberTile(PAL.conveyLight, BELT_RUBBER);
+        const mat = paintedTile(PAL.conveyLight, BELT_PAINT);
         const p = bent(plateGeom, mat, c - (N - 1) / 2, 0);
         p.mesh.castShadow = true;
         parts.push(p);
@@ -501,68 +588,91 @@ export class Board3D {
   }
 
   private buildDecor() {
-    // vaso de planta
-    const plant = new THREE.Group();
-    const pot = part(new THREE.CylinderGeometry(0.55, 0.42, 0.8, 24), toon(0xd9774b));
-    pot.position.y = 0.4;
-    plant.add(pot);
-    const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.05, 24), toon(0x5b3a29));
-    soil.position.y = 0.79;
-    plant.add(soil);
-    const leafGeom = new THREE.IcosahedronGeometry(0.42, 1);
-    const leafMat = toon(0x7fb069);
-    [[0, 1.3, 0, 1.1], [0.35, 1.05, 0.2, 0.8], [-0.35, 1.1, -0.1, 0.85], [0.1, 1.75, -0.1, 0.75], [-0.15, 1.05, 0.35, 0.7]].forEach(
-      ([x, y, z, sc]) => {
-        const leaf = part(leafGeom, leafMat);
-        leaf.position.set(x, y, z);
-        leaf.scale.setScalar(sc);
-        plant.add(leaf);
-      },
-    );
-    plant.position.set(-7.3, TABLE_Y, -4.2);
-    this.scene.add(plant);
+    const y0 = TABLE_Y;
+    // chawan / yunomi de chá verde
+    const cup = new THREE.Group();
+    const cupBody = part(lathe([[0, 0], [0.38, 0], [0.42, 0.06], [0.46, 0.8], [0.4, 0.8], [0.36, 0.1], [0, 0.1]]), toon(0x8fb59a, 0.35));
+    cup.add(cupBody);
+    const tea = new THREE.Mesh(new THREE.CircleGeometry(0.4, 28), toon(0xb9c46a, 0.2));
+    tea.rotation.x = -Math.PI / 2;
+    tea.position.y = 0.68;
+    cup.add(tea);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.44, 0.1, 28, 1, true), toon(0x3f6f5a, 0.4));
+    band.position.y = 0.55;
+    cup.add(band);
+    cup.position.set(6.4, y0, 4.6);
+    this.scene.add(cup);
 
-    // caneca
-    const mug = new THREE.Group();
-    const cup = part(new THREE.CylinderGeometry(0.42, 0.38, 0.85, 28), toon(0xf4a259));
-    cup.position.y = 0.42;
-    mug.add(cup);
-    const coffee = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.02, 28), toon(0x6b4226));
-    coffee.position.y = 0.8;
-    mug.add(coffee);
-    const handle = part(new THREE.TorusGeometry(0.22, 0.07, 10, 20), toon(0xf4a259));
-    handle.position.set(0.45, 0.45, 0);
-    mug.add(handle);
-    mug.position.set(6.3, TABLE_Y, 5.2);
-    mug.rotation.y = -0.6;
-    this.scene.add(mug);
-
-    // pilha de livros
-    const books = new THREE.Group();
-    [[0x6d9dc5, 0], [0xe9c46a, 0.25], [0xb56576, -0.15]].forEach(([color, rot], i) => {
-      const bk = part(new RoundedBoxGeometry(1.5, 0.28, 1.05, 2, 0.05), toon(color));
-      bk.position.y = 0.14 + i * 0.29;
-      bk.rotation.y = rot;
-      books.add(bk);
-    });
-    books.position.set(7.2, TABLE_Y, -3.8);
-    this.scene.add(books);
-
-    // poeirinha flutuando na luz
-    const count = 70;
-    const pos = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 18;
-      pos[i * 3 + 1] = Math.random() * 6;
-      pos[i * 3 + 2] = (Math.random() - 0.5) * 14;
+    // hashi no descanso
+    const hashiMat = toon(0x9b2f25, 0.3);
+    for (const dz of [-0.09, 0.09]) {
+      const h = new THREE.CylinderGeometry(0.03, 0.05, 2.4, 10);
+      h.rotateZ(Math.PI / 2);
+      const stick = part(h, hashiMat);
+      stick.position.set(6.4, y0 + 0.14, 2.6 + dz);
+      stick.rotation.y = 0.15;
+      this.scene.add(stick);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.dust = new THREE.Points(
-      g,
-      new THREE.PointsMaterial({ color: 0xfff3d1, size: 0.07, transparent: true, opacity: 0.7, depthWrite: false }),
+    const rest = part(new RoundedBoxGeometry(0.3, 0.12, 0.3, 2, 0.05), toon(0xe8e1d4, 0.3));
+    rest.position.set(5.6, y0 + 0.06, 2.6);
+    this.scene.add(rest);
+
+    // pratinho de shoyu
+    const dish = part(lathe([[0, 0], [0.4, 0], [0.5, 0.1], [0.46, 0.1], [0.38, 0.04], [0, 0.04]]), toon(PAL.porcelain, 0.2));
+    dish.position.set(-6.5, y0, 4.4);
+    this.scene.add(dish);
+    const soy = new THREE.Mesh(new THREE.CircleGeometry(0.38, 24), toon(0x3a1d10, 0.1));
+    soy.rotation.x = -Math.PI / 2;
+    soy.position.set(-6.5, y0 + 0.05, 4.4);
+    this.scene.add(soy);
+
+    // gengibre (gari)
+    for (let i = 0; i < 6; i++) {
+      const slice = part(new THREE.SphereGeometry(0.16, 12, 8), toon(0xf4b7b0, 0.4));
+      slice.scale.set(1, 0.2, 0.8);
+      slice.position.set(-5.6 + Math.random() * 0.3, y0 + 0.04 + i * 0.03, 5.0 + Math.random() * 0.3);
+      slice.rotation.set(Math.random() * 0.4, Math.random() * 3, Math.random() * 0.4);
+      this.scene.add(slice);
+    }
+
+    // dois sushis de enfeite esperando no balcão
+    const nigiri = (x: number, z: number, fish: number, rim: number) => {
+      const g = new THREE.Group();
+      g.add(part(PLATE_GEOM, PLATE_MAT));
+      const r = new THREE.Mesh(RIM_GEOM, toon(rim, 0.3));
+      r.position.y = PLATE_H - 0.004;
+      g.add(r);
+      const rice = part(new RoundedBoxGeometry(0.5, 0.18, 0.26, 3, 0.08), MATS.w);
+      rice.position.y = 0.14;
+      g.add(rice);
+      const top = part(new RoundedBoxGeometry(0.58, 0.07, 0.3, 3, 0.03), toon(fish, 0.3));
+      top.position.y = 0.25;
+      g.add(top);
+      g.scale.setScalar(1.6);
+      g.position.set(x, y0, z);
+      g.rotation.y = Math.random();
+      this.scene.add(g);
+    };
+    nigiri(-6.6, -3.6, 0xf28c5e, 0xd9503f);
+    nigiri(-6.0, -5.4, 0xe8574e, 0x5b8fd6);
+
+    // pétalas de cerejeira caindo devagar
+    const petal = new THREE.CircleGeometry(0.07, 8);
+    petal.scale(1, 0.6, 1);
+    const count = 60;
+    this.petals = new THREE.InstancedMesh(
+      petal,
+      new THREE.MeshStandardMaterial({ color: 0xf7c6d3, roughness: 0.6, side: THREE.DoubleSide }),
+      count,
     );
-    this.scene.add(this.dust);
+    this.petalState = Array.from({ length: count }, () => ({
+      x: (Math.random() - 0.5) * 20,
+      y: Math.random() * 8,
+      z: (Math.random() - 0.5) * 16,
+      spin: Math.random() * Math.PI * 2,
+      speed: 0.004 + Math.random() * 0.006,
+    }));
+    this.scene.add(this.petals);
   }
 
   private buildMarkers() {
@@ -611,17 +721,27 @@ export class Board3D {
     this.renderer.setSize(w, h);
     const aspect = w / h;
     this.camera.aspect = aspect;
-    // distância que enquadra o tabuleiro em qualquer proporção de tela
-    const radius = 6.0;
+    // enquadra o tabuleiro no espaço livre (descontando barra de cima, painel lateral e cartões)
+    const { top, right, bottom } = this.insets;
+    const freeW = Math.max(200, w - right), freeH = Math.max(200, h - top - bottom);
+    const radius = 6.5;
     const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    this.fitDist = Math.max(radius / tanV, radius / (tanV * aspect)) * 0.98;
+    this.fitDist = Math.max(radius / (tanV * (freeH / h)), radius / (tanV * (freeW / h))) * 0.88;
+    // desloca a imagem para o centro do espaço livre
+    this.camera.setViewOffset(w, h, right / 2, (bottom - top) / 2, w, h);
     this.camera.updateProjectionMatrix();
-    if (!this.placedCamera) this.resetCamera();
+    if (!this.placedCamera || !this.userMoved) this.resetCamera();
+  }
+
+  setInsets(insets: { top: number; right: number; bottom: number }) {
+    this.insets = insets;
+    this.resize();
   }
 
   /** Volta a câmera para a vista padrão, do lado de quem está jogando. */
   resetCamera() {
     this.placedCamera = true;
+    this.userMoved = false;
     const dir = new THREE.Vector3(0, 1, this.side).normalize();
     this.controls.target.set(0, -0.6, 0.3 * this.side);
     this.camera.position.copy(dir.multiplyScalar(this.fitDist)).add(new THREE.Vector3(0, 0, 0.3 * this.side));
@@ -643,7 +763,11 @@ export class Board3D {
     }
     const hit = new THREE.Vector3();
     if (!this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return -1;
-    const c = Math.round(hit.x + (N - 1) / 2), r = Math.round(hit.z + (N - 1) / 2);
+    // desfaz o vão das esteiras antes de achar a fileira
+    let z = hit.z;
+    if (z < -1 - GAP / 2) z += GAP;
+    else if (z > 1 + GAP / 2) z -= GAP;
+    const c = Math.round(hit.x + (N - 1) / 2), r = Math.round(z + (N - 1) / 2);
     return c >= 0 && c < N && r >= 0 && r < N ? r * N + c : -1;
   }
 
@@ -684,7 +808,7 @@ export class Board3D {
 
       if (!obj) {
         const g = buildPiece(p.kind, p.color);
-        obj = { group: g, kind: p.kind, sq };
+        obj = { group: g, kind: p.kind, color: p.color, sq };
         this.pieces.set(p.id, obj);
         this.scene.add(g);
         g.position.copy(target);
@@ -701,10 +825,72 @@ export class Board3D {
       }
     });
 
+    const removed: { color: Color; pos: THREE.Vector3 }[] = [];
     for (const [id, obj] of this.pieces) {
       if (alive.has(id)) continue;
       this.pieces.delete(id);
+      if (mode === 'move') {
+        // o prato da peça capturada sai voando para a pilha de quem capturou
+        obj.group.children[0].visible = false;
+        removed.push({ color: obj.color, pos: obj.group.position.clone() });
+      }
       this.capture(obj.group, now + (mode === 'move' ? 230 : 0));
+    }
+    this.syncStacks(s, removed, now);
+  }
+
+  /** Onde fica o i-ésimo prato da pilha de quem capturou (colunas de 10, ao lado do tabuleiro). */
+  private stackPos(capturer: Color, i: number): THREE.Vector3 {
+    const col = Math.floor(i / 10), level = i % 10;
+    const side = capturer === 'w' ? 1 : -1; // à direita de quem joga
+    return new THREE.Vector3(side * (5.3 + col * 1.12), TABLE_Y + level * 0.075, side * 1.4);
+  }
+
+  private makeStackPlate(victim: Color): THREE.Object3D {
+    const g = part(PLATE_GEOM, PLATE_MATS[victim]);
+    const rim = new THREE.Mesh(RIM_GEOM, RIM_MATS[victim]);
+    rim.position.y = PLATE_H - 0.004;
+    g.add(rim);
+    g.scale.setScalar(1.15);
+    return g;
+  }
+
+  private syncStacks(s: GameState, removed: { color: Color; pos: THREE.Vector3 }[], now: number) {
+    for (const c of ['w', 'b'] as Color[]) {
+      const stack = this.stacks[c];
+      const target = s.captures[c].length;
+      while (stack.length > target) this.scene.remove(stack.pop()!);
+      while (stack.length < target) {
+        const victim = opponent(c);
+        const plate = this.makeStackPlate(victim);
+        const dest = this.stackPos(c, stack.length);
+        stack.push(plate);
+        this.scene.add(plate);
+        const srcIdx = removed.findIndex((r) => r.color === victim);
+        if (srcIdx < 0) {
+          plate.position.copy(dest);
+          continue;
+        }
+        const from = removed.splice(srcIdx, 1)[0].pos;
+        plate.position.copy(from);
+        const peak = Math.max(from.y, dest.y) + 1.6;
+        this.addTween({
+          obj: plate, start: now + 230, dur: 700,
+          update: (t) => {
+            const e = easeInOut(t);
+            plate.position.x = from.x + (dest.x - from.x) * e;
+            plate.position.z = from.z + (dest.z - from.z) * e;
+            // parábola passando pelo pico
+            const y0 = from.y, y1 = dest.y;
+            plate.position.y = (1 - e) * (1 - e) * y0 + 2 * (1 - e) * e * (2 * peak - (y0 + y1) / 2) + e * e * y1;
+            plate.rotation.x = e * Math.PI * 2;
+          },
+          done: () => {
+            plate.rotation.x = 0;
+            this.onSound?.('plate');
+          },
+        });
+      }
     }
   }
 
@@ -793,7 +979,7 @@ export class Board3D {
           this.onSound?.('drop');
         }
       },
-      done: () => this.puff(to, PAL.white, 6),
+      done: () => this.puff(to, PAL.rice, 6),
     });
   }
 
@@ -892,15 +1078,23 @@ export class Board3D {
       this.placeBelt(b);
     }
 
-    // poeira
-    const pos = this.dust.geometry.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      let y = pos.getY(i) + 0.003;
-      if (y > 6) y = 0;
-      pos.setY(i, y);
-      pos.setX(i, pos.getX(i) + Math.sin(time * 0.5 + i) * 0.002);
-    }
-    pos.needsUpdate = true;
+    // pétalas caindo, balançando com o vento
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    const one = new THREE.Vector3(1, 1, 1), at = new THREE.Vector3();
+    this.petalState.forEach((p, i) => {
+      p.y -= p.speed;
+      p.x += Math.sin(time * 0.7 + i) * 0.006 + 0.004;
+      p.spin += 0.02;
+      if (p.y < TABLE_Y + 0.05) {
+        p.y = 8;
+        p.x = (Math.random() - 0.5) * 20 - 3;
+        p.z = (Math.random() - 0.5) * 16;
+      }
+      e.set(p.spin, p.spin * 0.7, Math.sin(time + i));
+      m.compose(at.set(p.x, p.y, p.z), q.setFromEuler(e), one);
+      this.petals.setMatrixAt(i, m);
+    });
+    this.petals.instanceMatrix.needsUpdate = true;
 
     this.controls.update();
     // tremidinha quando a esteira anda (desfeita logo depois de desenhar)

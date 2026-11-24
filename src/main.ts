@@ -21,6 +21,20 @@ import { Board3D, SyncMode } from './scene3d';
 import { audio } from './audio';
 import { OnlineClient } from './net/client';
 import type { ServerMsg } from './net/protocol';
+import { paperDataURL, skyDataURL } from './textures';
+import { ICON, maki, onigiri, robot } from './icons';
+
+// céu pintado ao fundo e papel de aquarela por cima de tudo
+document.body.style.backgroundImage = `url(${skyDataURL()})`;
+document.getElementById('paper')!.style.backgroundImage = `url(${paperDataURL()})`;
+
+// ícones desenhados (sem emoji)
+document.getElementById('btn-music')!.innerHTML = ICON.music;
+document.getElementById('btn-sfx')!.innerHTML = ICON.speaker;
+document.getElementById('btn-camera')!.innerHTML = ICON.camera;
+document.getElementById('chip-conveyor')!.innerHTML = ICON.conveyor;
+document.getElementById('chip-spawn')!.innerHTML = ICON.sparkle;
+document.getElementById('avatar-me')!.innerHTML = onigiri('neutral', 40);
 
 const GLYPH: Record<Kind, string> = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
 const NAME: Record<Kind, string> = { K: 'Rei', Q: 'Dama', R: 'Torre', B: 'Bispo', N: 'Cavalo', P: 'Peão' };
@@ -47,6 +61,32 @@ let prevQueues: Record<string, string> = {};
 let onlinePhase: OnlinePhase = 'idle';
 let roomCode = '';
 let opponentPresent = false;
+let opponentAway = false;
+let reconnecting = false;
+let reconnectTries = 0;
+
+// lugar reservado em cada sala (sessionStorage: sobrevive ao refresh, mas cada aba é um jogador)
+const seatKey = (code: string) => `kaitenmate:seat:${code}`;
+const getSeat = (code: string) => sessionStorage.getItem(seatKey(code)) ?? undefined;
+const setSeat = (code: string, token: string) => sessionStorage.setItem(seatKey(code), token);
+const clearSeat = (code: string) => sessionStorage.removeItem(seatKey(code));
+const joinSala = (code: string) => net.send({ t: 'join', code, token: getSeat(code) });
+
+// partida contra o robô salva no navegador (continua depois do refresh)
+const AI_SAVE = 'kaitenmate:ai';
+function saveLocal() {
+  if (mode === 'ai') localStorage.setItem(AI_SAVE, JSON.stringify(state));
+}
+function loadLocal(): GameState | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(AI_SAVE) ?? 'null') as GameState | null;
+    if (!s || s.winner || !Array.isArray(s.board) || !s.captures || !s.config) return null;
+    return s;
+  } catch {
+    return null;
+  }
+}
+
 /** Fila de animações vindas do servidor (para não atropelar uma na outra). */
 let playback: Promise<void> = Promise.resolve();
 
@@ -111,6 +151,15 @@ $('btn-copy').addEventListener('click', async () => {
 });
 for (const id of ['btn-leave', 'btn-modal-leave']) $(id).addEventListener('click', leaveRoom);
 $('btn-camera').addEventListener('click', () => board.resetCamera());
+
+// o tabuleiro é enquadrado no espaço que a interface deixa livre
+function updateInsets() {
+  const desktop = matchMedia('(min-width: 901px)').matches;
+  const side = document.querySelector<HTMLElement>('.side')!;
+  board.setInsets(desktop ? { top: 150, right: side.offsetWidth, bottom: 100 } : { top: 70, right: 0, bottom: 90 });
+}
+window.addEventListener('resize', updateInsets);
+updateInsets();
 // a dica some depois que a pessoa gira a câmera pela primeira vez
 $('stage').addEventListener('pointermove', (e) => {
   if (e.buttons) $('cam-hint').classList.add('gone');
@@ -138,11 +187,19 @@ function renderChrome() {
   $('online-playing').hidden = onlinePhase !== 'playing';
   $('room-code').textContent = roomCode;
   $('room-code-2').textContent = roomCode;
-  $('online-info').textContent = !opponentPresent
-    ? 'O oponente saiu da sala.'
-    : `Você joga com as ${myColor === 'w' ? 'claras' : 'escuras'}.`;
+  $('online-info').textContent = reconnecting
+    ? 'Conexão caiu — reconectando…'
+    : !opponentPresent
+      ? 'O oponente saiu da sala.'
+      : opponentAway
+        ? 'O oponente desconectou — esperando ele voltar.'
+        : `Você joga com as ${myColor === 'w' ? 'claras' : 'escuras'}.`;
 
-  $('avatar-opp').textContent = online ? '🧑' : '🤖';
+  const oppAvatar = online ? maki('neutral', 40) : robot('neutral', 40);
+  if ($('avatar-opp').dataset.kind !== String(online)) {
+    $('avatar-opp').innerHTML = oppAvatar;
+    $('avatar-opp').dataset.kind = String(online);
+  }
   $('name-opp').textContent = online ? 'Oponente' : 'Robô';
   $('stat-opp-label').textContent = online ? 'do oponente' : 'do robô';
 }
@@ -169,11 +226,25 @@ function render(syncMode: SyncMode | null = null, spawned: number[] = []) {
     renderQueue(who, c);
     $(`card-${who}`).classList.toggle('turn', !waitingForGame && !s.winner && s.turn === c);
     $(`stat-${who}`).textContent = String(s.board.filter((p) => p?.color === c).length);
+    // pratinhos: peças que este jogador capturou (o prato tem a cor de quem perdeu a peça)
+    const plates = $(`plates-${who}`);
+    const n = String(s.captures[c].length);
+    const num = plates.querySelector('.plates-n')!;
+    if (num.textContent !== n) {
+      if (num.textContent !== '' && Number(n) > Number(num.textContent)) {
+        plates.classList.remove('bump');
+        void plates.offsetWidth;
+        plates.classList.add('bump');
+      }
+      num.textContent = n;
+    }
+    plates.querySelector('.plate-icon')!.className = `plate-icon ${opponent(c)}`;
   }
 
   const st = $('status-opp');
   if (thinking) st.innerHTML = '<span class="dots"><span></span><span></span><span></span></span>pensando';
   else if (waitingForGame) st.textContent = '';
+  else if (mode === 'online' && opponentAway) st.textContent = 'desconectado…';
   else st.textContent = s.turn === opp && !s.winner ? (mode === 'ai' ? 'vez do robô' : 'vez do oponente') : '';
   $('status-me').textContent = !waitingForGame && s.turn === myColor && !s.winner && !busy ? 'sua vez!' : '';
 
@@ -290,6 +361,7 @@ async function animateStep(step: Step) {
 
 /** Depois de cada lance: fim de jogo, vez de quem, passar a vez se não houver lances. */
 async function afterTurn() {
+  saveLocal();
   if (state.winner) {
     showResult();
     return;
@@ -346,6 +418,7 @@ function resetBoard(s: GameState, color: Color) {
 
 function startLocalGame() {
   resetBoard(newGame(), 'w');
+  saveLocal();
 }
 
 // ---------- modo online ----------
@@ -370,11 +443,14 @@ function joinFromInput() {
     return;
   }
   setOnlineError('');
-  net.send({ t: 'join', code });
+  joinSala(code);
 }
 
 function leaveRoom() {
   if (onlinePhase !== 'idle') net.send({ t: 'leave' });
+  if (roomCode) clearSeat(roomCode);
+  reconnecting = false;
+  opponentAway = false;
   onlinePhase = 'idle';
   roomCode = '';
   opponentPresent = false;
@@ -393,21 +469,31 @@ function setOnlineError(msg: string) {
 function onServer(msg: ServerMsg) {
   switch (msg.t) {
     case 'created':
+      reconnecting = false;
+      reconnectTries = 0;
+      setSeat(msg.code, msg.token);
       onlinePhase = 'waiting';
       roomCode = msg.code;
       history.replaceState(null, '', `?sala=${msg.code}`);
       renderChrome();
       break;
     case 'start':
+      reconnecting = false;
+      reconnectTries = 0;
+      setSeat(msg.code, msg.token);
       onlinePhase = 'playing';
       roomCode = msg.code;
       opponentPresent = true;
+      if (!msg.resumed) opponentAway = false;
       playback = Promise.resolve();
       history.replaceState(null, '', `?sala=${msg.code}`);
       setOnlineError('');
       resetBoard(msg.state, msg.color);
       renderChrome();
-      toast(msg.color === 'w' ? 'Você começa!' : 'Oponente começa', 'green');
+      if (msg.resumed) {
+        toast('De volta à partida!', 'green');
+        afterTurn(); // mostra o resultado se já acabou, ou passa a vez se não houver lances
+      } else toast(msg.color === 'w' ? 'Você começa!' : 'Oponente começa', 'green');
       break;
     case 'turn': {
       const token = gameToken;
@@ -420,7 +506,20 @@ function onServer(msg: ServerMsg) {
     case 'rematch-wait':
       $('modal-sub').textContent = 'O oponente quer revanche!';
       break;
+    case 'opponent-away':
+      opponentAway = true;
+      renderChrome();
+      render();
+      toast('Oponente desconectou', 'gold');
+      break;
+    case 'opponent-back':
+      opponentAway = false;
+      renderChrome();
+      render();
+      toast('Oponente voltou!', 'green');
+      break;
     case 'opponent-left':
+      opponentAway = false;
       opponentPresent = false;
       renderChrome();
       render();
@@ -428,19 +527,41 @@ function onServer(msg: ServerMsg) {
       break;
     case 'error':
       busy = false;
+      if (msg.message === 'Sala não encontrada.' && roomCode) {
+        // a sala acabou (expirou ou todos saíram): esquece o lugar
+        clearSeat(roomCode);
+        reconnecting = false;
+        onlinePhase = 'idle';
+        roomCode = '';
+        history.replaceState(null, '', location.pathname);
+        renderChrome();
+      }
       setOnlineError(msg.message);
       render();
       break;
   }
 }
 
+/** A conexão caiu: tenta voltar para a mesma sala sozinho (o lugar está reservado). */
 function onDisconnect() {
-  if (mode !== 'online' || onlinePhase === 'idle') return;
-  onlinePhase = 'idle';
-  opponentPresent = false;
-  setOnlineError('Conexão com o servidor perdida.');
+  if (mode !== 'online' || onlinePhase === 'idle' || !roomCode) return;
+  if (reconnectTries >= 8) {
+    reconnecting = false;
+    onlinePhase = 'idle';
+    opponentPresent = false;
+    setOnlineError('Não consegui reconectar. Recarregue a página para voltar à sala.');
+    renderChrome();
+    render();
+    return;
+  }
+  if (!reconnecting) toast('Reconectando…', 'gold');
+  reconnecting = true;
   renderChrome();
-  render();
+  const code = roomCode;
+  const delay = Math.min(15000, 500 * 2 ** reconnectTries++);
+  setTimeout(() => {
+    if (reconnecting && roomCode === code) joinSala(code);
+  }, delay);
 }
 
 // ---------- fim de jogo ----------
@@ -461,18 +582,18 @@ function showResult() {
   const vs = mode === 'ai' ? 'O robô' : 'O oponente';
   if (w === myColor) {
     audio.play('win');
-    $('modal-emoji').textContent = '🏆';
+    $('modal-emoji').innerHTML = onigiri('happy', 96);
     title.textContent = 'Você venceu!';
     title.className = 'modal-title win';
     $('modal-sub').textContent = `Rei capturado na rodada ${round(state)}.`;
   } else if (w === 'draw') {
-    $('modal-emoji').textContent = '🤝';
+    $('modal-emoji').innerHTML = onigiri('neutral', 96);
     title.textContent = 'Empate!';
     title.className = 'modal-title';
     $('modal-sub').textContent = 'A partida chegou ao limite de lances.';
   } else {
     audio.play('lose');
-    $('modal-emoji').textContent = mode === 'ai' ? '🤖' : '😵';
+    $('modal-emoji').innerHTML = onigiri('sad', 96);
     title.textContent = `${vs} venceu`;
     title.className = 'modal-title lose';
     $('modal-sub').textContent = 'Seu rei foi capturado. Bora de novo?';
@@ -487,10 +608,16 @@ renderChrome();
 const salaParam = new URLSearchParams(location.search).get('sala');
 if (salaParam) {
   setMode('online');
-  $<HTMLInputElement>('input-code').value = salaParam.toUpperCase();
-  net.send({ t: 'join', code: salaParam });
+  const code = salaParam.toUpperCase();
+  $<HTMLInputElement>('input-code').value = code;
+  roomCode = code;
+  joinSala(code);
 } else {
-  startLocalGame();
+  const saved = loadLocal();
+  if (saved) {
+    resetBoard(saved, 'w');
+    afterTurn(); // se era a vez do robô, ele joga
+  } else startLocalGame();
 }
 
 // atalho para testes automatizados (só em desenvolvimento)
@@ -511,6 +638,8 @@ if (import.meta.env.DEV) {
         s.board[48 + c] = { id: 140 + c, kind: 'P', color: 'w' };
         s.board[56 + c] = { id: 160 + c, kind: k, color: 'w' };
       });
+      // pilhas de pratinhos de exemplo: 13 para as brancas, 5 para as pretas
+      s.captures = { w: Array(13).fill('P'), b: Array(5).fill('N') };
       resetBoard(s, myColor);
     },
   };

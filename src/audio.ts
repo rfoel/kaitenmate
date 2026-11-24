@@ -1,7 +1,7 @@
 // Áudio sintetizado na hora com Web Audio — sem arquivos de som.
 // Efeitos (madeira, esteira, pop) + uma trilha lo-fi procedural com chiado de vinil.
 
-type Sfx = 'land' | 'drop' | 'capture' | 'select' | 'conveyor' | 'spawn' | 'win' | 'lose' | 'tick';
+type Sfx = 'land' | 'drop' | 'capture' | 'select' | 'conveyor' | 'spawn' | 'win' | 'lose' | 'tick' | 'plate';
 
 class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -70,6 +70,11 @@ class AudioEngine {
       case 'capture': // "puf"
         this.tone(t, 140, 0.14, 0.4, 'triangle', 60);
         this.noiseHit(t, 0.28, 0.35, 'lowpass', 900, 200);
+        break;
+      case 'plate': // "tlim" de porcelana empilhando
+        this.tone(t, 2350, 0.35, 0.1, 'sine');
+        this.tone(t, 3520, 0.22, 0.05, 'sine');
+        this.noiseHit(t, 0.015, 0.12, 'highpass', 5000);
         break;
       case 'select':
         this.tone(t, 700, 0.05, 0.12, 'sine');

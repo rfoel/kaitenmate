@@ -1,4 +1,4 @@
-// Motor do Xadrez Esteira — lógica pura, sem DOM.
+// Motor do Kaitenmate — lógica pura, sem DOM.
 // Pensado para rodar igual no navegador, no worker da IA e (futuramente) no servidor online.
 
 export type Color = 'w' | 'b';
@@ -56,6 +56,8 @@ export interface GameState {
   seed: number;
   winner: Winner;
   lastMove: Move | null;
+  /** Peças capturadas POR cada cor (os "pratinhos" que cada um pegou). */
+  captures: Record<Color, Kind[]>;
 }
 
 export type StepKind = 'conveyor' | 'spawn';
@@ -97,6 +99,7 @@ export function clone(s: GameState): GameState {
     ...s,
     board: s.board.slice(),
     queues: { w: s.queues.w.slice(), b: s.queues.b.slice() },
+    captures: { w: s.captures.w.slice(), b: s.captures.b.slice() },
   };
 }
 
@@ -114,6 +117,7 @@ export function newGame(seed = (Math.random() * 2 ** 32) >>> 0, config: Config =
     seed,
     winner: null,
     lastMove: null,
+    captures: { w: [], b: [] },
   };
   const put = (r: number, c: number, kind: Kind, color: Color) => {
     s.board[r * n + c] = { id: s.nextId++, kind, color };
@@ -228,6 +232,7 @@ export function makeMove(s0: GameState, m: Move | null): GameState {
     s.board[m.to] = moved;
     s.board[m.from] = null;
     s.lastMove = m;
+    if (captured) s.captures[p.color].push(captured.kind);
     if (captured?.kind === 'K') s.winner = p.color;
   } else {
     s.lastMove = null; // sem lances possíveis: passa a vez

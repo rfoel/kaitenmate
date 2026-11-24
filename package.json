@@ -1,24 +1,31 @@
 {
-  "name": "xadrez-esteira",
+  "name": "kaitenmate",
   "version": "1.0.0",
   "scripts": {
-    "dev": "tsx server/index.ts & vite",
+    "dev": "tsx watch server/index.ts & vite",
     "dev:client": "vite",
     "server": "tsx watch server/index.ts",
     "build": "tsc -p . && tsc -p server && vite build",
     "start": "tsx server/index.ts",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:web": "vite build",
+    "deploy": "sst deploy --stage production"
   },
   "type": "module",
   "devDependencies": {
+    "@types/aws-lambda": "^8.10.164",
     "@types/node": "^26.6.6",
     "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",
+    "sst": "^4.17.2",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
   },
   "private": true,
   "dependencies": {
+    "@aws-sdk/client-apigatewaymanagementapi": "^3.1176.0",
+    "@aws-sdk/client-dynamodb": "^3.1176.0",
+    "@aws-sdk/lib-dynamodb": "^3.1176.0",
     "three": "^0.187.0",
     "tsx": "^4.23.15",
     "ws": "^8.23.0"

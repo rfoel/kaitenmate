@@ -1,11 +1,10 @@
-// Texturas procedurais (canvas) — borracha com bolinhas em relevo (tipo piso de ônibus).
+// Texturas procedurais (canvas) para o tema kaiten-zushi em aquarela.
 import * as THREE from 'three';
 
-const STUDS = 4; // bolinhas por lado de cada casa
-
-function canvas(size: number) {
+function canvas(w: number, h = w) {
   const c = document.createElement('canvas');
-  c.width = c.height = size;
+  c.width = w;
+  c.height = h;
   return [c, c.getContext('2d')!] as const;
 }
 
@@ -17,65 +16,188 @@ function tex(c: HTMLCanvasElement, srgb: boolean) {
   return t;
 }
 
-export interface Rubber {
-  map: THREE.Texture;
-  bump: THREE.Texture;
-  rough: THREE.Texture;
+function blotch(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, color);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
 }
 
-/** Uma casa de borracha: grade de bolinhas em relevo + granulado fino. */
-export function studRubber(): Rubber {
-  const S = 256, step = S / STUDS, r = step * 0.26;
+/** Desenha nas 9 posições (com deslocamento ±S): o que passa da borda reaparece do outro lado. */
+function tiled(S: number, draw: (dx: number, dy: number) => void) {
+  for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) draw(dx, dy);
+}
 
-  // cor: quase branca (multiplica a cor da casa), bolinhas com luz em cima e sombra embaixo
-  const [c, ctx] = canvas(S);
-  ctx.fillStyle = '#f1f1f1';
-  ctx.fillRect(0, 0, S, S);
-  for (let i = 0; i < S * S * 0.25; i++) {
+function grain(ctx: CanvasRenderingContext2D, w: number, h: number, amount: number, alpha: number) {
+  for (let i = 0; i < w * h * amount; i++) {
     const v = Math.random() < 0.5 ? 255 : 0;
-    ctx.fillStyle = `rgba(${v},${v},${v},${Math.random() * 0.03})`;
-    ctx.fillRect(Math.random() * S, Math.random() * S, 1, 1);
+    ctx.fillStyle = `rgba(${v},${v},${v},${Math.random() * alpha})`;
+    ctx.fillRect(Math.random() * w, Math.random() * h, 1, 1);
   }
-  // borda da casa levemente mais escura (borracha gasta nas bordas)
-  const edge = ctx.createRadialGradient(S / 2, S / 2, S * 0.3, S / 2, S / 2, S * 0.75);
-  edge.addColorStop(0, 'rgba(0,0,0,0)');
-  edge.addColorStop(1, 'rgba(0,0,0,0.06)');
-  ctx.fillStyle = edge;
-  ctx.fillRect(0, 0, S, S);
+}
 
-  // relevo: bolinhas brancas suaves sobre preto
+export interface PaintTex {
+  map: THREE.Texture;
+  bump: THREE.Texture;
+}
+
+/**
+ * Casa pintada em aquarela: lavagem irregular e grão de papel (emenda sem costura).
+ * Quase branca — multiplica a cor da casa.
+ */
+export function watercolorTile(): PaintTex {
+  const S = 256;
+  const [c, ctx] = canvas(S);
+  ctx.fillStyle = '#f4f4f4';
+  ctx.fillRect(0, 0, S, S);
+  // lavagem irregular: muitas manchas pequenas e fracas (nada de anel marcado)
+  for (let i = 0; i < 60; i++) {
+    const light = Math.random() < 0.5;
+    const x = Math.random() * S, y = Math.random() * S, r = 15 + Math.random() * 45;
+    tiled(S, (dx, dy) => blotch(ctx, x + dx, y + dy, r, light ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.035)'));
+  }
+  grain(ctx, S, S, 0.3, 0.05);
+
   const [b, bctx] = canvas(S);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, S, S);
+  grain(bctx, S, S, 0.6, 0.25);
+  return { map: tex(c, true), bump: tex(b, false) };
+}
+
+/** Arroz de sushi: grãozinhos ovais claros em relevo. */
+export function riceTexture(): PaintTex {
+  const S = 256;
+  const [c, ctx] = canvas(S);
+  const [b, bctx] = canvas(S);
+  ctx.fillStyle = '#f1ece1';
+  ctx.fillRect(0, 0, S, S);
   bctx.fillStyle = '#000';
   bctx.fillRect(0, 0, S, S);
-  // rugosidade: bolinhas um pouco mais lisas (gastas pelo uso)
-  const [g, gctx] = canvas(S);
-  gctx.fillStyle = '#e6e6e6';
-  gctx.fillRect(0, 0, S, S);
-
-  for (let y = 0; y < STUDS; y++) {
-    for (let x = 0; x < STUDS; x++) {
-      const cx = (x + 0.5) * step, cy = (y + 0.5) * step;
-      const h = bctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-      h.addColorStop(0, '#fff');
-      h.addColorStop(1, '#000');
-      bctx.fillStyle = h;
-      bctx.beginPath();
-      bctx.arc(cx, cy, r, 0, Math.PI * 2);
-      bctx.fill();
-
-      const shade = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-      shade.addColorStop(0, 'rgba(255,255,255,0.14)');
-      shade.addColorStop(1, 'rgba(0,0,0,0.05)');
-      ctx.fillStyle = shade;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fill();
-
-      gctx.fillStyle = '#d2d2d2';
-      gctx.beginPath();
-      gctx.arc(cx, cy, r * 0.7, 0, Math.PI * 2);
-      gctx.fill();
+  for (let i = 0; i < 520; i++) {
+    const x = Math.random() * S, y = Math.random() * S, a = Math.random() * Math.PI;
+    for (const [target, fill] of [[ctx, `rgba(255,255,255,${0.4 + Math.random() * 0.4})`], [bctx, `rgba(255,255,255,${0.5 + Math.random() * 0.5})`]] as const) {
+      target.save();
+      target.translate(x, y);
+      target.rotate(a);
+      target.fillStyle = fill;
+      target.beginPath();
+      target.ellipse(0, 0, 6, 2.6, 0, 0, Math.PI * 2);
+      target.fill();
+      target.restore();
     }
   }
-  return { map: tex(c, true), bump: tex(b, false), rough: tex(g, false) };
+  return { map: tex(c, true), bump: tex(b, false) };
+}
+
+/** Nori (alga): verde quase preto com fibrinhas mais claras. */
+export function noriTexture(): PaintTex {
+  const S = 256;
+  const [c, ctx] = canvas(S);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 900; i++) {
+    const x = Math.random() * S, y = Math.random() * S, len = 4 + Math.random() * 14, a = Math.random() * Math.PI;
+    ctx.strokeStyle = `rgba(${Math.random() < 0.5 ? '160,200,150' : '0,0,0'},${Math.random() * 0.25})`;
+    ctx.lineWidth = 0.6 + Math.random();
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+    ctx.stroke();
+  }
+  const [b, bctx] = canvas(S);
+  bctx.drawImage(c, 0, 0);
+  return { map: tex(c, true), bump: tex(b, false) };
+}
+
+/** Papel de aquarela para cobrir a tela inteira (aplicado em "multiply" por cima de tudo). */
+export function paperDataURL(): string {
+  const S = 512;
+  const [c, ctx] = canvas(S);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 30; i++) {
+    const x = Math.random() * S, y = Math.random() * S, r = 60 + Math.random() * 140;
+    tiled(S, (dx, dy) => blotch(ctx, x + dx, y + dy, r, 'rgba(120,90,60,0.035)'));
+  }
+  // fibras do papel
+  for (let i = 0; i < 1400; i++) {
+    const x = Math.random() * S, y = Math.random() * S, a = Math.random() * Math.PI, len = 3 + Math.random() * 10;
+    ctx.strokeStyle = `rgba(110,90,70,${Math.random() * 0.07})`;
+    ctx.lineWidth = 0.7;
+    tiled(S, (dx, dy) => {
+      ctx.beginPath();
+      ctx.moveTo(x + dx, y + dy);
+      ctx.quadraticCurveTo(x + dx + Math.cos(a) * len * 0.5 + 2, y + dy + Math.sin(a) * len * 0.5, x + dx + Math.cos(a) * len, y + dy + Math.sin(a) * len);
+      ctx.stroke();
+    });
+  }
+  grain(ctx, S, S, 0.5, 0.07);
+  return c.toDataURL();
+}
+
+/** Céu de fim de tarde com nuvens fofas pintadas. */
+export function skyDataURL(): string {
+  const W = 1600, H = 1000;
+  const [c, ctx] = canvas(W, H);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#8ec5e8');
+  g.addColorStop(0.55, '#cfe6f0');
+  g.addColorStop(0.8, '#fbe3c8');
+  g.addColorStop(1, '#f7cfa8');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // nuvens: aglomerados de círculos com sombra azulada embaixo
+  const cloud = (cx: number, cy: number, scale: number) => {
+    const puffs = 9 + Math.floor(Math.random() * 6);
+    const pts: [number, number, number][] = [];
+    for (let i = 0; i < puffs; i++) {
+      const px = cx + (Math.random() - 0.5) * 260 * scale;
+      const py = cy - Math.random() * 70 * scale;
+      pts.push([px, py, (40 + Math.random() * 55) * scale]);
+    }
+    for (const [px, py, r] of pts) blotch(ctx, px, py + r * 0.35, r * 1.15, 'rgba(140,160,200,0.35)');
+    for (const [px, py, r] of pts) {
+      const gg = ctx.createRadialGradient(px - r * 0.3, py - r * 0.4, r * 0.1, px, py, r);
+      gg.addColorStop(0, 'rgba(255,255,255,1)');
+      gg.addColorStop(0.7, 'rgba(255,250,245,0.95)');
+      gg.addColorStop(1, 'rgba(255,245,240,0)');
+      ctx.fillStyle = gg;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  for (let i = 0; i < 7; i++) cloud(Math.random() * W, 180 + Math.random() * 420, 0.6 + Math.random() * 0.8);
+  grain(ctx, W, H, 0.05, 0.05);
+  return c.toDataURL('image/jpeg', 0.9);
+}
+
+/** Seigaiha (ondas do mar em escamas): padrão japonês clássico, bem sutil, para as casas fixas. */
+export function seigaihaTexture(): THREE.Texture {
+  const S = 256, r = S / 8; // 4 ondas por casa
+  const [c, ctx] = canvas(S);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, S, S);
+  ctx.lineWidth = 2;
+  // de cima para baixo: cada fileira cobre a de trás (como escamas)
+  for (let row = -1; row <= S / (r / 2) + 1; row++) {
+    const y = row * (r / 2);
+    const ox = row % 2 ? r : 0;
+    for (let x = -2 * r + ox; x <= S + 2 * r; x += 2 * r) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(x, y, r, Math.PI, 0);
+      ctx.fill();
+      for (let k = 1; k <= 3; k++) {
+        ctx.strokeStyle = `rgba(0,0,0,${0.1 - k * 0.015})`;
+        ctx.beginPath();
+        ctx.arc(x, y, (r * k) / 3.2, Math.PI, 0);
+        ctx.stroke();
+      }
+    }
+  }
+  grain(ctx, S, S, 0.2, 0.04);
+  return tex(c, true);
 }
