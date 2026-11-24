@@ -12,6 +12,18 @@ npm run dev        # jogo (http://localhost:5173) + servidor online (porta 8787)
 No `npm run dev` não sai email: o código de login aparece no terminal do servidor e já vem preenchido
 na tela (`DEV_LOGIN_CODES=1`). Contas, salas e ranking ficam na memória e somem ao reiniciar.
 
+### Emails
+
+Os emails ficam no pacote `packages/emails` (workspace do npm), feitos com [React Email](https://react.email):
+um componente por email em `packages/emails/emails/`, em inglês e português. Para ver e ajustar:
+
+```bash
+npm run emails     # preview em http://localhost:3001 (recarrega ao salvar)
+```
+
+O servidor usa `loginCodeEmail(code, lang)` de `@kaitenmate/emails`, que devolve assunto, HTML e texto puro,
+e manda pelo SES (`server/email.ts`).
+
 ### Testar o online no seu computador
 
 1. `npm run dev`
@@ -69,5 +81,6 @@ email (o código de login só aparece no log), então o login e o ranking são p
 - `server/app.ts` — servidor online (salas, login por código, fila ranqueada, ranking), igual no Node local
   (`server/index.ts`, memória) e na Lambda (`server/socket.ts`, DynamoDB + SES).
 - `src/i18n.ts` — textos em inglês (padrão) e português.
+- `packages/emails/` — emails em React Email (login por código).
 - `src/textures.ts` — texturas e imagens geradas por código (arroz, nori, aquarela, céu, papel).
 - `public/` — favicon, ícones, manifesto (instalar como app), imagem de prévia (`og-image.png`), robots.txt.

@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "build:web": "vite build",
     "deploy": "npm run changelog && sst deploy --stage production",
-    "changelog": "tsx scripts/changelog.ts"
+    "changelog": "tsx scripts/changelog.ts",
+    "emails": "npm run dev -w @kaitenmate/emails"
   },
   "type": "module",
   "devDependencies": {
@@ -30,6 +31,10 @@
     "@aws-sdk/lib-dynamodb": "^3.1176.0",
     "three": "^0.187.0",
     "tsx": "^4.23.15",
-    "ws": "^8.23.0"
-  }
+    "ws": "^8.23.0",
+    "@kaitenmate/emails": "*"
+  },
+  "workspaces": [
+    "packages/*"
+  ]
 }
