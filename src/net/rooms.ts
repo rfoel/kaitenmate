@@ -14,6 +14,7 @@ import {
   movesFrom,
   newGame,
   opponent,
+  Step,
 } from '../engine/game';
 import type { Seat, ServerMsg } from './protocol';
 import { CLAIM_AFTER_MS } from './rating';
@@ -72,6 +73,13 @@ export function colorOf(room: Room, conn: string): Color | null {
   return COLORS.find((c) => room.players[c] === conn) ?? null;
 }
 
+/**
+ * Estado como o jogador vê: sem o seed. Com ele (e o código do jogo, que é público) daria para calcular
+ * todas as peças que ainda vão chegar e onde vão cair. Só o servidor sorteia, então o navegador não precisa.
+ */
+export const forClient = (state: GameState): GameState => ({ ...state, seed: 0 });
+const stepsForClient = (steps: Step[]): Step[] => steps.map((st) => ({ ...st, state: forClient(st.state) }));
+
 const tell = (room: Room, c: Color, msg: ServerMsg): Outgoing[] => {
   const to = room.players[c];
   return to ? [{ to, msg }] : [];
@@ -82,7 +90,7 @@ function startMsg(room: Room, c: Color, resumed = false): ServerMsg {
     w: { username: room.ranked.w.username, rating: room.ranked.w.rating },
     b: { username: room.ranked.b.username, rating: room.ranked.b.rating },
   };
-  return { t: 'start', code: room.code, color: c, state: room.state!, token: room.tokens[c]!, resumed, ranked };
+  return { t: 'start', code: room.code, color: c, state: forClient(room.state!), token: room.tokens[c]!, resumed, ranked };
 }
 
 export function createRoom(code: string, conn: string, token: string): Result {
@@ -155,14 +163,15 @@ export function playMove(room: Room, conn: string, move: Move | null): Result {
   const after = makeMove(room.state, move);
   const steps = endOfTurnSteps(after);
   const next: Room = { ...room, state: steps.length ? steps[steps.length - 1].state : after };
-  return { room: next, out: COLORS.flatMap((p) => tell(next, p, { t: 'turn', after, steps })), ended: endOf(room, after.winner) };
+  const msg: ServerMsg = { t: 'turn', after: forClient(after), steps: stepsForClient(steps) };
+  return { room: next, out: COLORS.flatMap((p) => tell(next, p, msg)), ended: endOf(room, after.winner) };
 }
 
 /** Quem fica leva a vitória (o outro saiu ou sumiu). */
 function forfeit(room: Room, winner: Color, reason: 'left' | 'away'): { room: Room; out: Outgoing[] } {
   const state = { ...room.state!, winner };
   const next: Room = { ...room, state };
-  return { room: next, out: tell(next, winner, { t: 'forfeit', state, reason }) };
+  return { room: next, out: tell(next, winner, { t: 'forfeit', state: forClient(state), reason }) };
 }
 
 const inProgress = (room: Room) => !!room.state && !room.state.winner;
