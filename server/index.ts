@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
 import { ClientMsg, ServerMsg, WS_PATH } from '../src/net/protocol';
+import { VERSION } from '../src/version';
 import {
   createRoom,
   disconnect,
@@ -54,6 +55,8 @@ function leave(conn: string, how: 'leave' | 'drop' = 'leave') {
 
 function handle(conn: string, msg: ClientMsg) {
   const send = (m: ServerMsg) => deliver([{ to: conn, msg: m }]);
+  // navegador com versão antiga: pede para recarregar antes de entrar/criar sala
+  if ((msg.t === 'create' || msg.t === 'join') && msg.v !== VERSION) return send({ t: 'outdated', version: VERSION });
   switch (msg.t) {
     case 'create': {
       leave(conn);

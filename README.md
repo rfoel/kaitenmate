@@ -28,6 +28,18 @@ npm run deploy     # = sst deploy --stage production
 
 Infra em `sst.config.ts`: site estático (S3 + CloudFront), API Gateway WebSocket + Lambda (`server/socket.ts`) e uma tabela DynamoDB única (single-table: `ROOM#<código>` e `CONN#<conexão>`).
 
+## Lançando uma versão nova
+
+1. Adicione a versão no topo de `src/changelog.ts` (texto para jogadores, em pt-BR).
+2. Suba a `version` do `package.json` para o mesmo número (`0.x.y`: o "0." indica que as regras ainda podem mudar).
+3. `npm run deploy` — gera o `CHANGELOG.md` e falha se os números não baterem.
+4. `git tag -a v0.x.y -m "..." && git push --follow-tags`, e o Release no GitHub:
+   `gh release create v0.x.y --title "v0.x.y" --notes "$(npx tsx scripts/changelog.ts --notes 0.x.y)"`
+
+No jogo: quem já tinha jogado uma versão anterior vê um cartão de **Novidades** com o que mudou;
+a versão aparece em "Como jogar". No online, um navegador com versão diferente da do servidor
+recebe o aviso para recarregar (e volta para a partida em que estava).
+
 ## Publicando em outro lugar (servidor Node)
 
 Um único servidor Node entrega o jogo e o online (WebSocket em `/ws`):

@@ -14,6 +14,7 @@ import {
   PostToConnectionCommand,
 } from '@aws-sdk/client-apigatewaymanagementapi';
 import type { ClientMsg, ServerMsg } from '../src/net/protocol';
+import { VERSION } from '../src/version';
 import { randomUUID } from 'node:crypto';
 import {
   createRoom,
@@ -125,6 +126,8 @@ async function leave(conn: string, how: 'leave' | 'drop' = 'leave') {
 
 async function handle(conn: string, msg: ClientMsg) {
   const reply = (m: ServerMsg) => deliver([{ to: conn, msg: m }]);
+  // navegador com versão antiga: pede para recarregar antes de entrar/criar sala
+  if ((msg.t === 'create' || msg.t === 'join') && msg.v !== VERSION) return reply({ t: 'outdated', version: VERSION });
   switch (msg.t) {
     case 'create': {
       await leave(conn);

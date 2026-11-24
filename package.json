@@ -1,6 +1,6 @@
 {
   "name": "kaitenmate",
-  "version": "1.0.0",
+  "version": "0.2.0",
   "scripts": {
     "dev": "tsx watch server/index.ts & vite",
     "dev:client": "vite",
@@ -9,7 +9,8 @@
     "start": "tsx server/index.ts",
     "preview": "vite preview",
     "build:web": "vite build",
-    "deploy": "sst deploy --stage production"
+    "deploy": "npm run changelog && sst deploy --stage production",
+    "changelog": "tsx scripts/changelog.ts"
   },
   "type": "module",
   "devDependencies": {

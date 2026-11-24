@@ -2,9 +2,10 @@
 import type { Color, GameState, Move, Step } from '../engine/game';
 
 export type ClientMsg =
-  | { t: 'create' }
+  /** v: versão do jogo no navegador (se não bater com a do servidor, recebe 'outdated'). */
+  | { t: 'create'; v?: string }
   /** token: lugar reservado deste navegador (para voltar após refresh/queda). */
-  | { t: 'join'; code: string; token?: string }
+  | { t: 'join'; code: string; token?: string; v?: string }
   | { t: 'move'; move: Move | null }
   | { t: 'rematch' }
   | { t: 'leave' }
@@ -21,6 +22,8 @@ export type ServerMsg =
   /** O oponente caiu, mas o lugar dele continua reservado. */
   | { t: 'opponent-away' }
   | { t: 'opponent-back' }
-  | { t: 'error'; message: string };
+  | { t: 'error'; message: string }
+  /** Saiu uma versão nova: o navegador precisa recarregar. */
+  | { t: 'outdated'; version: string };
 
 export const WS_PATH = '/ws';

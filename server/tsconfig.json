@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": { "types": ["node"], "lib": ["ES2022", "DOM"] },
-  "include": ["../server", "../src/engine", "../src/net/protocol.ts", "../src/net/rooms.ts", "../sst-env.d.ts"]
+  "include": ["../server", "../src/engine", "../src/net/protocol.ts", "../src/net/rooms.ts", "../src/version.ts", "../src/changelog.ts", "../scripts", "../sst-env.d.ts"]
 }

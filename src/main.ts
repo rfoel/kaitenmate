@@ -23,6 +23,8 @@ import { OnlineClient } from './net/client';
 import type { ServerMsg } from './net/protocol';
 import { paperDataURL, skyDataURL } from './textures';
 import { ICON, maki, onigiri, robot } from './icons';
+import { VERSION } from './version';
+import { CHANGELOG, Release } from './changelog';
 
 // céu pintado ao fundo e papel de aquarela por cima de tudo
 document.body.style.backgroundImage = `url(${skyDataURL()})`;
@@ -70,7 +72,7 @@ const seatKey = (code: string) => `kaitenmate:seat:${code}`;
 const getSeat = (code: string) => sessionStorage.getItem(seatKey(code)) ?? undefined;
 const setSeat = (code: string, token: string) => sessionStorage.setItem(seatKey(code), token);
 const clearSeat = (code: string) => sessionStorage.removeItem(seatKey(code));
-const joinSala = (code: string) => net.send({ t: 'join', code, token: getSeat(code) });
+const joinSala = (code: string) => net.send({ t: 'join', code, token: getSeat(code), v: VERSION });
 
 // partida contra o robô salva no navegador (continua depois do refresh)
 const AI_SAVE = 'kaitenmate:ai';
@@ -133,7 +135,7 @@ $('btn-again').addEventListener('click', () => {
 });
 $('btn-create').addEventListener('click', () => {
   setOnlineError('');
-  net.send({ t: 'create' });
+  net.send({ t: 'create', v: VERSION });
 });
 $('btn-join').addEventListener('click', joinFromInput);
 $<HTMLInputElement>('input-code').addEventListener('keydown', (e) => {
@@ -506,6 +508,10 @@ function onServer(msg: ServerMsg) {
     case 'rematch-wait':
       $('modal-sub').textContent = 'O oponente quer revanche!';
       break;
+    case 'outdated':
+      reconnecting = false;
+      showOutdated(msg.version);
+      break;
     case 'opponent-away':
       opponentAway = true;
       renderChrome();
@@ -562,6 +568,60 @@ function onDisconnect() {
   setTimeout(() => {
     if (reconnecting && roomCode === code) joinSala(code);
   }, delay);
+}
+
+// ---------- versão e novidades ----------
+
+const SEEN_VERSION = 'kaitenmate:version';
+
+/** -1, 0 ou 1 comparando "x.y.z". */
+function cmpVersion(a: string, b: string) {
+  const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0) ? 1 : -1;
+  return 0;
+}
+
+function openInfo(title: string, body: string, button: string, onButton: () => void) {
+  $('news-art').innerHTML = onigiri('happy', 84);
+  $('news-title').textContent = title;
+  $('news-list').innerHTML = body;
+  const btn = $('btn-news-ok');
+  btn.textContent = button;
+  btn.onclick = onButton;
+  $('news').classList.remove('hidden');
+}
+
+const escapeHtml = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const formatDate = (d: string) => d.split('-').reverse().join('/');
+
+function showNews(releases: Release[]) {
+  const body = releases
+    .map(
+      (r) => `<div class="news-release"><h3>${escapeHtml(r.title)}<small>v${r.version} · ${formatDate(r.date)}</small></h3>
+        <ul>${r.changes.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul></div>`,
+    )
+    .join('');
+  openInfo('Novidades', body, 'Bora jogar', () => $('news').classList.add('hidden'));
+}
+
+function showOutdated(version: string) {
+  openInfo(
+    'Saiu uma versão nova!',
+    `<p class="news-text">O Kaitenmate foi atualizado para a versão <b>${escapeHtml(version)}</b>.
+      Recarregue a página para jogar online — se você estava numa partida, você volta para ela.</p>`,
+    'Recarregar',
+    () => location.reload(),
+  );
+}
+
+$('version-label').textContent = `versão ${VERSION}`;
+$('btn-news').addEventListener('click', () => showNews(CHANGELOG));
+{
+  // quem já jogou uma versão anterior vê só o que mudou desde então
+  const seen = localStorage.getItem(SEEN_VERSION);
+  localStorage.setItem(SEEN_VERSION, VERSION);
+  const fresh = seen ? CHANGELOG.filter((r) => cmpVersion(r.version, seen) > 0) : [];
+  if (fresh.length) setTimeout(() => showNews(fresh), 900);
 }
 
 // ---------- fim de jogo ----------
@@ -626,6 +686,7 @@ if (import.meta.env.DEV) {
     onSquare,
     getState: () => state,
     legalMoves: () => allMoves(state),
+    showOutdated,
     board,
     /** Coloca uma peça de cada tipo no tabuleiro para conferir os modelos. */
     showcase() {
