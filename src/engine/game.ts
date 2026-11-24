@@ -1,0 +1,322 @@
+// Motor do Xadrez Esteira — lógica pura, sem DOM.
+// Pensado para rodar igual no navegador, no worker da IA e (futuramente) no servidor online.
+
+export type Color = 'w' | 'b';
+export type Kind = 'K' | 'Q' | 'R' | 'B' | 'N' | 'P';
+export type SpawnKind = Exclude<Kind, 'K'>;
+
+export interface Piece {
+  id: number;
+  kind: Kind;
+  color: Color;
+}
+
+export interface Move {
+  from: number;
+  to: number;
+}
+
+export interface Config {
+  size: number;
+  /** A esteira anda nas rodadas em que round % conveyorEvery === conveyorOffset. */
+  conveyorEvery: number;
+  conveyorOffset: number;
+  /** Peças novas entram nas rodadas em que round % spawnEvery === spawnOffset. */
+  spawnEvery: number;
+  spawnOffset: number;
+  queueSize: number;
+  /** Peso de sorteio de cada tipo de peça que chega. */
+  weights: Record<SpawnKind, number>;
+  /** Limite de lances (plies) antes de declarar empate. */
+  maxPlies: number;
+}
+
+export const DEFAULT_CONFIG: Config = {
+  size: 8,
+  conveyorEvery: 2,
+  conveyorOffset: 0,
+  spawnEvery: 2,
+  spawnOffset: 1,
+  queueSize: 3,
+  weights: { P: 34, N: 18, B: 18, R: 18, Q: 7 },
+  maxPlies: 300,
+};
+
+export type Winner = Color | 'draw' | null;
+
+export interface GameState {
+  config: Config;
+  /** Índice = linha * size + coluna. Linha 0 é o topo (lado das pretas). */
+  board: (Piece | null)[];
+  turn: Color;
+  /** Número de lances já feitos (cada jogador conta 1). */
+  ply: number;
+  queues: Record<Color, SpawnKind[]>;
+  nextId: number;
+  seed: number;
+  winner: Winner;
+  lastMove: Move | null;
+}
+
+export type StepKind = 'conveyor' | 'spawn';
+export interface Step {
+  kind: StepKind;
+  state: GameState;
+  /** Para spawn: ids das peças que entraram. */
+  spawned?: number[];
+}
+
+// ---------- utilidades ----------
+
+export const opponent = (c: Color): Color => (c === 'w' ? 'b' : 'w');
+export const row = (s: GameState, sq: number) => Math.floor(sq / s.config.size);
+export const col = (s: GameState, sq: number) => sq % s.config.size;
+export const round = (s: GameState) => Math.floor(s.ply / 2);
+
+/** PRNG determinístico (mulberry32). Muta s.seed — só usar em estados já clonados. */
+function rand(s: GameState): number {
+  let t = (s.seed = (s.seed + 0x6d2b79f5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+function randomKind(s: GameState): SpawnKind {
+  const entries = Object.entries(s.config.weights) as [SpawnKind, number][];
+  const total = entries.reduce((a, [, w]) => a + w, 0);
+  let r = rand(s) * total;
+  for (const [k, w] of entries) {
+    r -= w;
+    if (r < 0) return k;
+  }
+  return 'P';
+}
+
+export function clone(s: GameState): GameState {
+  return {
+    ...s,
+    board: s.board.slice(),
+    queues: { w: s.queues.w.slice(), b: s.queues.b.slice() },
+  };
+}
+
+// ---------- criação ----------
+
+export function newGame(seed = (Math.random() * 2 ** 32) >>> 0, config: Config = DEFAULT_CONFIG): GameState {
+  const n = config.size;
+  const s: GameState = {
+    config,
+    board: new Array(n * n).fill(null),
+    turn: 'w',
+    ply: 0,
+    queues: { w: [], b: [] },
+    nextId: 1,
+    seed,
+    winner: null,
+    lastMove: null,
+  };
+  const put = (r: number, c: number, kind: Kind, color: Color) => {
+    s.board[r * n + c] = { id: s.nextId++, kind, color };
+  };
+  const mid = Math.floor(n / 2);
+  // Começo enxuto: rei + 3 peões. O resto chega pela fila.
+  put(n - 1, mid, 'K', 'w');
+  put(0, mid, 'K', 'b');
+  for (const dc of [-1, 0, 1]) {
+    put(n - 2, mid + dc, 'P', 'w');
+    put(1, mid + dc, 'P', 'b');
+  }
+  for (let i = 0; i < config.queueSize; i++) {
+    s.queues.w.push(randomKind(s));
+    s.queues.b.push(randomKind(s));
+  }
+  return s;
+}
+
+// ---------- movimentos ----------
+
+const KNIGHT = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+const KING = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+const ROOK = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+const BISHOP = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+/** Movimentos pseudo-legais: não existe xeque formal, perder o rei = perder o jogo. */
+export function movesFrom(s: GameState, from: number): Move[] {
+  const p = s.board[from];
+  if (!p) return [];
+  const n = s.config.size;
+  const r0 = row(s, from);
+  const c0 = col(s, from);
+  const out: Move[] = [];
+  const inside = (r: number, c: number) => r >= 0 && r < n && c >= 0 && c < n;
+  const at = (r: number, c: number) => s.board[r * n + c];
+
+  const step = (deltas: number[][]) => {
+    for (const [dr, dc] of deltas) {
+      const r = r0 + dr, c = c0 + dc;
+      if (!inside(r, c)) continue;
+      const t = at(r, c);
+      if (!t || t.color !== p.color) out.push({ from, to: r * n + c });
+    }
+  };
+  const slide = (dirs: number[][]) => {
+    for (const [dr, dc] of dirs) {
+      let r = r0 + dr, c = c0 + dc;
+      while (inside(r, c)) {
+        const t = at(r, c);
+        if (t) {
+          if (t.color !== p.color) out.push({ from, to: r * n + c });
+          break;
+        }
+        out.push({ from, to: r * n + c });
+        r += dr;
+        c += dc;
+      }
+    }
+  };
+
+  switch (p.kind) {
+    case 'K': step(KING); break;
+    case 'N': step(KNIGHT); break;
+    case 'R': slide(ROOK); break;
+    case 'B': slide(BISHOP); break;
+    case 'Q': slide(ROOK); slide(BISHOP); break;
+    case 'P': {
+      const dir = p.color === 'w' ? -1 : 1;
+      const r = r0 + dir;
+      if (inside(r, c0) && !at(r, c0)) out.push({ from, to: r * n + c0 });
+      for (const dc of [-1, 1]) {
+        const c = c0 + dc;
+        if (!inside(r, c)) continue;
+        const t = at(r, c);
+        if (t && t.color !== p.color) out.push({ from, to: r * n + c });
+      }
+      break;
+    }
+  }
+  return out;
+}
+
+export function allMoves(s: GameState, color: Color = s.turn): Move[] {
+  const out: Move[] = [];
+  for (let i = 0; i < s.board.length; i++) {
+    const p = s.board[i];
+    if (p && p.color === color) out.push(...movesFrom(s, i));
+  }
+  return out;
+}
+
+export function findKing(s: GameState, color: Color): number {
+  return s.board.findIndex((p) => p?.kind === 'K' && p.color === color);
+}
+
+export function isAttacked(s: GameState, sq: number, by: Color): boolean {
+  return allMoves(s, by).some((m) => m.to === sq);
+}
+
+// ---------- aplicar lance ----------
+
+/** Só o lance em si (sem esteira/spawn). Retorna novo estado. */
+export function makeMove(s0: GameState, m: Move | null): GameState {
+  const s = clone(s0);
+  if (m) {
+    const p = s.board[m.from]!;
+    const captured = s.board[m.to];
+    let moved: Piece = p;
+    const lastRow = p.color === 'w' ? 0 : s.config.size - 1;
+    if (p.kind === 'P' && row(s, m.to) === lastRow) moved = { ...p, kind: 'Q' };
+    s.board[m.to] = moved;
+    s.board[m.from] = null;
+    s.lastMove = m;
+    if (captured?.kind === 'K') s.winner = p.color;
+  } else {
+    s.lastMove = null; // sem lances possíveis: passa a vez
+  }
+  s.ply++;
+  s.turn = opponent(s.turn);
+  if (!s.winner && s.ply >= s.config.maxPlies) s.winner = 'draw';
+  return s;
+}
+
+/** Efeitos de fim de rodada (esteira e chegada de peças), em etapas para a UI animar. */
+export function endOfTurnSteps(s0: GameState): Step[] {
+  if (s0.winner || s0.ply % 2 !== 0) return [];
+  const rd = round(s0);
+  const cfg = s0.config;
+  const steps: Step[] = [];
+  let s = s0;
+
+  if (rd % cfg.conveyorEvery === cfg.conveyorOffset % cfg.conveyorEvery) {
+    s = conveyor(s);
+    steps.push({ kind: 'conveyor', state: s });
+  }
+  if (rd % cfg.spawnEvery === cfg.spawnOffset % cfg.spawnEvery) {
+    const res = spawn(s);
+    if (res.spawned.length) {
+      s = res.state;
+      steps.push({ kind: 'spawn', state: s, spawned: res.spawned });
+    }
+  }
+  return steps;
+}
+
+/** Lance completo: movimento + efeitos de fim de rodada. */
+export function applyMove(s: GameState, m: Move | null): GameState {
+  const after = makeMove(s, m);
+  const steps = endOfTurnSteps(after);
+  return steps.length ? steps[steps.length - 1].state : after;
+}
+
+/** Quantas rodadas faltam até o próximo evento (0 = acontece ao fim desta rodada). */
+export function roundsUntil(s: GameState, every: number, offset: number): number {
+  const rd = round(s) + 1; // rodada que termina após o lance das pretas
+  return (((offset % every) - rd) % every + every) % every;
+}
+
+/**
+ * Esteira: a metade de cima desce, a metade de baixo sobe, as 2 linhas centrais ficam paradas.
+ * Processa do centro para fora — se a casa da frente está ocupada, a peça não anda.
+ */
+function conveyor(s0: GameState): GameState {
+  const s = clone(s0);
+  const n = s.config.size;
+  const half = n / 2;
+  // metade de cima: linhas half-2 .. 0 descem
+  for (let r = half - 2; r >= 0; r--) shiftRow(s, r, +1);
+  // metade de baixo: linhas half+1 .. n-1 sobem
+  for (let r = half + 1; r < n; r++) shiftRow(s, r, -1);
+  s.lastMove = null;
+  return s;
+}
+
+function shiftRow(s: GameState, r: number, dir: number) {
+  const n = s.config.size;
+  for (let c = 0; c < n; c++) {
+    const from = r * n + c;
+    const to = (r + dir) * n + c;
+    if (s.board[from] && !s.board[to]) {
+      s.board[to] = s.board[from];
+      s.board[from] = null;
+    }
+  }
+}
+
+/** Cada jogador recebe a próxima peça da fila numa casa livre da sua última linha. */
+function spawn(s0: GameState): { state: GameState; spawned: number[] } {
+  const s = clone(s0);
+  const n = s.config.size;
+  const spawned: number[] = [];
+  for (const color of ['w', 'b'] as Color[]) {
+    const r = color === 'w' ? n - 1 : 0;
+    const free: number[] = [];
+    for (let c = 0; c < n; c++) if (!s.board[r * n + c]) free.push(r * n + c);
+    if (!free.length) continue; // fileira cheia: a peça espera na fila
+    const sq = free[Math.floor(rand(s) * free.length)];
+    const kind = s.queues[color].shift()!;
+    s.queues[color].push(randomKind(s));
+    const id = s.nextId++;
+    s.board[sq] = { id, kind, color };
+    spawned.push(id);
+  }
+  return { state: s, spawned };
+}
