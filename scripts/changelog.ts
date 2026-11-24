@@ -5,12 +5,7 @@
 import { writeFileSync } from 'node:fs';
 import { CHANGELOG } from '../src/changelog';
 import { VERSION } from '../src/version';
-
-const notes = (v: string) => {
-  const r = CHANGELOG.find((e) => e.version === v);
-  if (!r) throw new Error(`versão ${v} não está em src/changelog.ts`);
-  return `**${r.en.title}**\n\n${r.en.changes.map((c) => `- ${c}`).join('\n')}\n`;
-};
+import { notes } from './notes';
 
 const i = process.argv.indexOf('--notes');
 if (i >= 0) {

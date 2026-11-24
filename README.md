@@ -50,9 +50,16 @@ verificado pelo SST no Route 53).
 
 1. Adicione a versão no topo de `src/changelog.ts` (texto para jogadores, em inglês e português).
 2. Suba a `version` do `package.json` para o mesmo número (`0.x.y`: o "0." indica que as regras ainda podem mudar).
-3. `npm run deploy` — gera o `CHANGELOG.md` e falha se os números não baterem.
-4. `git tag -a v0.x.y -m "..." && git push --follow-tags`, e o Release no GitHub:
-   `gh release create v0.x.y --title "v0.x.y" --notes "$(npx tsx scripts/changelog.ts --notes 0.x.y)"`
+3. `npm run changelog`, commit na `main`.
+4. `npm run deploy` — e pronto:
+   - antes de publicar, confere se a versão bate com o changelog e, se for uma versão nova, se você está na
+     `main` com tudo commitado e o `gh` logado (senão para sem publicar nada);
+   - publica na AWS;
+   - cria a tag `v0.x.y`, dá push e cria o Release no GitHub com as notas do changelog (`scripts/release.ts`).
+
+Deploy sem subir a versão (correção interna) publica normalmente e não cria tag nem Release.
+O que a versão nova tem de especial para o jogador: o aviso de "recarregue" no online (ver abaixo),
+então suba a versão quando algo mudar para quem joga.
 
 No jogo: quem já tinha jogado uma versão anterior vê um cartão de **Novidades** com o que mudou;
 a versão aparece em "Como jogar". No online, um navegador com versão diferente da do servidor

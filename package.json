@@ -9,7 +9,7 @@
     "start": "tsx server/index.ts",
     "preview": "vite preview",
     "build:web": "vite build",
-    "deploy": "npm run changelog && sst deploy --stage production",
+    "deploy": "npm run changelog && tsx scripts/release.ts --check && sst deploy --stage production && tsx scripts/release.ts",
     "changelog": "tsx scripts/changelog.ts",
     "emails": "npm run dev -w @kaitenmate/emails"
   },
