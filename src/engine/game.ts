@@ -9,6 +9,8 @@ export interface Piece {
   id: number;
   kind: Kind;
   color: Color;
+  /** Já fez algum lance (ser empurrado pela esteira não conta). Peão sem lance pode andar 2. */
+  moved?: boolean;
 }
 
 export interface Move {
@@ -188,7 +190,12 @@ export function movesFrom(s: GameState, from: number): Move[] {
     case 'P': {
       const dir = p.color === 'w' ? -1 : 1;
       const r = r0 + dir;
-      if (inside(r, c0) && !at(r, c0)) out.push({ from, to: r * n + c0 });
+      if (inside(r, c0) && !at(r, c0)) {
+        out.push({ from, to: r * n + c0 });
+        // primeiro lance do peão: pode andar 2 casas se as duas estiverem livres
+        const r2 = r0 + 2 * dir;
+        if (!p.moved && inside(r2, c0) && !at(r2, c0)) out.push({ from, to: r2 * n + c0 });
+      }
       for (const dc of [-1, 1]) {
         const c = c0 + dc;
         if (!inside(r, c)) continue;
@@ -226,9 +233,9 @@ export function makeMove(s0: GameState, m: Move | null): GameState {
   if (m) {
     const p = s.board[m.from]!;
     const captured = s.board[m.to];
-    let moved: Piece = p;
+    let moved: Piece = p.moved ? p : { ...p, moved: true };
     const lastRow = p.color === 'w' ? 0 : s.config.size - 1;
-    if (p.kind === 'P' && row(s, m.to) === lastRow) moved = { ...p, kind: 'Q' };
+    if (p.kind === 'P' && row(s, m.to) === lastRow) moved = { ...moved, kind: 'Q' };
     s.board[m.to] = moved;
     s.board[m.from] = null;
     s.lastMove = m;

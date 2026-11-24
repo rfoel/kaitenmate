@@ -14,6 +14,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.3.0',
+    date: '2026-11-24',
+    title: 'Peão com fôlego',
+    changes: [
+      'No primeiro lance, o peão pode andar duas casas — como no xadrez de sempre.',
+      'Ser empurrado pela esteira não conta como lance: o peão continua podendo dar o passo duplo.',
+    ],
+  },
+  {
     version: '0.2.0',
     date: '2026-11-24',
     title: 'Novidades à vista',

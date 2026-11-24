@@ -2,6 +2,13 @@
 
 _Gerado a partir de `src/changelog.ts` — não edite à mão._
 
+## 0.3.0 — 2026-11-24
+
+**Peão com fôlego**
+
+- No primeiro lance, o peão pode andar duas casas — como no xadrez de sempre.
+- Ser empurrado pela esteira não conta como lance: o peão continua podendo dar o passo duplo.
+
 ## 0.2.0 — 2026-11-24
 
 **Novidades à vista**
