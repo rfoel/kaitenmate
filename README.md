@@ -12,6 +12,20 @@ npm run dev        # jogo (http://localhost:5173) + servidor online (porta 8787)
 No `npm run dev` não sai email: o código de login aparece no terminal do servidor e já vem preenchido
 na tela (`DEV_LOGIN_CODES=1`). Contas, salas e ranking ficam na memória e somem ao reiniciar.
 
+### Histórico, replays e calibração da IA
+
+Toda partida terminada é salva com o seed e os lances (`src/engine/replay.ts`): o motor é determinístico,
+então isso refaz a partida inteira. Partidas contra o robô rodam no navegador; no fim, o servidor refaz os
+lances antes de salvar (anônimas para quem não entrou na conta). Replays por link: `?replay=<id>`.
+
+Quando uma regra mudar (ou o `DEFAULT_CONFIG`), suba `RULES_VERSION` em `src/engine/replay.ts`: partidas
+de regras antigas não podem ser refeitas, e o replay delas mostra só o resultado.
+
+```bash
+npm run ai-stats                          # vitórias/derrotas do robô por dificuldade (últimos 3 meses)
+npm run ai-stats -- 6 --export robo.jsonl # 6 meses + as partidas completas para analisar
+```
+
 ### Emails
 
 Os emails ficam no pacote `packages/emails` (workspace do npm), feitos com [React Email](https://react.email):
@@ -82,6 +96,7 @@ email (o código de login só aparece no log), então o login e o ranking são p
 
 - `src/engine/game.ts` — regras puras (esteira, fila, lances). `DEFAULT_CONFIG` controla ritmo e pesos das peças.
 - `src/engine/ai.ts` — IA (minimax com alpha-beta), roda num Web Worker.
+- `src/engine/replay.ts` — partidas gravadas (seed + lances), validação e replay.
 - `src/scene3d.ts` — cena 3D (Three.js): tabuleiro, peças, animações, câmera. Cores em `PAL`.
 - `src/audio.ts` — efeitos e música lo-fi sintetizados (Web Audio).
 - `src/net/` — regras do online, puras: salas (`rooms.ts`), Elo e username (`rating.ts`), mensagens (`protocol.ts`).

@@ -1,12 +1,13 @@
 // Mensagens trocadas entre navegador e servidor (WebSocket, JSON).
-import type { Color, GameState, Move, Step } from '../engine/game';
+import type { Color, Config, GameState, Move, Step } from '../engine/game';
+import type { PackedMove } from '../engine/replay';
 
 /** session: token de login (guardado no navegador), enviado nas mensagens que precisam de conta. */
 export type ClientMsg =
   /** v: versão do jogo no navegador (se não bater com a do servidor, recebe 'outdated'). */
-  | { t: 'create'; v?: string }
-  /** token: lugar reservado deste navegador (para voltar após refresh/queda). */
-  | { t: 'join'; code: string; token?: string; v?: string }
+  | { t: 'create'; v?: string; session?: string }
+  /** token: lugar reservado deste navegador (para voltar após refresh/queda). session: conta (para o histórico). */
+  | { t: 'join'; code: string; token?: string; v?: string; session?: string }
   | { t: 'move'; move: Move | null }
   | { t: 'rematch' }
   | { t: 'leave' }
@@ -25,7 +26,55 @@ export type ClientMsg =
   // ---------- ranking ----------
   | { t: 'leaderboard'; session?: string }
   | { t: 'queue'; session: string; v?: string }
-  | { t: 'unqueue' };
+  | { t: 'unqueue' }
+  // ---------- histórico e replays ----------
+  /** Fim de partida contra o robô (que roda no navegador): o servidor refaz os lances antes de salvar. */
+  | { t: 'save-robot-game'; v?: string; session?: string; seed: number; difficulty: RobotLevel; moves: PackedMove[] }
+  | { t: 'game'; id: string }
+  /** Partidas de um jogador (username) ou as minhas (session). before: para paginar. */
+  | { t: 'history'; username?: string; session?: string; before?: string };
+
+export type RobotLevel = 'easy' | 'medium' | 'hard' | 'mixed';
+export type GameKind = 'ranked' | 'friend' | 'robot';
+/** Como acabou: rei capturado, empate por limite de lances, oponente saiu ou sumiu. */
+export type EndReason = 'king' | 'draw' | 'left' | 'away';
+
+/** Quem jogou: conta (username), robô (nível) ou convidado (vazio). */
+export interface PlayerInfo {
+  username?: string;
+  rating?: number;
+  robot?: RobotLevel;
+}
+
+/** Partida salva: dá para refazer com replay(seed, config, moves) se rules for a versão atual. */
+export interface SavedGame {
+  id: string;
+  kind: GameKind;
+  rules: number;
+  version: string;
+  seed: number;
+  config: Config;
+  moves: PackedMove[];
+  players: Record<Color, PlayerInfo>;
+  winner: Color | 'draw';
+  reason: EndReason;
+  endedAt: number;
+  /** Ranqueada: nota antes e depois. */
+  ratings?: Record<Color, { before: number; after: number }>;
+}
+
+/** Linha do histórico de um jogador. */
+export interface GameSummary {
+  id: string;
+  kind: GameKind;
+  color: Color;
+  opponent: PlayerInfo;
+  winner: Color | 'draw';
+  reason: EndReason;
+  endedAt: number;
+  plies: number;
+  delta?: number;
+}
 
 export interface Profile {
   email: string;
@@ -79,7 +128,12 @@ export type ServerMsg =
   | { t: 'logged-out' }
   // ---------- ranking ----------
   | { t: 'leaderboard'; top: LeaderRow[]; me: LeaderRow | null }
-  | { t: 'queued' };
+  | { t: 'queued' }
+  // ---------- histórico e replays ----------
+  /** A partida que acabou de terminar foi salva (link de replay). */
+  | { t: 'game-saved'; id: string }
+  | { t: 'game'; id: string; game: SavedGame | null }
+  | { t: 'history'; username: string | null; games: GameSummary[]; next: string | null };
 
 /** O texto de cada código fica no navegador (src/i18n.ts), no idioma de quem joga. */
 export type ErrorCode =

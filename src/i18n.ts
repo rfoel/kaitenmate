@@ -3,7 +3,7 @@
 // Textos fixos do index.html usam data-i18n="chave" (textContent), data-i18n-title (title + aria-label)
 // e data-i18n-placeholder. Textos montados no código usam t().chave.
 import type { Kind } from './engine/game';
-import type { ErrorCode } from './net/protocol';
+import type { EndReason, ErrorCode, GameKind, RobotLevel } from './net/protocol';
 
 export type Lang = 'en' | 'pt';
 export const LANGS: { id: Lang; label: string }[] = [
@@ -174,6 +174,31 @@ const en = {
   wonByAway: "Your opponent disconnected and didn't come back.",
   findNew: 'Find a new opponent',
 
+  // histórico e replay
+  myGames: 'My games',
+  gamesOf: (name: string): string => `${name}'s games`,
+  noGames: 'No saved games yet.',
+  loadMore: 'Load more',
+  watchReplay: 'Watch replay',
+  replay: 'Replay',
+  exitReplay: 'Exit replay',
+  replayNotFound: "Couldn't find that game.",
+  replayOldRules: "This game was played with older rules, so it can't be replayed. Only the result is shown.",
+  movePos: (n: number, total: number): string => (n === 0 ? `Start · ${total} moves` : `Move ${n} of ${total}`),
+  kinds: { ranked: 'Ranked', friend: 'With a friend', robot: 'Vs. robot' } as Record<GameKind, string>,
+  levels: { easy: 'easy', medium: 'medium', hard: 'hard', mixed: 'mixed levels' } as Record<RobotLevel, string>,
+  guest: 'Guest',
+  results: { win: 'Won', loss: 'Lost', draw: 'Draw' },
+  reasons: { king: 'king captured', draw: 'move limit', left: 'opponent left', away: 'opponent disconnected' } as Record<EndReason, string>,
+  wonBy: (name: string): string => `${name} won`,
+  savedNote: "Finished games are saved for replays (anonymously if you're not signed in) and help us tune the robot.",
+  rpFirst: 'Start',
+  rpPrev: 'Previous move',
+  rpPlay: 'Play',
+  rpPause: 'Pause',
+  rpNext: 'Next move',
+  rpLast: 'End',
+
   pieceNames: { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' } as Record<Kind, string>,
 };
 
@@ -337,6 +362,31 @@ const pt: Strings = {
   wonByLeave: 'O oponente saiu da partida.',
   wonByAway: 'O oponente desconectou e não voltou.',
   findNew: 'Procurar outro oponente',
+
+  // histórico e replay
+  myGames: 'Minhas partidas',
+  gamesOf: (name) => `Partidas de ${name}`,
+  noGames: 'Nenhuma partida salva ainda.',
+  loadMore: 'Carregar mais',
+  watchReplay: 'Ver replay',
+  replay: 'Replay',
+  exitReplay: 'Sair do replay',
+  replayNotFound: 'Não achei essa partida.',
+  replayOldRules: 'Essa partida foi jogada com regras antigas, então não dá para refazer. Só o resultado aparece.',
+  movePos: (n, total) => (n === 0 ? `Início · ${total} lances` : `Lance ${n} de ${total}`),
+  kinds: { ranked: 'Ranqueada', friend: 'Com amigo', robot: 'Contra o robô' },
+  levels: { easy: 'fácil', medium: 'médio', hard: 'difícil', mixed: 'níveis variados' },
+  guest: 'Convidado',
+  results: { win: 'Vitória', loss: 'Derrota', draw: 'Empate' },
+  reasons: { king: 'rei capturado', draw: 'limite de lances', left: 'oponente saiu', away: 'oponente desconectou' },
+  wonBy: (name) => `${name} venceu`,
+  savedNote: 'Partidas terminadas ficam salvas para replay (anônimas, se você não entrou na conta) e ajudam a calibrar o robô.',
+  rpFirst: 'Início',
+  rpPrev: 'Lance anterior',
+  rpPlay: 'Tocar',
+  rpPause: 'Pausar',
+  rpNext: 'Próximo lance',
+  rpLast: 'Fim',
 
   pieceNames: { K: 'Rei', Q: 'Dama', R: 'Torre', B: 'Bispo', N: 'Cavalo', P: 'Peão' },
 };

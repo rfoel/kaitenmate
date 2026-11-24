@@ -98,6 +98,19 @@ export class DynamoStore implements Store {
     return (await this.queryAll({ KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': pk }, ConsistentRead: true })).items;
   }
 
+  async page(pk: string, limit: number, before?: string) {
+    const r = await this.db.send(
+      new QueryCommand({
+        TableName: this.table,
+        KeyConditionExpression: before === undefined ? 'pk = :pk' : 'pk = :pk AND sk < :b',
+        ExpressionAttributeValues: before === undefined ? { ':pk': pk } : { ':pk': pk, ':b': before },
+        ScanIndexForward: false,
+        Limit: limit,
+      }),
+    );
+    return (r.Items as Item[]) ?? [];
+  }
+
   takeAll(keys: { pk: string; sk: string }[]) {
     return guarded(() =>
       this.db.send(

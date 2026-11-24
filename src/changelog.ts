@@ -19,6 +19,28 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.6.0',
+    date: '2026-11-24',
+    en: {
+      title: 'Instant replay',
+      changes: [
+        'Every finished game is saved: ranked, with friends and against the robot.',
+        'Watch the replay of any game move by move, or let it play. Share the link with anyone.',
+        '"My games" in your account lists your games; click a player on the leaderboard to see theirs.',
+        'Games against the robot help us tune it. If you\'re not signed in, they\'re saved anonymously.',
+      ],
+    },
+    pt: {
+      title: 'Replay na hora',
+      changes: [
+        'Toda partida terminada fica salva: ranqueadas, com amigos e contra o robô.',
+        'Assista ao replay de qualquer partida lance a lance, ou deixe tocar. Dá para mandar o link para qualquer pessoa.',
+        '"Minhas partidas", na sua conta, lista as suas partidas; clique num jogador do ranking para ver as dele.',
+        'As partidas contra o robô ajudam a calibrar o robô. Se você não entrou na conta, elas ficam salvas sem identificar você.',
+      ],
+    },
+  },
+  {
     version: '0.5.0',
     date: '2026-11-24',
     en: {

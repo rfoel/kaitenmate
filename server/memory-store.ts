@@ -47,6 +47,14 @@ export class MemoryStore implements Store {
     return [...this.items.values()].filter((it) => it.pk === pk).map(clone);
   }
 
+  async page(pk: string, limit: number, before?: string) {
+    return [...this.items.values()]
+      .filter((it) => it.pk === pk && (before === undefined || it.sk < before))
+      .sort((a, b) => (a.sk < b.sk ? 1 : a.sk > b.sk ? -1 : 0))
+      .slice(0, limit)
+      .map(clone);
+  }
+
   async takeAll(keys: { pk: string; sk: string }[]) {
     if (!keys.every(({ pk, sk }) => this.items.has(keyOf(pk, sk)))) return false;
     for (const { pk, sk } of keys) this.items.delete(keyOf(pk, sk));

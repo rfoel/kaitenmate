@@ -2,6 +2,15 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.6.0 — 2026-11-24
+
+**Instant replay**
+
+- Every finished game is saved: ranked, with friends and against the robot.
+- Watch the replay of any game move by move, or let it play. Share the link with anyone.
+- "My games" in your account lists your games; click a player on the leaderboard to see theirs.
+- Games against the robot help us tune it. If you're not signed in, they're saved anonymously.
+
 ## 0.5.0 — 2026-11-24
 
 **Climb the leaderboard**

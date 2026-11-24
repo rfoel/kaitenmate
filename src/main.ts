@@ -20,7 +20,8 @@ import AiWorker from './ai.worker?worker';
 import { Board3D, SyncMode } from './scene3d';
 import { audio } from './audio';
 import { OnlineClient } from './net/client';
-import type { ErrorCode, LeaderRow, Profile, Seat, ServerMsg } from './net/protocol';
+import type { ErrorCode, GameSummary, LeaderRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
+import { pack, PackedMove, Ply, randomSeed, replay, RULES_VERSION } from './engine/replay';
 import { CLAIM_AFTER_MS } from './net/rating';
 import { paperDataURL, skyDataURL } from './textures';
 import { ICON, maki, onigiri, robot } from './icons';
@@ -45,7 +46,11 @@ document.getElementById('news-icon')!.innerHTML = ICON.sparkle18;
 document.getElementById('account-icon')!.innerHTML = ICON.user;
 document.getElementById('chip-ranked')!.innerHTML = ICON.trophy;
 document.getElementById('lb-art')!.innerHTML = ICON.trophyBig;
-for (const id of ['btn-account-close', 'btn-lb-close']) document.getElementById(id)!.innerHTML = ICON.close;
+for (const id of ['btn-account-close', 'btn-lb-close', 'btn-hist-close']) document.getElementById(id)!.innerHTML = ICON.close;
+document.getElementById('chip-replay')!.innerHTML = ICON.history;
+for (const k of ['rpFirst', 'rpPrev', 'rpPlay', 'rpNext', 'rpLast'] as const) {
+  document.getElementById(k.replace('rp', 'rp-').toLowerCase())!.innerHTML = ICON[k];
+}
 document.getElementById('avatar-me')!.innerHTML = onigiri('neutral', 40);
 
 const GLYPH: Record<Kind, string> = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
@@ -83,6 +88,7 @@ let rated: { before: number; after: number } | null = null; // minha nota antes/
 let wonBy: 'left' | 'away' | null = null; // vitória sem último lance
 let canClaim = false; // o oponente sumiu há tempo suficiente para pegar a vitória
 let claimTimer: number | undefined;
+let lastSavedId: string | null = null; // partida que acabou de terminar (botão "ver replay")
 
 // conta (a sessão é um token guardado no navegador; o perfil fica em cache para aparecer na hora)
 const SESSION_KEY = 'kaitenmate:session';
@@ -118,21 +124,41 @@ const seatKey = (code: string) => `kaitenmate:seat:${code}`;
 const getSeat = (code: string) => sessionStorage.getItem(seatKey(code)) ?? undefined;
 const setSeat = (code: string, token: string) => sessionStorage.setItem(seatKey(code), token);
 const clearSeat = (code: string) => sessionStorage.removeItem(seatKey(code));
-const joinSala = (code: string) => net.send({ t: 'join', code, token: getSeat(code), v: VERSION });
+const joinSala = (code: string) => net.send({ t: 'join', code, token: getSeat(code), v: VERSION, session: session ?? undefined });
 
-// partida contra o robô salva no navegador (continua depois do refresh)
+// Partida contra o robô salva no navegador (continua depois do refresh), com o seed e os lances:
+// no fim ela vai para o servidor, que refaz os lances antes de salvar no histórico.
 const AI_SAVE = 'kaitenmate:ai';
-function saveLocal() {
-  if (mode === 'ai') localStorage.setItem(AI_SAVE, JSON.stringify(state));
+interface RobotLog {
+  seed: number;
+  moves: PackedMove[];
+  /** Níveis que o robô usou (trocar no meio = "mixed"). */
+  levels: Difficulty[];
+  sent?: boolean;
 }
-function loadLocal(): GameState | null {
+let robotLog: RobotLog | null = null;
+function saveLocal() {
+  if (mode === 'ai' && !replaying) store.set(AI_SAVE, JSON.stringify({ state, log: robotLog }));
+}
+function loadLocal(): { state: GameState; log: RobotLog | null } | null {
   try {
-    const s = JSON.parse(localStorage.getItem(AI_SAVE) ?? 'null') as GameState | null;
+    const raw = JSON.parse(store.get(AI_SAVE) ?? 'null');
+    // formato antigo: só o estado, sem lances (essa partida não vai para o histórico)
+    const s = (raw && 'log' in raw ? raw.state : raw) as GameState | null;
     if (!s || s.winner || !Array.isArray(s.board) || !s.captures || !s.config) return null;
-    return s;
+    return { state: s, log: raw?.log ?? null };
   } catch {
     return null;
   }
+}
+
+/** Fim de partida contra o robô: manda para o histórico (anônima se não tiver conta). */
+function uploadRobotGame() {
+  const log = robotLog;
+  if (mode !== 'ai' || !log || log.sent || !state.winner) return;
+  log.sent = true;
+  const level: RobotLevel = log.levels.length === 1 ? log.levels[0] : log.levels.length ? 'mixed' : difficulty;
+  net.send({ t: 'save-robot-game', v: VERSION, session: session ?? undefined, seed: log.seed, difficulty: level, moves: log.moves });
 }
 
 /** Fila de animações vindas do servidor (para não atropelar uma na outra). */
@@ -184,7 +210,7 @@ $('btn-again').addEventListener('click', () => {
 });
 $('btn-create').addEventListener('click', () => {
   setOnlineError('');
-  net.send({ t: 'create', v: VERSION });
+  net.send({ t: 'create', v: VERSION, session: session ?? undefined });
 });
 $('btn-join').addEventListener('click', joinFromInput);
 $<HTMLInputElement>('input-code').addEventListener('keydown', (e) => {
@@ -235,6 +261,8 @@ function renderChrome() {
   $('btn-sfx').classList.toggle('off', !audio.sfxOn);
 
   const online = mode === 'online';
+  $('mode').hidden = !!replaying;
+  $('replay-card').hidden = !replaying;
   $('difficulty').hidden = online;
   $('online-card').hidden = !online;
   $('btn-new').hidden = online;
@@ -272,6 +300,7 @@ function renderChrome() {
   $('name-opp').textContent = opp ? `${opp.username} · ${opp.rating}` : online ? tr.opponent : tr.robot;
   const me = rankedSeats?.[myColor];
   $('name-me').textContent = me ? `${me.username} · ${me.rating}` : tr.you;
+  if (replaying) renderReplayChrome();
   $('stat-opp-label').textContent = online ? tr.opponentPieces : tr.robotPieces;
 }
 
@@ -319,6 +348,7 @@ function render(syncMode: SyncMode | null = null, spawned: number[] = []) {
   else if (mode === 'online' && opponentAway) st.textContent = tr.disconnected;
   else st.textContent = s.turn === opp && !s.winner ? (mode === 'ai' ? tr.robotsTurn : tr.opponentsTurn) : '';
   $('status-me').textContent = !waitingForGame && s.turn === myColor && !s.winner && !busy ? tr.yourTurn : '';
+  if (replaying) st.textContent = $('status-me').textContent = '';
 
   const cfg = s.config;
   renderEvent('conveyor', roundsUntil(s, cfg.conveyorEvery, cfg.conveyorOffset), cfg.conveyorEvery);
@@ -361,7 +391,7 @@ function toast(text: string, color: 'green' | 'gold') {
 // ---------- fluxo do jogo (comum aos dois modos) ----------
 
 function canAct() {
-  if (busy || state.winner || state.turn !== myColor) return false;
+  if (replaying || busy || state.winner || state.turn !== myColor) return false;
   return mode === 'ai' || (onlinePhase === 'playing' && opponentPresent);
 }
 
@@ -432,6 +462,7 @@ async function animateStep(step: Step) {
 async function afterTurn() {
   saveLocal();
   if (state.winner) {
+    uploadRobotGame();
     showResult();
     return;
   }
@@ -451,6 +482,7 @@ async function afterTurn() {
 // ---------- modo contra o robô ----------
 
 async function playLocal(m: Move | null) {
+  robotLog?.moves.push(pack(m));
   const after = makeMove(state, m);
   if (await animateTurn(after, endOfTurnSteps(after))) afterTurn();
 }
@@ -468,11 +500,13 @@ function aiTurn() {
     thinking = false;
     playLocal(e.data.move);
   };
+  if (robotLog && !robotLog.levels.includes(difficulty)) robotLog.levels.push(difficulty);
   worker.postMessage({ id: token, state, difficulty });
 }
 
 function resetBoard(s: GameState, color: Color) {
   gameToken++;
+  lastSavedId = null;
   thinking = false;
   busy = false;
   selected = null;
@@ -486,8 +520,23 @@ function resetBoard(s: GameState, color: Color) {
 }
 
 function startLocalGame() {
-  resetBoard(newGame(), 'w');
+  const seed = randomSeed();
+  robotLog = { seed, moves: [], levels: [] };
+  resetBoard(newGame(seed), 'w');
   saveLocal();
+}
+
+/** Volta para a partida de antes (robô salvo no navegador, ou o tabuleiro de enfeite do online). */
+function restoreGame() {
+  if (mode === 'ai') {
+    const saved = loadLocal();
+    if (saved) {
+      robotLog = saved.log;
+      resetBoard(saved.state, 'w');
+      afterTurn(); // se era a vez do robô, ele joga
+    } else startLocalGame();
+  } else resetBoard(newGame(), 'w');
+  renderChrome();
 }
 
 // ---------- modo online ----------
@@ -638,6 +687,17 @@ function onServer(msg: ServerMsg) {
     case 'queued':
       onlinePhase = 'queue';
       renderChrome();
+      break;
+    case 'game-saved':
+      // pode chegar antes do modal de resultado aparecer (ele abre com um atraso)
+      lastSavedId = msg.id;
+      $('btn-replay').hidden = false;
+      break;
+    case 'game':
+      onGame(msg);
+      break;
+    case 'history':
+      onHistory(msg);
       break;
     case 'login-sent':
     case 'login-ok':
@@ -858,6 +918,10 @@ $('btn-signout').addEventListener('click', () => {
   if (session) net.send({ t: 'logout', session });
   closeAccount();
 });
+$('btn-prof-games').addEventListener('click', () => {
+  closeAccount();
+  openHistory(null);
+});
 $('btn-prof-lb').addEventListener('click', () => {
   closeAccount();
   openLeaderboard();
@@ -911,7 +975,7 @@ const closeLeaderboard = () => $('leaderboard').classList.add('hidden');
 function renderLeaderboard() {
   const tr = t();
   const row = (r: LeaderRow, me = false) =>
-    `<li class="${me ? 'me' : ''}"><span class="lb-rank">${r.rank}</span><span class="lb-name">${escapeHtml(r.username)}</span>` +
+    `<li class="${me ? 'me' : ''}" data-user="${escapeHtml(r.username)}"><span class="lb-rank">${r.rank}</span><span class="lb-name">${escapeHtml(r.username)}</span>` +
     `<span class="lb-rec">${r.wins}–${r.losses}${r.draws ? `–${r.draws}` : ''}</span><span class="lb-rating">${r.rating}</span></li>`;
   if (!lbData) {
     $('lb-list').innerHTML = `<li class="lb-empty">${tr.loading}</li>`;
@@ -931,6 +995,254 @@ $('btn-leaderboard').addEventListener('click', openLeaderboard);
 $('btn-lb-close').addEventListener('click', closeLeaderboard);
 $('leaderboard').addEventListener('click', (e) => e.target === e.currentTarget && closeLeaderboard());
 $('account').addEventListener('click', (e) => e.target === e.currentTarget && closeAccount());
+
+// ---------- histórico e replay ----------
+
+const fmtDate = (at: number) => {
+  const d = new Date(at);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString(t().locale, { day: 'numeric', month: 'short', year: sameYear ? undefined : 'numeric' });
+};
+const playerName = (p: PlayerInfo) => {
+  const tr = t();
+  return p.username ?? (p.robot ? `${tr.robot} · ${tr.levels[p.robot]}` : tr.guest);
+};
+const withRating = (p: PlayerInfo) => (p.rating ? `${playerName(p)} · ${p.rating}` : playerName(p));
+
+// ---- lista de partidas ----
+
+let histData: { username: string | null; mine: boolean; games: GameSummary[]; next: string | null; loading: boolean } | null = null;
+
+function openHistory(username: string | null) {
+  histData = { username, mine: !username, games: [], next: null, loading: true };
+  renderHistory();
+  $('history').classList.remove('hidden');
+  requestHistory();
+}
+const closeHistory = () => $('history').classList.add('hidden');
+
+function requestHistory(before?: string) {
+  if (!histData) return;
+  histData.loading = true;
+  net.send(
+    histData.mine
+      ? { t: 'history', session: session ?? undefined, before }
+      : { t: 'history', username: histData.username!, before },
+  );
+}
+
+function onHistory(msg: Extract<ServerMsg, { t: 'history' }>) {
+  const h = histData;
+  if (!h) return;
+  // resposta de outra lista (abriu outro jogador no meio)
+  if (!h.mine && msg.username && msg.username.toLowerCase() !== h.username?.toLowerCase()) return;
+  if (msg.username) h.username = msg.username;
+  h.games.push(...msg.games);
+  h.next = msg.next;
+  h.loading = false;
+  renderHistory();
+}
+
+function renderHistory() {
+  const h = histData;
+  if (!h) return;
+  const tr = t();
+  $('hist-title').textContent = h.mine ? tr.myGames : tr.gamesOf(h.username ?? '');
+  const rows = h.games.map((g) => {
+    const res = g.winner === 'draw' ? 'draw' : g.winner === g.color ? 'win' : 'loss';
+    const delta = g.delta === undefined ? '' : `<span class="hist-delta ${g.delta >= 0 ? 'up' : 'down'}">${g.delta >= 0 ? '+' : ''}${g.delta}</span>`;
+    return `<li><button class="hist-row" data-id="${escapeHtml(g.id)}">
+      <span class="hist-res ${res}">${tr.results[res]}</span>
+      <span class="hist-main"><b>${escapeHtml(withRating(g.opponent))}</b><small>${tr.kinds[g.kind]} · ${tr.reasons[g.reason]} · ${fmtDate(g.endedAt)}</small></span>
+      ${delta}</button></li>`;
+  });
+  $('hist-list').innerHTML = rows.length
+    ? rows.join('')
+    : `<li class="hist-empty">${h.loading ? tr.loading : tr.noGames}</li>`;
+  $('hist-more').hidden = !h.next || h.loading;
+}
+
+$('btn-hist-close').addEventListener('click', closeHistory);
+$('history').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) return closeHistory();
+  const row = (e.target as HTMLElement).closest<HTMLElement>('[data-id]');
+  if (row) {
+    closeHistory();
+    openReplay(row.dataset.id!);
+  }
+});
+$('hist-more').addEventListener('click', () => histData?.next && requestHistory(histData.next));
+// ranking: clicar num jogador abre as partidas dele
+$('leaderboard').addEventListener('click', (e) => {
+  const row = (e.target as HTMLElement).closest<HTMLElement>('[data-user]');
+  if (!row) return;
+  closeLeaderboard();
+  openHistory(row.dataset.user!);
+});
+
+// ---- replay ----
+
+interface ReplayView {
+  game: SavedGame;
+  /** null = regras antigas (não dá para refazer). */
+  plies: Ply[] | null;
+  start: GameState | null;
+  /** Quantos lances já foram mostrados (0 = posição inicial). */
+  at: number;
+  playing: boolean;
+}
+let replaying: ReplayView | null = null;
+let pendingReplay: string | null = null;
+
+function openReplay(id: string) {
+  pendingReplay = id;
+  net.send({ t: 'game', id });
+}
+
+function onGame(msg: Extract<ServerMsg, { t: 'game' }>) {
+  if (msg.id !== pendingReplay) return;
+  pendingReplay = null;
+  if (msg.game) startReplay(msg.game);
+  else {
+    toast(t().replayNotFound, 'gold');
+    if (!replaying) history.replaceState(null, '', location.pathname);
+  }
+}
+
+function startReplay(game: SavedGame) {
+  if (mode === 'online' && onlinePhase !== 'idle') leaveRoom();
+  for (const id of ['history', 'leaderboard', 'account', 'rules', 'news']) $(id).classList.add('hidden');
+  const r = game.rules === RULES_VERSION ? replay(game.seed, game.config, game.moves) : null;
+  // eu joguei essa partida? então vejo do meu lado
+  const mine = (['w', 'b'] as Color[]).find((c) => profile?.username && game.players[c].username === profile.username);
+  replaying = { game, plies: r?.plies ?? null, start: r?.start ?? null, at: 0, playing: false };
+  resetBoard(r ? r.start : newGame(game.seed, game.config), mine ?? 'w');
+  history.replaceState(null, '', `?replay=${encodeURIComponent(game.id)}`);
+  renderChrome();
+  renderReplay();
+}
+
+function exitReplay() {
+  if (!replaying) return;
+  replaying.playing = false;
+  replaying = null;
+  history.replaceState(null, '', location.pathname);
+  restoreGame();
+}
+
+const frameAt = (rp: ReplayView, i: number) => (i === 0 ? rp.start! : rp.plies![i - 1].state);
+
+/** Pula para um lance, sem animação. */
+function replayGoto(i: number) {
+  const rp = replaying;
+  if (!rp?.plies) return;
+  rp.at = Math.max(0, Math.min(rp.plies.length, i));
+  gameToken++; // interrompe uma animação em andamento
+  busy = false;
+  selected = null;
+  state = frameAt(rp, rp.at);
+  render('reset');
+  renderReplay();
+}
+
+/** Próximo lance, com a animação de sempre (lance, esteira, peças novas). */
+async function replayForward(): Promise<boolean> {
+  const rp = replaying;
+  if (!rp?.plies || busy || rp.at >= rp.plies.length) return false;
+  const ply = rp.plies[rp.at++];
+  renderReplay();
+  const ok = await animateTurn(ply.after, ply.steps);
+  if (ok) render();
+  return ok;
+}
+
+async function replayPlay() {
+  const rp = replaying;
+  if (!rp?.plies) return;
+  if (rp.at >= rp.plies.length) replayGoto(0);
+  rp.playing = true;
+  renderReplay();
+  while (replaying === rp && rp.playing && rp.at < rp.plies.length) {
+    if (!(await replayForward())) break;
+    await sleep(450);
+  }
+  if (replaying === rp) {
+    rp.playing = false;
+    renderReplay();
+  }
+}
+
+function replayPause() {
+  if (replaying) replaying.playing = false;
+  renderReplay();
+}
+
+function renderReplay() {
+  const rp = replaying;
+  if (!rp) return;
+  const tr = t();
+  const g = rp.game;
+  const total = g.moves.length;
+  const result = g.winner === 'draw' ? tr.results.draw : tr.wonBy(playerName(g.players[g.winner]));
+  $('replay-meta').innerHTML =
+    `<div class="replay-vs"><b>${escapeHtml(withRating(g.players.w))}</b> <span>vs</span> <b>${escapeHtml(withRating(g.players.b))}</b></div>` +
+    `<div class="replay-result">${escapeHtml(result)} · ${tr.reasons[g.reason]}</div>` +
+    `<div class="card-sub">${tr.kinds[g.kind]} · ${fmtDate(g.endedAt)}</div>`;
+  $('replay-old').hidden = !!rp.plies;
+  $('replay-player').hidden = !rp.plies;
+  const slider = $<HTMLInputElement>('rp-slider');
+  slider.max = String(total);
+  slider.value = String(rp.at);
+  $('rp-pos').textContent = tr.movePos(rp.at, total);
+  const play = $('rp-play');
+  play.innerHTML = rp.playing ? ICON.rpPause : ICON.rpPlay;
+  play.title = rp.playing ? tr.rpPause : tr.rpPlay;
+  play.setAttribute('aria-label', play.title);
+}
+
+/** Painel e cartões dos jogadores durante o replay. */
+function renderReplayChrome() {
+  const g = replaying!.game;
+  const opp = opponent(myColor);
+  for (const id of ['difficulty', 'online-card', 'btn-new', 'btn-leave']) $(id).hidden = true;
+  $('name-me').textContent = withRating(g.players[myColor]);
+  $('name-opp').textContent = withRating(g.players[opp]);
+  $('stat-opp-label').textContent = t().opponentPieces;
+  const kind = g.players[opp].robot ? 'robot' : 'maki';
+  if ($('avatar-opp').dataset.kind !== kind) {
+    $('avatar-opp').innerHTML = kind === 'robot' ? robot('neutral', 40) : maki('neutral', 40);
+    $('avatar-opp').dataset.kind = kind;
+  }
+}
+
+$('rp-first').addEventListener('click', () => (replayPause(), replayGoto(0)));
+$('rp-prev').addEventListener('click', () => (replayPause(), replayGoto((replaying?.at ?? 1) - 1)));
+$('rp-next').addEventListener('click', () => {
+  replayPause();
+  // no meio de uma animação: termina ela na hora
+  if (busy && replaying) replayGoto(replaying.at);
+  else replayForward();
+});
+$('rp-last').addEventListener('click', () => (replayPause(), replayGoto(replaying?.plies?.length ?? 0)));
+$('rp-play').addEventListener('click', () => (replaying?.playing ? replayPause() : replayPlay()));
+$('rp-slider').addEventListener('input', (e) => {
+  const to = Number((e.target as HTMLInputElement).value); // antes de pausar: a pausa redesenha o slider
+  replayPause();
+  replayGoto(to);
+});
+$('rp-exit').addEventListener('click', exitReplay);
+$('rp-copy').addEventListener('click', async () => {
+  if (!replaying) return;
+  const url = `${location.origin}${location.pathname}?replay=${encodeURIComponent(replaying.game.id)}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    $('rp-copy').textContent = t().linkCopied;
+  } catch {
+    $('rp-copy').textContent = url;
+  }
+  setTimeout(() => ($('rp-copy').textContent = t().copyLink), 2000);
+});
+$('btn-replay').addEventListener('click', () => lastSavedId && openReplay(lastSavedId));
 
 // ---------- versão, novidades e regras ----------
 
@@ -1024,6 +1336,7 @@ $('news').addEventListener('click', (e) => e.target === e.currentTarget && infoD
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (accountOpen()) closeAccount();
+  else if (!$('history').classList.contains('hidden')) closeHistory();
   else if (!$('leaderboard').classList.contains('hidden')) closeLeaderboard();
   else if (!$('rules').classList.contains('hidden')) closeRules();
   else if (!$('news').classList.contains('hidden') && infoDismissable) closeInfo();
@@ -1057,6 +1370,8 @@ function renderTexts() {
   redrawInfo?.();
   renderAccount();
   renderLeaderboard();
+  renderHistory();
+  renderReplay();
   if (!$('modal').classList.contains('hidden')) fillResult();
 }
 
@@ -1089,6 +1404,7 @@ function fillResult() {
   if (rematchAsked) $('modal-sub').textContent = tr.opponentWantsRematch;
   $('modal-rating').textContent = rated ? tr.ratingChange(rated.before, rated.after) : '';
   $('modal-rating').className = `modal-rating ${rated ? (rated.after >= rated.before ? 'up' : 'down') : ''}`;
+  $('btn-replay').hidden = !lastSavedId;
   const again = $('btn-again');
   if (again.hasAttribute('disabled')) again.textContent = tr.waitingRematch;
   else again.textContent = mode === 'ai' ? tr.playAgain : rankedSeats ? tr.findNew : tr.rematch;
@@ -1124,19 +1440,17 @@ renderChrome();
 if (session) net.send({ t: 'me', session }); // confere a sessão salva e atualiza o perfil
 const params = new URLSearchParams(location.search);
 const salaParam = params.get('room') ?? params.get('sala'); // ?sala= era o link antigo
-if (salaParam) {
+const replayParam = params.get('replay');
+if (replayParam) {
+  restoreGame(); // partida de fundo enquanto o replay carrega
+  openReplay(replayParam);
+} else if (salaParam) {
   setMode('online');
   const code = salaParam.toUpperCase();
   $<HTMLInputElement>('input-code').value = code;
   roomCode = code;
   joinSala(code);
-} else {
-  const saved = loadLocal();
-  if (saved) {
-    resetBoard(saved, 'w');
-    afterTurn(); // se era a vez do robô, ele joga
-  } else startLocalGame();
-}
+} else restoreGame();
 
 // atalho para testes automatizados (só em desenvolvimento)
 if (import.meta.env.DEV) {

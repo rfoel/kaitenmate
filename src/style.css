@@ -741,3 +741,58 @@ button { font-family: inherit; }
   font-family: var(--font-display);
 }
 .modal-title, .card-title, .logo { letter-spacing: -0.01em; }
+
+/* ---------- replay ---------- */
+
+.replay-meta { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.replay-vs b { font-family: var(--font-display); font-weight: 600; }
+.replay-vs span { color: var(--muted); font-size: 13px; margin: 0 2px; }
+.replay-result { font-weight: 700; color: var(--sage-dark); }
+.replay-meta .card-sub { margin-top: 0; }
+.replay-old { line-height: 1.45; }
+.replay-controls { display: flex; justify-content: space-between; gap: 6px; margin-top: 14px; }
+.replay-controls .icon-btn { width: 44px; height: 40px; border-radius: 12px; background: white; }
+.replay-controls .rp-play { background: var(--coral); border-color: #a63a24; color: var(--paper); }
+.rp-slider { width: 100%; margin: 12px 0 0; accent-color: var(--coral); }
+.rp-pos { text-align: center; margin-top: 4px; }
+.replay-actions { display: flex; gap: 8px; margin-top: 14px; }
+.replay-actions .btn { flex: 1; }
+.saved-note { margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); text-align: center; }
+
+/* ---------- histórico ---------- */
+
+.hist-card { position: relative; width: min(460px, 92vw); max-height: 90vh; }
+.hist-list { list-style: none; margin: 6px 0 0; padding: 0; overflow-y: auto; max-height: 60vh; text-align: left; }
+.hist-row {
+  display: grid;
+  grid-template-columns: 74px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 10px;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.hist-list li:nth-child(odd) .hist-row { background: rgba(231, 220, 201, 0.35); }
+.hist-row:hover { background: rgba(91, 143, 106, 0.16) !important; }
+.hist-res { font-family: var(--font-display); font-weight: 600; font-size: 14px; text-align: center; padding: 4px 0; border-radius: 9px; }
+.hist-res.win { background: rgba(91, 143, 106, 0.2); color: var(--sage-dark); }
+.hist-res.loss { background: rgba(210, 85, 58, 0.15); color: var(--coral); }
+.hist-res.draw { background: rgba(143, 128, 115, 0.18); color: var(--muted); }
+.hist-main { display: flex; flex-direction: column; min-width: 0; }
+.hist-main b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-main small { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hist-delta { font-weight: 800; font-size: 14px; }
+.hist-delta.up { color: var(--sage-dark); }
+.hist-delta.down { color: var(--coral); }
+.hist-empty { text-align: center; color: var(--muted); padding: 18px 0; }
+.hist-more { display: block; margin: 10px auto 0; font-size: 14px; }
+
+/* ranking: cada jogador abre as partidas dele */
+.lb-list li[data-user] { cursor: pointer; }
+.lb-list li[data-user]:hover { background: rgba(91, 143, 106, 0.16); }

@@ -10,9 +10,22 @@
 //   login       LOGIN#<email>       LOGIN     codeHash, attempts, sentAt, expiresAt (código de 10 min)
 //   sessão      SESSION#<hash>      SESSION   userId, expiresAt (o token em si fica só no navegador)
 //   fila        QUEUE               <conexão> userId, username, rating, at, expiresAt
+//   partida     GAME#<id>           GAME      game (JSON: seed, lances, jogadores, resultado — ver SavedGame)
+//   histórico   UGAMES#<userId>     <fim>#<id>  summary (JSON: GameSummary do ponto de vista desse jogador)
+//   robô        ROBOT#<AAAA-MM>     <fim>#<id>  difficulty, winner, plies, rules (estatísticas da IA)
 // Usuários com lb = "LB" (já jogaram ranqueada) entram no índice Leaderboard (lb + rating).
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
-import type { ClientMsg, ErrorCode, LeaderRow, Profile, ServerMsg } from '../src/net/protocol';
+import type {
+  ClientMsg,
+  ErrorCode,
+  GameSummary,
+  LeaderRow,
+  PlayerInfo,
+  Profile,
+  RobotLevel,
+  SavedGame,
+  ServerMsg,
+} from '../src/net/protocol';
 import { VERSION } from '../src/version';
 import {
   claimWin,
@@ -25,13 +38,16 @@ import {
   Outgoing,
   playMove,
   randomCode,
-  RankedEnd,
+  Finished,
+  RankedSeat,
   requestRematch,
   Result,
   Room,
+  RoomUser,
 } from '../src/net/rooms';
 import { eloDelta, kFactor, START_RATING, validUsername } from '../src/net/rating';
-import type { Color } from '../src/engine/game';
+import { Color, Config, DEFAULT_CONFIG } from '../src/engine/game';
+import { PackedMove, replay, RULES_VERSION } from '../src/engine/replay';
 
 // ---------- o que cada servidor precisa entregar ----------
 
@@ -53,6 +69,8 @@ export interface Store {
   update(pk: string, sk: string, change: { add?: Record<string, number>; set?: Record<string, unknown> }): Promise<Item>;
   /** Todos os itens com esse pk. */
   query(pk: string): Promise<Item[]>;
+  /** Página de itens de um pk, do maior sk para o menor (mais recentes primeiro). before: só sk menores. */
+  page(pk: string, limit: number, before?: string): Promise<Item[]>;
   /** Apaga todos de uma vez, só se todos existirem (senão não apaga nenhum). */
   takeAll(keys: { pk: string; sk: string }[]): Promise<boolean>;
   /** Ranking: maiores notas (lb = "LB"). */
@@ -85,7 +103,13 @@ const K = {
   login: (email: string) => ({ pk: `LOGIN#${email}`, sk: 'LOGIN' }),
   session: (hash: string) => ({ pk: `SESSION#${hash}`, sk: 'SESSION' }),
   queue: (conn: string) => ({ pk: 'QUEUE', sk: conn }),
+  game: (id: string) => ({ pk: `GAME#${id}`, sk: 'GAME' }),
+  userGames: (userId: string) => `UGAMES#${userId}`,
+  robotMonth: (at: number) => `ROBOT#${new Date(at).toISOString().slice(0, 7)}`,
 };
+const HISTORY_PAGE = 20;
+/** sk do histórico: momento do fim (13 dígitos, ordena como texto) + id. */
+const historyKey = (endedAt: number, id: string) => `${String(endedAt).padStart(13, '0')}#${id}`;
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
@@ -158,7 +182,7 @@ export function createApp(b: Backend) {
       // nada mudou na sala (ex.: erro só para quem enviou): não precisa gravar
       if (res.room !== cur.room && !(await saveRoom(code, res.room, cur.version))) continue;
       await deliver(res.out);
-      if (res.ended) await applyRating(res.ended, res.room);
+      if (res.finished) await onFinished(res.finished, res.room);
       return res;
     }
     throw new Error(`sala ${code}: muitas escritas simultâneas`);
@@ -285,10 +309,10 @@ export function createApp(b: Backend) {
   }
 
   /** Fim de ranqueada: Elo para os dois (cada um com seu fator K). */
-  async function applyRating(end: RankedEnd, room: Room | null) {
-    const [w, bl] = await Promise.all([getUser(end.seats.w.userId), getUser(end.seats.b.userId)]);
-    if (!w || !bl) return;
-    const scoreW = end.winner === 'w' ? 1 : end.winner === 'draw' ? 0.5 : 0;
+  async function applyRating(seats: Record<Color, RankedSeat>, winner: Color | 'draw', room: Room | null) {
+    const [w, bl] = await Promise.all([getUser(seats.w.userId), getUser(seats.b.userId)]);
+    if (!w || !bl) return undefined;
+    const scoreW = winner === 'w' ? 1 : winner === 'draw' ? 0.5 : 0;
     const result = (score: number) => (score === 1 ? 'wins' : score === 0 ? 'losses' : 'draws');
     const dW = eloDelta(w.rating, bl.rating, scoreW, kFactor(w.games));
     const dB = eloDelta(bl.rating, w.rating, 1 - scoreW, kFactor(bl.games));
@@ -307,6 +331,145 @@ export function createApp(b: Backend) {
       if (to) out.push({ to, msg: { t: 'rated', changes } });
     }
     await deliver(out);
+    return { w: { before: changes.w.before, after: changes.w.after }, b: { before: changes.b.before, after: changes.b.after } };
+  }
+
+  // ---------- histórico e replays ----------
+
+  /**
+   * Salva a partida, o histórico de cada conta que jogou e (robô) a linha de estatística da IA.
+   * id fixo opcional: a mesma partida mandada duas vezes vira uma só.
+   */
+  async function saveGame(
+    g: Omit<SavedGame, 'id' | 'rules' | 'version' | 'endedAt'>,
+    userIds: Partial<Record<Color, string>>,
+    fixedId?: string,
+  ): Promise<string> {
+    const id = fixedId ?? randomBytes(8).toString('base64url');
+    const game: SavedGame = { ...g, id, rules: RULES_VERSION, version: VERSION, endedAt: now() };
+    if (!(await store.put({ ...K.game(id), game: JSON.stringify(game) }, { absent: true }))) return id;
+    const sk = historyKey(game.endedAt, id);
+    await Promise.all(
+      (['w', 'b'] as Color[]).flatMap((c) => {
+        const userId = userIds[c];
+        if (!userId) return [];
+        const opp = c === 'w' ? 'b' : 'w';
+        const summary: GameSummary = {
+          id,
+          kind: game.kind,
+          color: c,
+          opponent: game.players[opp],
+          winner: game.winner,
+          reason: game.reason,
+          endedAt: game.endedAt,
+          plies: game.moves.length,
+          delta: game.ratings ? game.ratings[c].after - game.ratings[c].before : undefined,
+        };
+        return [store.put({ pk: K.userGames(userId), sk, summary: JSON.stringify(summary) })];
+      }),
+    );
+    if (game.kind === 'robot') {
+      await store.put({
+        pk: K.robotMonth(game.endedAt),
+        sk,
+        difficulty: game.players.b.robot!,
+        winner: game.winner,
+        plies: game.moves.length,
+        rules: game.rules,
+      });
+    }
+    return id;
+  }
+
+  const infoOf = (u?: RoomUser): PlayerInfo => (u?.username ? { username: u.username } : {});
+
+  /** Fim de partida online: notas (ranqueada), salva e manda o link do replay para quem está na sala. */
+  async function onFinished(f: Finished, room: Room | null) {
+    const ratings = f.ranked ? await applyRating(f.ranked, f.winner, room) : undefined;
+    const players: Record<Color, PlayerInfo> = f.ranked
+      ? { w: { username: f.ranked.w.username, rating: f.ranked.w.rating }, b: { username: f.ranked.b.username, rating: f.ranked.b.rating } }
+      : { w: infoOf(f.users.w), b: infoOf(f.users.b) };
+    const id = await saveGame(
+      { kind: f.kind, seed: f.seed, config: f.config, moves: f.moves, players, winner: f.winner, reason: f.reason, ratings },
+      { w: f.users.w?.userId, b: f.users.b?.userId },
+    );
+    const out: Outgoing[] = [];
+    for (const c of ['w', 'b'] as Color[]) {
+      const to = room?.players[c];
+      if (to) out.push({ to, msg: { t: 'game-saved', id } });
+    }
+    await deliver(out);
+  }
+
+  const LEVELS: RobotLevel[] = ['easy', 'medium', 'hard', 'mixed'];
+
+  /**
+   * Partida contra o robô (roda no navegador): só salva se os lances, refeitos aqui com o mesmo motor,
+   * forem todos válidos e a partida tiver terminado. Quem joga contra o robô é sempre as brancas.
+   */
+  async function saveRobotGame(conn: string, msg: Extract<ClientMsg, { t: 'save-robot-game' }>) {
+    if (msg.v !== VERSION) return; // outras regras: não dá para conferir
+    const config: Config = DEFAULT_CONFIG;
+    const { seed, moves, difficulty } = msg;
+    if (!Number.isInteger(seed) || seed < 0 || seed >= 2 ** 32) return;
+    if (!LEVELS.includes(difficulty) || !Array.isArray(moves) || moves.length > config.maxPlies) return;
+    const game = replay(seed, config, moves as PackedMove[]);
+    const end = game?.plies.at(-1)?.state;
+    if (!end?.winner) return;
+    const user = await userOf(msg.session);
+    // id vem do conteúdo: mandar a mesma partida de novo não duplica
+    const id = createHash('sha256').update(`${seed}:${JSON.stringify(moves)}`).digest('base64url').slice(0, 11);
+    await saveGame(
+      {
+        kind: 'robot',
+        seed,
+        config,
+        moves,
+        players: { w: user?.username ? { username: user.username } : {}, b: { robot: difficulty } },
+        winner: end.winner,
+        reason: end.winner === 'draw' ? 'draw' : 'king',
+      },
+      { w: user?.id },
+      id,
+    );
+    return send(conn, { t: 'game-saved', id });
+  }
+
+  async function getGame(conn: string, id: unknown) {
+    const key = typeof id === 'string' && /^[\w-]{6,24}$/.test(id) ? id : '';
+    const item = key ? await store.get(K.game(key).pk, 'GAME') : null;
+    return send(conn, { t: 'game', id: key, game: item ? (JSON.parse(item.game as string) as SavedGame) : null });
+  }
+
+  /** Histórico de um jogador (por username, público) ou o meu (por sessão). */
+  async function history(conn: string, msg: Extract<ClientMsg, { t: 'history' }>) {
+    let userId: string | null = null;
+    let username: string | null = null;
+    if (typeof msg.username === 'string' && msg.username) {
+      const link = await store.get(K.name(msg.username).pk, 'NAME');
+      userId = (link?.userId as string) ?? null;
+      username = userId ? (await getUser(userId))?.username ?? null : null;
+    } else {
+      const user = await userOf(msg.session);
+      userId = user?.id ?? null;
+      username = user?.username ?? null;
+    }
+    if (!userId) return send(conn, { t: 'history', username, games: [], next: null });
+    const before = typeof msg.before === 'string' ? msg.before : undefined;
+    const items = await store.page(K.userGames(userId), HISTORY_PAGE + 1, before);
+    const page = items.slice(0, HISTORY_PAGE);
+    return send(conn, {
+      t: 'history',
+      username,
+      games: page.map((it) => JSON.parse(it.summary as string) as GameSummary),
+      next: items.length > HISTORY_PAGE ? (page.at(-1)!.sk as string) : null,
+    });
+  }
+
+  /** Conta de quem está na sala com amigos (para o histórico); sem sessão = convidado. */
+  async function roomUser(session: unknown): Promise<RoomUser | undefined> {
+    const user = await userOf(session);
+    return user ? { userId: user.id, username: user.username } : undefined;
   }
 
   // ---------- fila ranqueada ----------
@@ -366,7 +529,8 @@ export function createApp(b: Backend) {
     switch (msg.t) {
       case 'create': {
         await leave(conn);
-        const res = await newRoom((code) => createRoom(code, conn, randomUUID()));
+        const user = await roomUser(msg.session);
+        const res = await newRoom((code) => createRoom(code, conn, randomUUID(), user));
         if (!res?.room) return fail(conn, 'create-failed');
         await setRoomOf(conn, res.room.code);
         return deliver(res.out);
@@ -374,9 +538,10 @@ export function createApp(b: Backend) {
       case 'join': {
         const code = normalizeCode(msg.code);
         if ((await roomOf(conn)) !== code) await leave(conn);
+        const user = await roomUser(msg.session);
         let joined = false;
         const found = await mutate(code, (room) => {
-          const res = joinRoom(room, conn, msg.token, randomUUID());
+          const res = joinRoom(room, conn, msg.token, randomUUID(), user);
           joined = !!res.room && Object.values(res.room.players).includes(conn);
           return res;
         });
@@ -418,6 +583,12 @@ export function createApp(b: Backend) {
       case 'unqueue':
         await store.remove('QUEUE', conn);
         return;
+      case 'save-robot-game':
+        return saveRobotGame(conn, msg);
+      case 'game':
+        return getGame(conn, msg.id);
+      case 'history':
+        return history(conn, msg);
       case 'ping':
         return;
     }

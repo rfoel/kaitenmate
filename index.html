@@ -145,6 +145,27 @@
             <div class="online-error" id="online-error"></div>
           </div>
 
+          <div class="card replay-card" id="replay-card" hidden>
+            <div class="card-title"><span class="chip chip-coral" id="chip-replay"></span><span data-i18n="replay"></span></div>
+            <div class="replay-meta" id="replay-meta"></div>
+            <div class="card-sub replay-old" id="replay-old" data-i18n="replayOldRules" hidden></div>
+            <div id="replay-player">
+              <div class="replay-controls">
+                <button class="icon-btn" id="rp-first" data-i18n-title="rpFirst"></button>
+                <button class="icon-btn" id="rp-prev" data-i18n-title="rpPrev"></button>
+                <button class="icon-btn rp-play" id="rp-play" data-i18n-title="rpPlay"></button>
+                <button class="icon-btn" id="rp-next" data-i18n-title="rpNext"></button>
+                <button class="icon-btn" id="rp-last" data-i18n-title="rpLast"></button>
+              </div>
+              <input class="rp-slider" id="rp-slider" type="range" min="0" max="0" value="0" />
+              <div class="card-sub rp-pos" id="rp-pos"></div>
+            </div>
+            <div class="replay-actions">
+              <button class="btn btn-small btn-ghost" id="rp-copy" data-i18n="copyLink"></button>
+              <button class="btn btn-small" id="rp-exit" data-i18n="exitReplay"></button>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-title"><span class="chip chip-green" id="chip-conveyor"></span><span data-i18n="conveyor"></span></div>
             <div class="progress"><div class="fill fill-green" id="bar-conveyor"></div></div>
@@ -177,6 +198,7 @@
         <div class="modal-sub" id="modal-sub"></div>
         <div class="modal-rating" id="modal-rating"></div>
         <button class="btn" id="btn-again">Jogar de novo</button>
+        <button class="btn btn-sage" id="btn-replay" data-i18n="watchReplay" hidden></button>
         <button class="btn btn-ghost" id="btn-modal-leave" data-i18n="leaveRoom" hidden></button>
       </div>
     </div>
@@ -196,6 +218,7 @@
         <div class="modal-title" id="rules-title" data-i18n="howToPlay"></div>
         <ol class="rules-list" id="rules-list"></ol>
         <button class="btn" id="btn-rules-ok" data-i18n="gotIt"></button>
+        <p class="saved-note" data-i18n="savedNote"></p>
         <div class="version-row"><span id="version-label"></span> · <button class="link-btn" id="btn-news" data-i18n="whatsNew"></button></div>
       </div>
     </div>
@@ -232,6 +255,7 @@
           <div class="prof-stats" id="prof-stats"></div>
           <div class="prof-email" id="prof-email"></div>
           <button class="btn btn-sage" id="btn-prof-lb" data-i18n="leaderboard"></button>
+          <button class="btn btn-ghost" id="btn-prof-games" data-i18n="myGames"></button>
           <button class="btn btn-ghost" id="btn-signout" data-i18n="signOut"></button>
         </div>
         <div class="acc-error" id="acc-error"></div>
@@ -245,6 +269,15 @@
         <div class="modal-title" id="lb-title" data-i18n="leaderboard"></div>
         <ol class="lb-list" id="lb-list"></ol>
         <div class="lb-me" id="lb-me"></div>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="history" role="dialog" aria-modal="true" aria-labelledby="hist-title">
+      <div class="modal-card hist-card">
+        <button class="icon-btn modal-close" id="btn-hist-close" data-i18n-title="close"></button>
+        <div class="modal-title" id="hist-title"></div>
+        <ol class="hist-list" id="hist-list"></ol>
+        <button class="link-btn hist-more" id="hist-more" data-i18n="loadMore" hidden></button>
       </div>
     </div>
 
