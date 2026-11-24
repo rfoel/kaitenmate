@@ -70,7 +70,7 @@ function handle(conn: string, msg: ClientMsg) {
     case 'join': {
       const code = normalizeCode(msg.code);
       const room = rooms.get(code);
-      if (!room) return send({ t: 'error', message: 'Sala não encontrada.' });
+      if (!room) return send({ t: 'error', code: 'not-found' });
       if (connRoom.get(conn) !== code) leave(conn);
       const res = joinRoom(rooms.get(code) ?? room, conn, msg.token, randomUUID());
       if (res.room && Object.values(res.room.players).includes(conn)) connRoom.set(conn, code);

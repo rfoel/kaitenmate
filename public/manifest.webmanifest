@@ -1,8 +1,8 @@
 {
-  "name": "Kaitenmate — xadrez no sushi de esteira",
+  "name": "Kaitenmate — chess on a sushi conveyor belt",
   "short_name": "Kaitenmate",
-  "description": "Xadrez em que as metades do tabuleiro são esteiras de sushi: as peças são empurradas para o centro e novas peças chegam pela fila. Jogue contra o robô ou online.",
-  "lang": "pt-BR",
+  "description": "Chess where each half of the board is a sushi conveyor belt: pieces get pushed toward the center and new pieces arrive from the queue. Play against the robot or online.",
+  "lang": "en",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",

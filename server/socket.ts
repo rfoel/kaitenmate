@@ -144,7 +144,7 @@ async function handle(conn: string, msg: ClientMsg) {
         await deliver(res.out);
         return;
       }
-      return reply({ t: 'error', message: 'Não consegui criar a sala, tente de novo.' });
+      return reply({ t: 'error', code: 'create-failed' });
     }
     case 'join': {
       const code = normalizeCode(msg.code);
@@ -155,7 +155,7 @@ async function handle(conn: string, msg: ClientMsg) {
         joined = !!res.room && Object.values(res.room.players).includes(conn);
         return res;
       });
-      if (!found) return reply({ t: 'error', message: 'Sala não encontrada.' });
+      if (!found) return reply({ t: 'error', code: 'not-found' });
       if (joined) await setRoomOf(conn, code);
       return;
     }

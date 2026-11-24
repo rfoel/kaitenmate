@@ -88,7 +88,7 @@ export function joinRoom(room: Room, conn: string, token: string | undefined, fr
   }
   if (colorOf(room, conn)) return { room, out: [] };
   const free = COLORS.find((c) => !room.tokens[c]);
-  if (!free) return { room, out: [{ to: conn, msg: { t: 'error', message: 'Essa sala já está cheia.' } }] };
+  if (!free) return { room, out: [{ to: conn, msg: { t: 'error', code: 'room-full' } }] };
   const next: Room = {
     ...room,
     players: { ...room.players, [free]: conn },
@@ -110,7 +110,7 @@ export function playMove(room: Room, conn: string, move: Move | null): Result {
   const c = colorOf(room, conn);
   if (!c || !room.state) return { room, out: [] };
   if (!isValidMove(room.state, c, move)) {
-    return { room, out: [{ to: conn, msg: { t: 'error', message: 'Lance inválido.' } }] };
+    return { room, out: [{ to: conn, msg: { t: 'error', code: 'invalid-move' } }] };
   }
   const after = makeMove(room.state, move);
   const steps = endOfTurnSteps(after);

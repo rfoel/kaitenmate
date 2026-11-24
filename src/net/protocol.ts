@@ -22,8 +22,11 @@ export type ServerMsg =
   /** O oponente caiu, mas o lugar dele continua reservado. */
   | { t: 'opponent-away' }
   | { t: 'opponent-back' }
-  | { t: 'error'; message: string }
+  /** O texto de cada código fica no navegador (src/i18n.ts), no idioma de quem joga. */
+  | { t: 'error'; code: ErrorCode }
   /** Saiu uma versão nova: o navegador precisa recarregar. */
   | { t: 'outdated'; version: string };
+
+export type ErrorCode = 'not-found' | 'room-full' | 'invalid-move' | 'create-failed';
 
 export const WS_PATH = '/ws';

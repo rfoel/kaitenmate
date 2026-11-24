@@ -1,27 +1,37 @@
-# Novidades do Kaitenmate
+# What's new in Kaitenmate
 
-_Gerado a partir de `src/changelog.ts` — não edite à mão._
+_Generated from `src/changelog.ts` — do not edit by hand._
+
+## 0.4.0 — 2026-11-24
+
+**Hello, world**
+
+- The game is now in English! Switch languages anytime from the globe menu at the top.
+- "How to play" now opens in its own window, easier to read.
+- New "What's new" button on the side panel, to see what changed in every update.
+- Fixed little white balls that could get stuck on the board after a capture.
+- The upcoming pieces now show as perfect circles.
 
 ## 0.3.0 — 2026-11-24
 
-**Peão com fôlego**
+**Pawn with a head start**
 
-- No primeiro lance, o peão pode andar duas casas — como no xadrez de sempre.
-- Ser empurrado pela esteira não conta como lance: o peão continua podendo dar o passo duplo.
+- On its first move, a pawn can advance two squares — just like regular chess.
+- Being pushed by the conveyor doesn't count as a move: the pawn can still make its double step.
 
 ## 0.2.0 — 2026-11-24
 
-**Novidades à vista**
+**News at a glance**
 
-- Agora o jogo mostra, num cartão como este, o que mudou a cada atualização.
-- A versão do jogo aparece em "Como jogar".
-- No online, se sair uma versão nova enquanto você está com o jogo aberto, aparece um aviso para recarregar — assim os dois jogadores ficam sempre com as mesmas regras.
+- The game now shows what changed in each update, in a card like this one.
+- The game version appears in "How to play".
+- Online, if a new version comes out while you have the game open, you get a prompt to reload — so both players always have the same rules.
 
 ## 0.1.0 — 2026-11-24
 
-**Primeira versão**
+**First version**
 
-- Xadrez no sushi de esteira: as esteiras empurram as peças para o centro e peças novas chegam pela fila.
-- Jogue contra o robô (fácil, médio e difícil) ou online com um amigo, por código ou link.
-- Cada peça capturada vira um pratinho na sua pilha, como a conta do kaiten.
-- Recarregou a página ou a internet caiu? Você volta para a mesma partida.
+- Chess on a sushi conveyor: the belts push pieces toward the center and new pieces arrive from the queue.
+- Play against the robot (easy, medium and hard) or online with a friend, by code or link.
+- Every captured piece becomes a plate on your stack, like a kaiten bill.
+- Reloaded the page or lost your connection? You go right back to the same game.

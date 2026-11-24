@@ -1,46 +1,105 @@
 // Novidades de cada versão — fonte única: aparece no jogo ("Novidades"), gera o CHANGELOG.md
-// e as notas dos Releases do GitHub (scripts/changelog.ts). Escrito para jogadores, em pt-BR.
+// e as notas dos Releases do GitHub (scripts/changelog.ts, em inglês). Escrito para jogadores,
+// em cada idioma do jogo (src/i18n.ts).
 //
 // Ao lançar uma versão: adicione uma entrada no TOPO e suba a "version" do package.json
 // para o mesmo número (o deploy falha se os dois não baterem).
+import type { Lang } from './i18n';
 
-export interface Release {
-  version: string;
-  date: string; // AAAA-MM-DD
+export interface ReleaseNotes {
   /** Uma frase curta sobre a versão. */
   title: string;
   changes: string[];
 }
 
+export interface Release extends Record<Lang, ReleaseNotes> {
+  version: string;
+  date: string; // AAAA-MM-DD
+}
+
 export const CHANGELOG: Release[] = [
+  {
+    version: '0.4.0',
+    date: '2026-11-24',
+    en: {
+      title: 'Hello, world',
+      changes: [
+        'The game is now in English! Switch languages anytime from the globe menu at the top.',
+        '"How to play" now opens in its own window, easier to read.',
+        'New "What\'s new" button on the side panel, to see what changed in every update.',
+        'Fixed little white balls that could get stuck on the board after a capture.',
+        'The upcoming pieces now show as perfect circles.',
+      ],
+    },
+    pt: {
+      title: 'Olá, mundo',
+      changes: [
+        'O jogo agora fala inglês! Troque de idioma quando quiser no menu do globo, lá em cima.',
+        '"Como jogar" agora abre numa janela própria, mais fácil de ler.',
+        'Novo botão "Novidades" no painel lateral, para ver o que mudou em cada atualização.',
+        'Corrigidas as bolinhas brancas que podiam ficar presas no tabuleiro depois de uma captura.',
+        'As próximas peças agora aparecem em círculos perfeitos.',
+      ],
+    },
+  },
   {
     version: '0.3.0',
     date: '2026-11-24',
-    title: 'Peão com fôlego',
-    changes: [
-      'No primeiro lance, o peão pode andar duas casas — como no xadrez de sempre.',
-      'Ser empurrado pela esteira não conta como lance: o peão continua podendo dar o passo duplo.',
-    ],
+    en: {
+      title: 'Pawn with a head start',
+      changes: [
+        'On its first move, a pawn can advance two squares — just like regular chess.',
+        "Being pushed by the conveyor doesn't count as a move: the pawn can still make its double step.",
+      ],
+    },
+    pt: {
+      title: 'Peão com fôlego',
+      changes: [
+        'No primeiro lance, o peão pode andar duas casas — como no xadrez de sempre.',
+        'Ser empurrado pela esteira não conta como lance: o peão continua podendo dar o passo duplo.',
+      ],
+    },
   },
   {
     version: '0.2.0',
     date: '2026-11-24',
-    title: 'Novidades à vista',
-    changes: [
-      'Agora o jogo mostra, num cartão como este, o que mudou a cada atualização.',
-      'A versão do jogo aparece em "Como jogar".',
-      'No online, se sair uma versão nova enquanto você está com o jogo aberto, aparece um aviso para recarregar — assim os dois jogadores ficam sempre com as mesmas regras.',
-    ],
+    en: {
+      title: 'News at a glance',
+      changes: [
+        'The game now shows what changed in each update, in a card like this one.',
+        'The game version appears in "How to play".',
+        'Online, if a new version comes out while you have the game open, you get a prompt to reload — so both players always have the same rules.',
+      ],
+    },
+    pt: {
+      title: 'Novidades à vista',
+      changes: [
+        'Agora o jogo mostra, num cartão como este, o que mudou a cada atualização.',
+        'A versão do jogo aparece em "Como jogar".',
+        'No online, se sair uma versão nova enquanto você está com o jogo aberto, aparece um aviso para recarregar — assim os dois jogadores ficam sempre com as mesmas regras.',
+      ],
+    },
   },
   {
     version: '0.1.0',
     date: '2026-11-24',
-    title: 'Primeira versão',
-    changes: [
-      'Xadrez no sushi de esteira: as esteiras empurram as peças para o centro e peças novas chegam pela fila.',
-      'Jogue contra o robô (fácil, médio e difícil) ou online com um amigo, por código ou link.',
-      'Cada peça capturada vira um pratinho na sua pilha, como a conta do kaiten.',
-      'Recarregou a página ou a internet caiu? Você volta para a mesma partida.',
-    ],
+    en: {
+      title: 'First version',
+      changes: [
+        'Chess on a sushi conveyor: the belts push pieces toward the center and new pieces arrive from the queue.',
+        'Play against the robot (easy, medium and hard) or online with a friend, by code or link.',
+        'Every captured piece becomes a plate on your stack, like a kaiten bill.',
+        'Reloaded the page or lost your connection? You go right back to the same game.',
+      ],
+    },
+    pt: {
+      title: 'Primeira versão',
+      changes: [
+        'Xadrez no sushi de esteira: as esteiras empurram as peças para o centro e peças novas chegam pela fila.',
+        'Jogue contra o robô (fácil, médio e difícil) ou online com um amigo, por código ou link.',
+        'Cada peça capturada vira um pratinho na sua pilha, como a conta do kaiten.',
+        'Recarregou a página ou a internet caiu? Você volta para a mesma partida.',
+      ],
+    },
   },
 ];

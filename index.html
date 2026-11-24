@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Kaitenmate — xadrez no sushi de esteira</title>
-    <meta name="description" content="Xadrez em que as metades do tabuleiro são esteiras de sushi: as peças são empurradas para o centro, novas peças chegam pela fila e cada captura vira um pratinho na sua conta. Jogue contra o robô ou online com um amigo." />
+    <title>Kaitenmate — chess on a sushi conveyor belt</title>
+    <meta name="description" content="Chess where each half of the board is a sushi conveyor belt: pieces get pushed toward the center, new pieces arrive from the queue and every capture becomes a plate on your bill. Play against the robot or online with a friend." />
     <meta name="theme-color" content="#d2553a" />
     <meta name="color-scheme" content="light" />
     <link rel="canonical" href="%SITE_URL%/" />
@@ -18,17 +18,18 @@
     <!-- prévia ao compartilhar (WhatsApp, Discord, Twitter/X, Facebook...) -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Kaitenmate" />
-    <meta property="og:locale" content="pt_BR" />
-    <meta property="og:title" content="Kaitenmate — xadrez no sushi de esteira" />
-    <meta property="og:description" content="As esteiras empurram as peças para o centro, novas peças chegam pela fila e cada captura vira um pratinho na sua conta." />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="pt_BR" />
+    <meta property="og:title" content="Kaitenmate — chess on a sushi conveyor belt" />
+    <meta property="og:description" content="The conveyor belts push pieces toward the center, new pieces arrive from the queue and every capture becomes a plate on your bill." />
     <meta property="og:url" content="%SITE_URL%/" />
     <meta property="og:image" content="%SITE_URL%/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Tabuleiro de xadrez em esteiras de sushi, com peças de arroz e de nori em pratinhos" />
+    <meta property="og:image:alt" content="Chessboard on sushi conveyor belts, with rice and nori pieces on little plates" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Kaitenmate — xadrez no sushi de esteira" />
-    <meta name="twitter:description" content="As esteiras empurram as peças para o centro, novas peças chegam pela fila e cada captura vira um pratinho na sua conta." />
+    <meta name="twitter:title" content="Kaitenmate — chess on a sushi conveyor belt" />
+    <meta name="twitter:description" content="The conveyor belts push pieces toward the center, new pieces arrive from the queue and every capture becomes a plate on your bill." />
     <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
 
     <!-- dados estruturados para buscadores -->
@@ -37,16 +38,16 @@
         "@context": "https://schema.org",
         "@type": "VideoGame",
         "name": "Kaitenmate",
-        "alternateName": "Xadrez no sushi de esteira",
-        "description": "Variante de xadrez em que as metades do tabuleiro são esteiras de sushi que empurram as peças para o centro. Jogue contra o computador ou online.",
-        "genre": ["Xadrez", "Estratégia", "Tabuleiro"],
-        "inLanguage": "pt-BR",
-        "gamePlatform": "Navegador web",
+        "alternateName": "Chess on a sushi conveyor belt",
+        "description": "A chess variant where each half of the board is a sushi conveyor belt that pushes pieces toward the center. Play against the computer or online.",
+        "genre": ["Chess", "Strategy", "Board game"],
+        "inLanguage": ["en", "pt-BR"],
+        "gamePlatform": "Web browser",
         "applicationCategory": "Game",
         "playMode": ["SinglePlayer", "MultiPlayer"],
         "url": "%SITE_URL%/",
         "image": "%SITE_URL%/og-image.png",
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "BRL" }
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
       }
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -57,15 +58,19 @@
   <body>
     <div class="app">
       <header class="topbar">
-        <div class="logo"><img class="logo-icon" src="/favicon.svg" alt="" width="42" height="42" /><span class="logo-name">kaiten<span class="logo-accent">mate</span></span><span class="logo-jp">回転すし</span></div>
+        <div class="logo"><img class="logo-icon" src="/favicon.svg" alt="" width="42" height="42" /><span class="logo-name">kaiten<span class="logo-accent">mate</span></span></div>
         <div class="top-right">
           <div class="pills" id="difficulty">
-            <button class="pill" data-d="easy">Fácil</button>
-            <button class="pill" data-d="medium">Médio</button>
-            <button class="pill" data-d="hard">Difícil</button>
+            <button class="pill" data-d="easy" data-i18n="easy">Easy</button>
+            <button class="pill" data-d="medium" data-i18n="medium">Medium</button>
+            <button class="pill" data-d="hard" data-i18n="hard">Hard</button>
           </div>
-          <button class="icon-btn" id="btn-music" title="Música" aria-label="Música"></button>
-          <button class="icon-btn" id="btn-sfx" title="Efeitos sonoros" aria-label="Efeitos sonoros"></button>
+          <label class="lang-select">
+            <span class="lang-icon" id="lang-icon"></span>
+            <select id="lang" data-i18n-title="language"></select>
+          </label>
+          <button class="icon-btn" id="btn-music" data-i18n-title="music"></button>
+          <button class="icon-btn" id="btn-sfx" data-i18n-title="sfx"></button>
         </div>
       </header>
 
@@ -74,84 +79,78 @@
           <div class="player-card top" id="card-opp">
             <div class="avatar" id="avatar-opp"></div>
             <div class="who">
-              <div class="name" id="name-opp">Robô</div>
+              <div class="name" id="name-opp"></div>
               <div class="status" id="status-opp"></div>
             </div>
-            <div class="plates" id="plates-opp" title="pratinhos pegos (peças capturadas)"><span class="plate-icon"></span><span class="plates-n"></span></div>
+            <div class="plates" id="plates-opp" data-i18n-title="platesTitle"><span class="plate-icon"></span><span class="plates-n"></span></div>
             <div class="queue" id="queue-opp"></div>
           </div>
 
           <div class="player-card bottom" id="card-me">
             <div class="avatar" id="avatar-me"></div>
             <div class="who">
-              <div class="name">Você</div>
+              <div class="name" data-i18n="you">You</div>
               <div class="status" id="status-me"></div>
             </div>
-            <div class="plates" id="plates-me" title="pratinhos pegos (peças capturadas)"><span class="plate-icon"></span><span class="plates-n"></span></div>
+            <div class="plates" id="plates-me" data-i18n-title="platesTitle"><span class="plate-icon"></span><span class="plates-n"></span></div>
             <div class="queue" id="queue-me"></div>
           </div>
 
           <div class="toast" id="toast"></div>
-          <button class="icon-btn cam-btn" id="btn-camera" title="Voltar a câmera" aria-label="Voltar a câmera"></button>
-          <div class="cam-hint" id="cam-hint">arraste para girar · role para zoom</div>
+          <button class="icon-btn cam-btn" id="btn-camera" data-i18n-title="resetCamera"></button>
+          <div class="cam-hint" id="cam-hint" data-i18n="camHint"></div>
         </div>
 
         <aside class="side">
           <div class="tabs" id="mode">
-            <button class="tab" data-m="ai">Contra o robô</button>
-            <button class="tab" data-m="online">Online</button>
+            <button class="tab" data-m="ai" data-i18n="vsRobot"></button>
+            <button class="tab" data-m="online" data-i18n="online"></button>
           </div>
 
           <div class="card online" id="online-card" hidden>
             <div id="online-idle">
-              <div class="card-title">Jogar com um amigo</div>
-              <button class="btn btn-sage" id="btn-create">Criar sala</button>
-              <div class="or">ou entre com um código</div>
+              <div class="card-title" data-i18n="playWithFriend"></div>
+              <button class="btn btn-sage" id="btn-create" data-i18n="createRoom"></button>
+              <div class="or" data-i18n="orJoin"></div>
               <div class="join-row">
                 <input id="input-code" maxlength="4" placeholder="ABCD" autocomplete="off" />
-                <button class="btn btn-small" id="btn-join">Entrar</button>
+                <button class="btn btn-small" id="btn-join" data-i18n="join"></button>
               </div>
             </div>
             <div id="online-waiting" hidden>
-              <div class="card-title">Sala criada!</div>
+              <div class="card-title" data-i18n="roomCreated"></div>
               <div class="room-code" id="room-code"></div>
-              <button class="btn btn-small btn-sage" id="btn-copy">Copiar link</button>
-              <div class="card-sub waiting"><span class="dots"><span></span><span></span><span></span></span>esperando oponente</div>
+              <button class="btn btn-small btn-sage" id="btn-copy" data-i18n="copyLink"></button>
+              <div class="card-sub waiting"><span class="dots"><span></span><span></span><span></span></span><span data-i18n="waitingOpponent"></span></div>
             </div>
             <div id="online-playing" hidden>
-              <div class="card-title">Sala <span id="room-code-2"></span></div>
+              <div class="card-title"><span data-i18n="room"></span> <span id="room-code-2"></span></div>
               <div class="card-sub" id="online-info"></div>
             </div>
             <div class="online-error" id="online-error"></div>
           </div>
 
           <div class="card">
-            <div class="card-title"><span class="chip chip-green" id="chip-conveyor"></span>Esteira</div>
+            <div class="card-title"><span class="chip chip-green" id="chip-conveyor"></span><span data-i18n="conveyor"></span></div>
             <div class="progress"><div class="fill fill-green" id="bar-conveyor"></div></div>
             <div class="card-sub" id="txt-conveyor"></div>
           </div>
           <div class="card">
-            <div class="card-title"><span class="chip chip-gold" id="chip-spawn"></span>Novas peças</div>
+            <div class="card-title"><span class="chip chip-gold" id="chip-spawn"></span><span data-i18n="newPieces"></span></div>
             <div class="progress"><div class="fill fill-gold" id="bar-spawn"></div></div>
             <div class="card-sub" id="txt-spawn"></div>
           </div>
           <div class="card stats">
-            <div><span class="stat-num" id="stat-round">1</span><span class="stat-label">rodada</span></div>
-            <div><span class="stat-num" id="stat-me">0</span><span class="stat-label">suas peças</span></div>
-            <div><span class="stat-num" id="stat-opp">0</span><span class="stat-label" id="stat-opp-label">do robô</span></div>
+            <div><span class="stat-num" id="stat-round">1</span><span class="stat-label" data-i18n="round"></span></div>
+            <div><span class="stat-num" id="stat-me">0</span><span class="stat-label" data-i18n="yourPieces"></span></div>
+            <div><span class="stat-num" id="stat-opp">0</span><span class="stat-label" id="stat-opp-label"></span></div>
           </div>
-          <button class="btn" id="btn-new">Nova partida</button>
-          <button class="btn btn-ghost" id="btn-leave" hidden>Sair da sala</button>
-          <details class="card rules">
-            <summary class="card-title">Como jogar</summary>
-            <ul>
-              <li>A <b>esteira</b> empurra as peças para a <b>bandeja fixa</b> do meio (borda vermelha). Se a casa da frente estiver ocupada, a peça não anda.</li>
-              <li>A cada poucas rodadas, cada lado recebe a <b>próxima peça da fila</b> na sua última fileira.</li>
-              <li>Não existe xeque: <b>capture o rei</b> adversário para vencer. E proteja o seu!</li>
-              <li>No primeiro lance, o peão pode andar <b>duas casas</b> (ser empurrado pela esteira não conta). Peão que chega ao fim do tabuleiro vira dama.</li>
-            </ul>
-            <div class="version-row"><span id="version-label"></span> · <button class="link-btn" id="btn-news">novidades</button></div>
-          </details>
+          <button class="btn" id="btn-new" data-i18n="newGame"></button>
+          <button class="btn btn-ghost" id="btn-leave" data-i18n="leaveRoom" hidden></button>
+          <div class="info-row">
+            <button class="btn btn-ghost btn-rules" id="btn-rules"><span class="btn-icon" id="rules-icon"></span><span data-i18n="howToPlay"></span></button>
+            <button class="btn btn-ghost btn-rules" id="btn-news-side"><span class="btn-icon" id="news-icon"></span><span data-i18n="newsTitle"></span></button>
+          </div>
         </aside>
       </div>
     </div>
@@ -162,7 +161,7 @@
         <div class="modal-title" id="modal-title"></div>
         <div class="modal-sub" id="modal-sub"></div>
         <button class="btn" id="btn-again">Jogar de novo</button>
-        <button class="btn btn-ghost" id="btn-modal-leave" hidden>Sair da sala</button>
+        <button class="btn btn-ghost" id="btn-modal-leave" data-i18n="leaveRoom" hidden></button>
       </div>
     </div>
 
@@ -175,9 +174,19 @@
       </div>
     </div>
 
+    <div class="modal hidden" id="rules" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+      <div class="modal-card rules-card">
+        <button class="icon-btn modal-close" id="btn-rules-close" data-i18n-title="close"></button>
+        <div class="modal-title" id="rules-title" data-i18n="howToPlay"></div>
+        <ol class="rules-list" id="rules-list"></ol>
+        <button class="btn" id="btn-rules-ok" data-i18n="gotIt"></button>
+        <div class="version-row"><span id="version-label"></span> · <button class="link-btn" id="btn-news" data-i18n="whatsNew"></button></div>
+      </div>
+    </div>
+
     <noscript>
-      <h1>Kaitenmate — xadrez no sushi de esteira</h1>
-      <p>Ative o JavaScript para jogar. As metades do tabuleiro são esteiras que empurram as peças para o centro, novas peças chegam pela fila e cada captura vira um pratinho na sua conta.</p>
+      <h1>Kaitenmate — chess on a sushi conveyor belt</h1>
+      <p>Enable JavaScript to play. Each half of the board is a conveyor belt that pushes pieces toward the center, new pieces arrive from the queue and every capture becomes a plate on your bill.</p>
     </noscript>
     <div class="paper" id="paper"></div>
     <script type="module" src="/src/main.ts"></script>

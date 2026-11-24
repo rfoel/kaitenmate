@@ -1,6 +1,7 @@
 // Gera o CHANGELOG.md a partir de src/changelog.ts e confere se a versão do package.json bate.
 //   npx tsx scripts/changelog.ts            → escreve CHANGELOG.md (falha se a versão não bater)
 //   npx tsx scripts/changelog.ts --notes X  → imprime as notas da versão X (para o Release do GitHub)
+// Os dois saem em inglês (o idioma padrão do jogo).
 import { writeFileSync } from 'node:fs';
 import { CHANGELOG } from '../src/changelog';
 import { VERSION } from '../src/version';
@@ -8,7 +9,7 @@ import { VERSION } from '../src/version';
 const notes = (v: string) => {
   const r = CHANGELOG.find((e) => e.version === v);
   if (!r) throw new Error(`versão ${v} não está em src/changelog.ts`);
-  return `**${r.title}**\n\n${r.changes.map((c) => `- ${c}`).join('\n')}\n`;
+  return `**${r.en.title}**\n\n${r.en.changes.map((c) => `- ${c}`).join('\n')}\n`;
 };
 
 const i = process.argv.indexOf('--notes');
@@ -20,9 +21,9 @@ if (i >= 0) {
     process.exit(1);
   }
   const md = [
-    '# Novidades do Kaitenmate',
+    "# What's new in Kaitenmate",
     '',
-    '_Gerado a partir de `src/changelog.ts` — não edite à mão._',
+    '_Generated from `src/changelog.ts` — do not edit by hand._',
     '',
     ...CHANGELOG.map((r) => `## ${r.version} — ${r.date}\n\n${notes(r.version)}`),
   ].join('\n');

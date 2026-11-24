@@ -1,0 +1,286 @@
+// Textos do jogo em cada idioma. O inglês é o padrão; a escolha fica salva no navegador.
+//
+// Textos fixos do index.html usam data-i18n="chave" (textContent), data-i18n-title (title + aria-label)
+// e data-i18n-placeholder. Textos montados no código usam t().chave.
+import type { Kind } from './engine/game';
+import type { ErrorCode } from './net/protocol';
+
+export type Lang = 'en' | 'pt';
+export const LANGS: { id: Lang; label: string }[] = [
+  { id: 'en', label: 'English' },
+  { id: 'pt', label: 'Português' },
+];
+
+/** Um bloco das regras: título curto + texto (pode ter <b>). */
+export interface Rule { title: string; html: string }
+
+const en = {
+  htmlLang: 'en',
+  locale: 'en-US',
+  docTitle: 'Kaitenmate — chess on a sushi conveyor belt',
+  language: 'Language',
+
+  easy: 'Easy',
+  medium: 'Medium',
+  hard: 'Hard',
+  music: 'Music',
+  sfx: 'Sound effects',
+  resetCamera: 'Reset camera',
+  camHint: 'drag to rotate · scroll to zoom',
+
+  robot: 'Robot',
+  opponent: 'Opponent',
+  you: 'You',
+  platesTitle: 'plates taken (captured pieces)',
+  next: 'next',
+  thinking: 'thinking',
+  disconnected: 'disconnected…',
+  robotsTurn: "robot's turn",
+  opponentsTurn: "opponent's turn",
+  yourTurn: 'your turn!',
+
+  vsRobot: 'Vs. robot',
+  online: 'Online',
+  playWithFriend: 'Play with a friend',
+  createRoom: 'Create room',
+  orJoin: 'or join with a code',
+  join: 'Join',
+  roomCreated: 'Room created!',
+  copyLink: 'Copy link',
+  linkCopied: 'Link copied!',
+  waitingOpponent: 'waiting for opponent',
+  room: 'Room',
+  reconnectingInfo: 'Connection lost — reconnecting…',
+  opponentLeftInfo: 'Your opponent left the room.',
+  opponentAwayInfo: 'Your opponent disconnected — waiting for them to come back.',
+  youPlay: (light: boolean): string => `You play ${light ? 'light' : 'dark'}.`,
+
+  conveyor: 'Conveyor',
+  newPieces: 'New pieces',
+  conveyorEvent: 'The conveyor moves',
+  spawnEvent: 'New pieces arrive',
+  eventIn: (what: string, until: number) =>
+    until === 0 ? `${what} at the end of this round!`
+    : until === 1 ? `${what} at the end of next round`
+    : `${what} in ${until + 1} rounds`,
+  round: 'round',
+  yourPieces: 'your pieces',
+  robotPieces: "robot's",
+  opponentPieces: "opponent's",
+
+  newGame: 'New game',
+  leaveRoom: 'Leave room',
+  howToPlay: 'How to play',
+  rules: [
+    { title: 'The conveyor', html: 'Each half of the board is a <b>conveyor belt</b> that pushes pieces toward the <b>fixed tray</b> in the middle (red border). If the square ahead is taken, the piece stays put.' },
+    { title: 'New pieces', html: 'Every few rounds, each side gets the <b>next piece in its queue</b> on its back row.' },
+    { title: 'No check', html: "There's no check: <b>capture the enemy king</b> to win. And keep yours safe!" },
+    { title: 'Pawns', html: 'On its first move a pawn can advance <b>two squares</b> (being pushed by the conveyor doesn\'t count). A pawn that reaches the far end becomes a queen.' },
+  ] as Rule[],
+  version: (v: string) => `version ${v}`,
+  whatsNew: "what's new",
+  gotIt: 'Got it',
+  close: 'Close',
+
+  toastConveyor: 'Conveyor!',
+  toastSpawn: 'New pieces!',
+  toastNoMoves: 'No moves!',
+  toastBack: 'Back in the game!',
+  toastYouStart: 'You go first!',
+  toastOpponentStarts: 'Opponent goes first',
+  toastOpponentAway: 'Opponent disconnected',
+  toastOpponentBack: 'Opponent is back!',
+  toastOpponentLeft: 'Opponent left',
+  toastReconnecting: 'Reconnecting…',
+
+  codeLength: 'The code has 4 letters.',
+  reconnectFailed: "Couldn't reconnect. Reload the page to get back to the room.",
+  errors: {
+    'not-found': 'Room not found.',
+    'room-full': 'That room is already full.',
+    'invalid-move': 'Invalid move.',
+    'create-failed': "Couldn't create the room, please try again.",
+  } as Record<ErrorCode, string>,
+
+  newsTitle: "What's new",
+  letsPlay: "Let's play",
+  outdatedTitle: 'A new version is out!',
+  outdatedBody: (v: string) =>
+    `Kaitenmate was updated to version <b>${v}</b>. Reload the page to play online — if you were in a game, you'll go right back to it.`,
+  reload: 'Reload',
+
+  playAgain: 'Play again',
+  rematch: 'Rematch',
+  waitingRematch: 'Waiting for opponent…',
+  opponentWantsRematch: 'Your opponent wants a rematch!',
+  youWon: 'You won!',
+  kingCapturedAt: (r: number) => `King captured in round ${r}.`,
+  draw: 'Draw!',
+  drawSub: 'The game reached the move limit.',
+  theyWon: (robot: boolean): string => (robot ? 'The robot won' : 'Your opponent won'),
+  youLostSub: 'Your king was captured. Go again?',
+
+  pieceNames: { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' } as Record<Kind, string>,
+};
+
+export type Strings = typeof en;
+
+const pt: Strings = {
+  htmlLang: 'pt-BR',
+  locale: 'pt-BR',
+  docTitle: 'Kaitenmate — xadrez no sushi de esteira',
+  language: 'Idioma',
+
+  easy: 'Fácil',
+  medium: 'Médio',
+  hard: 'Difícil',
+  music: 'Música',
+  sfx: 'Efeitos sonoros',
+  resetCamera: 'Voltar a câmera',
+  camHint: 'arraste para girar · role para zoom',
+
+  robot: 'Robô',
+  opponent: 'Oponente',
+  you: 'Você',
+  platesTitle: 'pratinhos pegos (peças capturadas)',
+  next: 'próximas',
+  thinking: 'pensando',
+  disconnected: 'desconectado…',
+  robotsTurn: 'vez do robô',
+  opponentsTurn: 'vez do oponente',
+  yourTurn: 'sua vez!',
+
+  vsRobot: 'Contra o robô',
+  online: 'Online',
+  playWithFriend: 'Jogar com um amigo',
+  createRoom: 'Criar sala',
+  orJoin: 'ou entre com um código',
+  join: 'Entrar',
+  roomCreated: 'Sala criada!',
+  copyLink: 'Copiar link',
+  linkCopied: 'Link copiado!',
+  waitingOpponent: 'esperando oponente',
+  room: 'Sala',
+  reconnectingInfo: 'Conexão caiu — reconectando…',
+  opponentLeftInfo: 'O oponente saiu da sala.',
+  opponentAwayInfo: 'O oponente desconectou — esperando ele voltar.',
+  youPlay: (light) => `Você joga com as ${light ? 'claras' : 'escuras'}.`,
+
+  conveyor: 'Esteira',
+  newPieces: 'Novas peças',
+  conveyorEvent: 'A esteira anda',
+  spawnEvent: 'Chegam peças novas',
+  eventIn: (what, until) =>
+    until === 0 ? `${what} no fim desta rodada!`
+    : until === 1 ? `${what} no fim da próxima rodada`
+    : `${what} em ${until + 1} rodadas`,
+  round: 'rodada',
+  yourPieces: 'suas peças',
+  robotPieces: 'do robô',
+  opponentPieces: 'do oponente',
+
+  newGame: 'Nova partida',
+  leaveRoom: 'Sair da sala',
+  howToPlay: 'Como jogar',
+  rules: [
+    { title: 'A esteira', html: 'Cada metade do tabuleiro é uma <b>esteira</b> que empurra as peças para a <b>bandeja fixa</b> do meio (borda vermelha). Se a casa da frente estiver ocupada, a peça não anda.' },
+    { title: 'Novas peças', html: 'A cada poucas rodadas, cada lado recebe a <b>próxima peça da fila</b> na sua última fileira.' },
+    { title: 'Sem xeque', html: 'Não existe xeque: <b>capture o rei</b> adversário para vencer. E proteja o seu!' },
+    { title: 'Peões', html: 'No primeiro lance, o peão pode andar <b>duas casas</b> (ser empurrado pela esteira não conta). Peão que chega ao fim do tabuleiro vira dama.' },
+  ],
+  version: (v) => `versão ${v}`,
+  whatsNew: 'novidades',
+  gotIt: 'Entendi',
+  close: 'Fechar',
+
+  toastConveyor: 'Esteira!',
+  toastSpawn: 'Novas peças!',
+  toastNoMoves: 'Sem lances!',
+  toastBack: 'De volta à partida!',
+  toastYouStart: 'Você começa!',
+  toastOpponentStarts: 'Oponente começa',
+  toastOpponentAway: 'Oponente desconectou',
+  toastOpponentBack: 'Oponente voltou!',
+  toastOpponentLeft: 'Oponente saiu',
+  toastReconnecting: 'Reconectando…',
+
+  codeLength: 'O código tem 4 letras.',
+  reconnectFailed: 'Não consegui reconectar. Recarregue a página para voltar à sala.',
+  errors: {
+    'not-found': 'Sala não encontrada.',
+    'room-full': 'Essa sala já está cheia.',
+    'invalid-move': 'Lance inválido.',
+    'create-failed': 'Não consegui criar a sala, tente de novo.',
+  },
+
+  newsTitle: 'Novidades',
+  letsPlay: 'Bora jogar',
+  outdatedTitle: 'Saiu uma versão nova!',
+  outdatedBody: (v) =>
+    `O Kaitenmate foi atualizado para a versão <b>${v}</b>. Recarregue a página para jogar online — se você estava numa partida, você volta para ela.`,
+  reload: 'Recarregar',
+
+  playAgain: 'Jogar de novo',
+  rematch: 'Revanche',
+  waitingRematch: 'Esperando oponente…',
+  opponentWantsRematch: 'O oponente quer revanche!',
+  youWon: 'Você venceu!',
+  kingCapturedAt: (r) => `Rei capturado na rodada ${r}.`,
+  draw: 'Empate!',
+  drawSub: 'A partida chegou ao limite de lances.',
+  theyWon: (robot) => (robot ? 'O robô venceu' : 'O oponente venceu'),
+  youLostSub: 'Seu rei foi capturado. Bora de novo?',
+
+  pieceNames: { K: 'Rei', Q: 'Dama', R: 'Torre', B: 'Bispo', N: 'Cavalo', P: 'Peão' },
+};
+
+const DICTS: Record<Lang, Strings> = { en, pt };
+const LANG_KEY = 'kaitenmate:lang';
+
+function initialLang(): Lang {
+  try {
+    const saved = localStorage.getItem(LANG_KEY);
+    if (saved === 'en' || saved === 'pt') return saved;
+  } catch {
+    /* sem storage: fica no padrão */
+  }
+  return 'en';
+}
+
+let lang: Lang = initialLang();
+
+export const getLang = () => lang;
+export const t = () => DICTS[lang];
+
+export function setLang(l: Lang) {
+  lang = l;
+  try {
+    localStorage.setItem(LANG_KEY, l);
+  } catch {
+    /* ignora */
+  }
+  applyStatic();
+}
+
+/** Atualiza os textos fixos do index.html (data-i18n*), o título da aba e o lang do <html>. */
+export function applyStatic(root: ParentNode = document) {
+  const d = t();
+  const get = (k: string) => (d as Record<string, unknown>)[k];
+  root.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
+    const v = get(el.dataset.i18n!);
+    if (typeof v === 'string') el.textContent = v;
+  });
+  root.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach((el) => {
+    const v = get(el.dataset.i18nTitle!);
+    if (typeof v === 'string') {
+      el.title = v;
+      el.setAttribute('aria-label', v);
+    }
+  });
+  root.querySelectorAll<HTMLInputElement>('[data-i18n-placeholder]').forEach((el) => {
+    const v = get(el.dataset.i18nPlaceholder!);
+    if (typeof v === 'string') el.placeholder = v;
+  });
+  document.documentElement.lang = d.htmlLang;
+  document.title = d.docTitle;
+}

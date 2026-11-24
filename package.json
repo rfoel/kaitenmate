@@ -1,6 +1,6 @@
 {
   "name": "kaitenmate",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "scripts": {
     "dev": "tsx watch server/index.ts & vite",
     "dev:client": "vite",

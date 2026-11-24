@@ -321,6 +321,7 @@ export class Board3D {
   private overlays!: { selected: THREE.Mesh; last: THREE.Mesh[]; hover: THREE.Mesh };
   private pieces = new Map<number, PieceObj>();
   private tweens: Tween[] = [];
+  private particles = new Set<THREE.Mesh>();
   private markers: THREE.Group[] = [];
   private dangerRings: THREE.Mesh[] = [];
   private petals!: THREE.InstancedMesh;
@@ -898,6 +899,9 @@ export class Board3D {
     for (const obj of this.pieces.values()) this.scene.remove(obj.group);
     this.pieces.clear();
     this.tweens = [];
+    // partículas de puff no meio da animação (o done que as removeria não vai mais rodar)
+    for (const m of this.particles) this.scene.remove(m);
+    this.particles.clear();
   }
 
   setHighlights(h: Highlights) {
@@ -1014,6 +1018,7 @@ export class Board3D {
       const v = new THREE.Vector3(Math.cos(a), 0.6 + Math.random() * 0.6, Math.sin(a)).multiplyScalar(0.6);
       m.position.copy(at).setY(0.15);
       this.scene.add(m);
+      this.particles.add(m);
       this.addTween({
         start: now, dur: 450,
         update: (t) => {
@@ -1021,7 +1026,7 @@ export class Board3D {
           m.scale.setScalar(1 + t);
           mat.opacity = 1 - t;
         },
-        done: () => { this.scene.remove(m); mat.dispose(); },
+        done: () => { this.scene.remove(m); this.particles.delete(m); mat.dispose(); },
       });
     }
   }
@@ -1042,16 +1047,20 @@ export class Board3D {
     const now = performance.now();
     const time = this.clock.getElapsedTime();
 
+    // os done() rodam depois do filter: eles podem criar animações novas (ex.: o puff da captura),
+    // que se perderiam se fossem empurradas na lista antiga enquanto o filter monta a nova
+    const finished: Tween[] = [];
     this.tweens = this.tweens.filter((tw) => {
       if (now < tw.start) return true;
       const t = Math.min(1, (now - tw.start) / tw.dur);
       tw.update(t);
       if (t >= 1) {
-        tw.done?.();
+        finished.push(tw);
         return false;
       }
       return true;
     });
+    for (const tw of finished) tw.done?.();
 
     // peça selecionada flutua
     const animating = new Set(this.tweens.map((t) => t.obj));
