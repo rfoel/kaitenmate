@@ -19,6 +19,26 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.9.7',
+    date: '2026-11-25',
+    en: {
+      title: 'Tidier player cards and a better 2D view',
+      changes: [
+        'Player cards now use two lines: the name on top, and whose turn it is next to the upcoming pieces below, so nothing gets cut on mobile.',
+        'The 2D view on desktop focuses on the board, and on mobile the board is framed correctly right away (no need to rotate the phone).',
+        'While watching a live game, the "Live now" list is hidden and the button says "Exit live".',
+      ],
+    },
+    pt: {
+      title: 'Cartões dos jogadores mais arrumados e um 2D melhor',
+      changes: [
+        'Os cartões dos jogadores agora têm duas linhas: o nome em cima, e embaixo de quem é a vez ao lado das próximas peças. Nada mais fica cortado no celular.',
+        'A visão 2D no computador foca no tabuleiro, e no celular o tabuleiro já abre bem enquadrado (sem precisar girar o celular).',
+        'Assistindo uma partida ao vivo, a lista "Ao vivo agora" some e o botão diz "Sair da live".',
+      ],
+    },
+  },
+  {
     version: '0.9.6',
     date: '2026-11-25',
     en: {

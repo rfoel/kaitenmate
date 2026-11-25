@@ -117,10 +117,20 @@ button { font-family: inherit; }
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
+  /*
+   * duas linhas: em cima o nome (com a largura toda) e os pratinhos; embaixo a vez de quem joga e a fila.
+   * Assim o "pensando…" não disputa espaço com o nome nem com as peças.
+   */
+  display: grid;
+  /* 4 colunas: o nome usa também o espaço acima da fila (que é larga); os pratinhos ficam só no canto */
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'avatar name   name  plates'
+    'avatar status queue queue';
   align-items: center;
-  gap: 12px;
-  padding: 8px 14px 8px 8px;
+  column-gap: 12px;
+  row-gap: 4px;
+  padding: 8px 12px 8px 8px;
   min-width: 320px;
   border-radius: 22px;
   background: var(--card-strong);
@@ -145,21 +155,24 @@ button { font-family: inherit; }
 #avatar-me { background: var(--avatar-me); }
 #avatar-opp { background: var(--avatar-opp); }
 
-.who { flex: 1; min-width: 0; }
-/* nome longo (agente + dono) quebra em qualquer ponto e para em 2 linhas, sem invadir os pratinhos */
+/* nome e status entram direto na grade do cartão */
+.who { display: contents; }
+/* nome longo (agente + dono): uma linha com reticências; o nome inteiro aparece no painel da live/replay */
 .name {
+  grid-area: name;
+  min-width: 0;
   font-weight: 700;
   font-size: 18px;
-  line-height: 1.1;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  line-height: 1.2;
+  white-space: nowrap;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
 }
-.status { font-size: 14px; color: var(--muted); height: 18px; display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
+.status { grid-area: status; min-width: 0; font-size: 14px; color: var(--muted); height: 18px; display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
+.player-card .plates { grid-area: plates; justify-self: end; margin-right: 0; }
+.player-card .queue { grid-area: queue; justify-self: end; }
 /* com que cor joga: um selo pendurado embaixo do avatar (a linha de status fica livre para a vez de quem joga) */
-.avatar-wrap { position: relative; flex: none; }
+.avatar-wrap { grid-area: avatar; position: relative; flex: none; }
 .side-tag {
   position: absolute;
   left: 50%;

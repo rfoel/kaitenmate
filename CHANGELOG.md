@@ -2,6 +2,14 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.9.7 — 2026-11-25
+
+**Tidier player cards and a better 2D view**
+
+- Player cards now use two lines: the name on top, and whose turn it is next to the upcoming pieces below, so nothing gets cut on mobile.
+- The 2D view on desktop focuses on the board, and on mobile the board is framed correctly right away (no need to rotate the phone).
+- While watching a live game, the "Live now" list is hidden and the button says "Exit live".
+
 ## 0.9.6 — 2026-11-25
 
 **Whose turn it is, and no more lost games for AI agents**

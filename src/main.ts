@@ -359,8 +359,12 @@ function updateInsets() {
   const desktop = matchMedia('(min-width: 901px)').matches;
   const side = document.querySelector<HTMLElement>('.side')!;
   board.setFlat(!desktop || view2d); // no celular e na visão 2D: de cima, peças deitadas, sem girar
-  // no desktop os cartões ficam à esquerda, em coluna (topo e base)
-  if (desktop) return board.setInsets({ top: 150, left: CARDS_W, right: side.offsetWidth, bottom: 100 });
+  // no desktop os cartões ficam à esquerda, em coluna (topo e base). Em 2D, só o tabuleiro: em cima só a barra
+  // do topo e embaixo uma folga (o 3D, em perspectiva, guarda mais espaço para a mesa em volta)
+  if (desktop) {
+    const v = view2d ? { top: 84, bottom: 28 } : { top: 150, bottom: 100 };
+    return board.setInsets({ ...v, left: CARDS_W, right: side.offsetWidth });
+  }
   // no celular os cartões dos jogadores ficam por cima do palco: enquadra o tabuleiro entre eles
   const stage = $('stage').getBoundingClientRect();
   const top = $('card-opp').getBoundingClientRect().bottom - stage.top + 6;
@@ -376,6 +380,19 @@ $('btn-2d').addEventListener('click', () => {
   updateInsets();
 });
 window.addEventListener('resize', updateInsets);
+// no celular o enquadramento depende da altura dos cartões, que muda depois de abrir (fontes chegando, nome em
+// duas linhas, fila aparecendo): mede de novo sempre que o palco ou um cartão muda de tamanho
+{
+  let queued = false;
+  const again = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => ((queued = false), updateInsets()));
+  };
+  const watch = new ResizeObserver(again);
+  for (const id of ['stage', 'card-opp', 'card-me']) watch.observe($(id));
+  document.fonts?.ready.then(again);
+}
 renderView2d();
 updateInsets();
 document.documentElement.classList.toggle('hud-hidden', hudHidden);
@@ -1592,8 +1609,8 @@ function requestLiveList() {
 
 function renderLiveList() {
   const tr = t();
-  // jogando online contra alguém: nada de distração
-  $('live-card').hidden = !liveList.length || (mode === 'online' && onlinePhase === 'playing');
+  // jogando online contra alguém ou já assistindo uma live: nada de distração
+  $('live-card').hidden = !liveList.length || (mode === 'online' && onlinePhase === 'playing') || replaying?.live !== undefined;
   const watching = replaying?.live !== undefined ? replaying.game.id : null;
   $('live-list').innerHTML = liveList
     .slice(0, LIVE_LIST_ROWS)
@@ -1721,6 +1738,7 @@ function renderReplay() {
     status = `${escapeHtml(result)} · ${tr.reasons[g.reason]}`;
   }
   $('replay-title').textContent = liveNow(rp) ? tr.liveTitle : tr.replay;
+  $('rp-exit').textContent = liveNow(rp) ? tr.exitLive : tr.exitReplay;
   $('replay-meta').innerHTML =
     `<div class="replay-vs"><b>${escapeHtml(withRating(g.players.w))}</b> <span>vs</span> <b>${escapeHtml(withRating(g.players.b))}</b></div>` +
     `<div class="replay-result">${status}</div>` +
