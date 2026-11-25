@@ -19,6 +19,26 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.7.0',
+    date: '2026-11-24',
+    en: {
+      title: 'Drawn by hand',
+      changes: [
+        'New anime look: flat colors, crisp light and shadow, and a thin outline around the pieces and the things on the counter.',
+        'Pieces are a little smaller, so they sit nicely on their plates.',
+        'The Conveyor and New pieces cards now count down in moves: one dot fills up with each move.',
+      ],
+    },
+    pt: {
+      title: 'Desenhado à mão',
+      changes: [
+        'Visual novo, estilo anime: cores chapadas, luz e sombra bem marcadas e um contorno fino nas peças e nas coisas do balcão.',
+        'As peças ficaram um pouco menores e agora cabem direitinho no prato.',
+        'Os cartões da Esteira e das Peças novas agora contam em lances: uma bolinha enche a cada jogada.',
+      ],
+    },
+  },
+  {
     version: '0.6.1',
     date: '2026-11-24',
     en: {

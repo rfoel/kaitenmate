@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { noriTexture, PaintTex, riceTexture, seigaihaTexture, watercolorTile } from './textures';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { opponent } from './engine/game';
 import type { Color, GameState, Kind, Move } from './engine/game';
 
@@ -34,20 +34,22 @@ const PAL = {
 };
 
 // ---------- materiais ----------
-// Estilo "pintado" (2.5D): a luz do sol vira duas faixas suaves — lado iluminado e lado
-// à sombra — em vez do degradê realista, e o brilho especular quase some (nada de plástico).
-// Sem contorno: só a sombreação muda, como fundo de animação pintado à mão.
+// Estilo anime (cel shading): a luz do sol vira duas cores chapadas — lado iluminado e lado
+// à sombra — com corte nítido, em vez do degradê realista; o brilho especular quase some.
+// Peças e objetos ganham contorno fino colorido (ver outlineMat).
 {
   const C = THREE.ShaderChunk as Record<string, string>;
-  C.lights_physical_pars_fragment = C.lights_physical_pars_fragment
+  const src = C.lights_physical_pars_fragment;
+  C.lights_physical_pars_fragment = src
     .replace(
-      'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\n\tvec3 irradiance',
-      'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\tdotNL = smoothstep( 0.0, 0.22, dotNL );\n\n\tvec3 irradiance',
+      /(void RE_Direct_Physical\([^{]*\{\s*float dotNL = saturate\( dot\( geometryNormal, directLight\.direction \) \);)/,
+      '$1\n\tdotNL = smoothstep( 0.12, 0.16, dotNL );',
     )
     .replace(
       'reflectedLight.directSpecular += irradiance * specularBRDF',
       'reflectedLight.directSpecular += 0.2 * irradiance * specularBRDF',
     );
+  if (C.lights_physical_pars_fragment.split('smoothstep( 0.12').length !== 2) console.warn('cel shading: patch da luz não aplicou');
 }
 /** Campo de visão estreito: menos perspectiva, o tabuleiro fica "chapado" como uma ilustração. */
 const FOV = 17;
@@ -55,6 +57,56 @@ const FOV_K = Math.tan(THREE.MathUtils.degToRad(15)) / Math.tan(THREE.MathUtils.
 
 const toon = (color: number, roughness = 0.7) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
+
+// ---------- cel shading (peças): duas cores chapadas — luz e sombra — com corte nítido ----------
+function cel(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.12, ...params });
+  m.defines = { CEL: '' };
+  return m;
+}
+
+/** Contorno "casco invertido": cópia da peça, inflada pela normal e vista só por dentro. */
+function outlineMat(color: number, width = 0.032): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>\n\ttransformed += normalize( normal ) * ${width.toFixed(4)};`,
+    );
+  };
+  m.customProgramCacheKey = () => `outline${width}`;
+  return m;
+}
+// normais suavizadas (vértices soldados) para o contorno não abrir nas quinas
+const outlineGeoms = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+function outlineGeom(geom: THREE.BufferGeometry): THREE.BufferGeometry {
+  let g = outlineGeoms.get(geom);
+  if (!g) {
+    const c = new THREE.BufferGeometry();
+    c.setAttribute('position', geom.getAttribute('position'));
+    if (geom.index) c.setIndex(geom.index);
+    g = mergeVertices(c, 1e-4);
+    g.computeVertexNormals();
+    outlineGeoms.set(geom, g);
+  }
+  return g;
+}
+function withOutline(mesh: THREE.Mesh, mat: THREE.Material): THREE.Mesh {
+  const o = new THREE.Mesh(outlineGeom(mesh.geometry), mat);
+  o.raycast = () => {}; // o clique continua indo para a peça
+  mesh.add(o);
+  return mesh;
+}
+/** Contorna todas as malhas sólidas de um objeto (pula discos chatos, como o chá e o shoyu). */
+function outlineAll(obj: THREE.Object3D, mat: THREE.Material) {
+  const meshes: THREE.Mesh[] = [];
+  obj.traverse((o) => {
+    if (o instanceof THREE.Mesh && !(o.geometry instanceof THREE.CircleGeometry)) meshes.push(o);
+  });
+  for (const m of meshes) withOutline(m, mat);
+}
+// contorno dos objetos do balcão: marrom-escuro quente, um pouco mais fino que o das peças
+const PROP_OUTLINE = outlineMat(0x4a3024, 0.02);
 
 function part(geom: THREE.BufferGeometry, mat: THREE.Material): THREE.Group {
   const g = new THREE.Group();
@@ -181,45 +233,45 @@ function boxUV(geom: THREE.BufferGeometry): THREE.BufferGeometry {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return g;
 }
-const RICE = riceTexture();
-const NORI = noriTexture();
-for (const t of [RICE.map, RICE.bump]) t.repeat.set(1, 1);
-for (const t of [NORI.map, NORI.bump]) t.repeat.set(0.7, 0.7);
 const MATS: Record<Color | 'accentW' | 'accentB' | 'eye', THREE.Material> = {
-  w: new THREE.MeshStandardMaterial({ color: PAL.rice, roughness: 0.9, map: RICE.map, bumpMap: RICE.bump, bumpScale: 0.9 }),
-  b: new THREE.MeshStandardMaterial({ color: PAL.nori, roughness: 0.55, map: NORI.map, bumpMap: NORI.bump, bumpScale: 1 }),
-  accentW: new THREE.MeshStandardMaterial({ color: PAL.salmon, roughness: 0.35 }), // "salmão" nas peças de arroz
-  accentB: new THREE.MeshStandardMaterial({ color: PAL.tamago, roughness: 0.4 }), // "tamago" nas peças de nori
-  eye: toon(PAL.outline, 0.3),
+  w: cel({ color: PAL.rice }),
+  b: cel({ color: PAL.nori }),
+  accentW: cel({ color: PAL.salmon }), // "salmão" nas peças de arroz
+  accentB: cel({ color: PAL.tamago }), // "tamago" nas peças de nori
+  eye: cel({ color: PAL.outline }),
 };
+// contorno puxado da cor da peça (não preto chapado): marrom no arroz, verde-escuro na nori
+const OUTLINE_MATS: Record<Color, THREE.Material> = { w: outlineMat(0x6a4f3c), b: outlineMat(0x0b1410) };
 
 // pratinho de kaiten-zushi: a cor diz de quem é a peça (arroz = vermelho, nori = índigo)
 const PLATE_H = 0.07;
 const PLATE_GEOM = lathe([[0, 0], [0.24, 0], [0.25, 0.015], [0.23, 0.025], [0.36, 0.04], [0.43, 0.065], [0.44, PLATE_H], [0.41, PLATE_H], [0.34, 0.055], [0, 0.05]]);
 const RIM_GEOM = new THREE.TorusGeometry(0.425, 0.022, 8, 40);
 RIM_GEOM.rotateX(Math.PI / 2);
-const PLATE_MAT = toon(PAL.porcelain, 0.25);
-const PLATE_MATS: Record<Color, THREE.Material> = { w: PLATE_MAT, b: toon(0xdfe6f2, 0.25) };
+const PLATE_MAT = cel({ color: PAL.porcelain });
+const PLATE_MATS: Record<Color, THREE.Material> = { w: PLATE_MAT, b: cel({ color: 0xdfe6f2 }) };
 const RIM_MATS: Record<Color, THREE.Material> = {
-  w: new THREE.MeshStandardMaterial({ color: 0xd9503f, roughness: 0.3 }),
-  b: new THREE.MeshStandardMaterial({ color: 0x34509a, roughness: 0.3 }),
+  w: cel({ color: 0xd9503f }),
+  b: cel({ color: 0x34509a }),
 };
 
 function buildPiece(kind: Kind, color: Color): THREE.Group {
   if (!partsCache.has(kind)) partsCache.set(kind, kindParts(kind).map((p) => ({ ...p, geom: boxUV(p.geom) })));
   const root = new THREE.Group();
   const plate = part(PLATE_GEOM, PLATE_MATS[color]);
+  withOutline(plate.children[0] as THREE.Mesh, OUTLINE_MATS[color]);
   const rim = new THREE.Mesh(RIM_GEOM, RIM_MATS[color]);
   rim.position.y = PLATE_H - 0.004;
   plate.add(rim);
   root.add(plate);
   const body = new THREE.Group();
-  body.scale.setScalar(1.1);
+  body.scale.setScalar(0.85); // menor que o prato: a peça fica "servida" nele, com borda sobrando
   body.position.y = 0.05; // em cima do prato
   root.add(body);
   partsCache.get(kind)!.forEach((p) => {
     const mat = p.eye ? MATS.eye : p.gold ? (color === 'w' ? MATS.accentW : MATS.accentB) : MATS[color];
     const g = part(p.geom, mat);
+    if (!p.eye) withOutline(g.children[0] as THREE.Mesh, OUTLINE_MATS[color]);
     if (p.pos) g.position.set(...p.pos);
     if (p.rotY) g.rotation.y = p.rotY;
     body.add(g);
@@ -243,21 +295,9 @@ const BELT_Y = -0.06; // centro das placas (o topo fica em y = 0)
 const TABLE_Y = -1.6; // tampo da mesa
 const PLINTH_TOP = -0.79; // topo do bloco de madeira (logo abaixo da volta de baixo da esteira)
 
-const PAINT = watercolorTile();
-// as casas da esteira são extrudadas: o UV do topo vai de -0.47 a 0.47 — desloca para centralizar a pintura
-const BELT_PAINT: PaintTex = { map: PAINT.map.clone(), bump: PAINT.bump.clone() };
-for (const t of [BELT_PAINT.map, BELT_PAINT.bump]) t.offset.set(0.5, -0.09);
-/** Material de casa: pintada em aquarela (lavagem irregular, borda mais escura, grão de papel). */
-function paintedTile(color: number, tex: PaintTex = PAINT) {
-  // cada casa pega um pedaço diferente da pintura (sem "carimbo" repetido)
-  const map = tex.map.clone(), bump = tex.bump.clone();
-  const ox = tex.map.offset.x + Math.random(), oy = tex.map.offset.y + Math.random();
-  for (const t of [map, bump]) {
-    t.offset.set(ox, oy);
-    t.center.set(0.5, 0.5);
-    t.rotation = Math.floor(Math.random() * 4) * (Math.PI / 2);
-  }
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.8, map, bumpMap: bump, bumpScale: 0.6 });
+/** Material de casa: cor chapada, sem textura (estilo anime). */
+function paintedTile(color: number) {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
 }
 const BELT_MS = 560;
 
@@ -371,7 +411,7 @@ export class Board3D {
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.3;
+    this.scene.environmentIntensity = 0.12;
     container.appendChild(this.renderer.domElement);
 
     this.buildLights();
@@ -412,7 +452,7 @@ export class Board3D {
   private buildLights() {
     this.scene.add(new THREE.HemisphereLight(0xc8d2f4, 0xdcc0cc, 1.25)); // sombra puxada pro lilás, como em fundo pintado
     const sun = new THREE.DirectionalLight(0xffd9a8, 2.2);
-    sun.position.set(-7, 10, 4);
+    sun.position.set(-8, 9.5, 2); // baixo e de lado: cada objeto fica meio claro, meio na sombra
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
@@ -439,6 +479,7 @@ export class Board3D {
     const plinthH = PLINTH_TOP - TABLE_Y;
     const plinth = part(new RoundedBoxGeometry(8.4, plinthH, 7.9 + 2 * GAP, 4, 0.12), wood);
     plinth.position.y = TABLE_Y + plinthH / 2;
+    outlineAll(plinth, PROP_OUTLINE);
     this.scene.add(plinth);
     // plataforma central fixa (as duas linhas do meio)
     const baseH = -0.24 - PLINTH_TOP;
@@ -447,19 +488,22 @@ export class Board3D {
     const RIM_Z = 1.03, RIM_D = 0.1;
     const base = part(new RoundedBoxGeometry(8.4, baseH, 2 * RIM_Z + RIM_D, 4, 0.04), lacquer);
     base.position.y = PLINTH_TOP + baseH / 2;
+    outlineAll(base, PROP_OUTLINE);
     this.scene.add(base);
     const rimTop = 0.07;
     for (const z of [-RIM_Z, RIM_Z]) {
       const rail = part(new RoundedBoxGeometry(8.28, rimTop + 0.3, RIM_D, 3, 0.03), lacquer);
       rail.position.set(0, (rimTop - 0.3) / 2, z);
+      outlineAll(rail, PROP_OUTLINE);
       this.scene.add(rail);
     }
     for (const x of [-4.07, 4.07]) {
       const rail = part(new RoundedBoxGeometry(0.14, rimTop + 0.3, 2 * RIM_Z + RIM_D, 3, 0.03), lacquer);
       rail.position.set(x, (rimTop - 0.3) / 2, 0);
+      outlineAll(rail, PROP_OUTLINE);
       this.scene.add(rail);
     }
-    const capMat = new THREE.MeshStandardMaterial({ color: 0xd9b45a, roughness: 0.3, metalness: 0.6 });
+    const capMat = toon(0xd9b45a, 0.6);
     for (const x of [-4.07, 4.07]) {
       for (const z of [-RIM_Z, RIM_Z]) {
         const cap = part(new THREE.CylinderGeometry(0.09, 0.1, 0.06, 20), capMat);
@@ -467,9 +511,8 @@ export class Board3D {
         this.scene.add(cap);
       }
     }
-    // casas fixas: cerâmica brilhante com seigaiha (bem diferente da esteira fosca e pintada)
-    const wave = seigaihaTexture();
-    const ceramic = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.22, map: wave });
+    // casas fixas do meio: cor chapada, como o resto
+    const ceramic = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
     const ivory = ceramic(PAL.midLight), black = ceramic(PAL.midDark);
     const tileGeom = new RoundedBoxGeometry(0.95, 0.24, 0.95, 3, 0.06);
     for (const r of [N / 2 - 1, N / 2]) {
@@ -513,7 +556,7 @@ export class Board3D {
       const parts: BentPart[] = [bent(rubberGeom, rubber, 0, -0.05)];
       const mats: THREE.MeshStandardMaterial[] = [];
       for (let c = 0; c < N; c++) {
-        const mat = paintedTile(PAL.conveyLight, BELT_PAINT);
+        const mat = paintedTile(PAL.conveyLight);
         const p = bent(plateGeom, mat, c - (N - 1) / 2, 0);
         p.mesh.castShadow = true;
         parts.push(p);
@@ -609,6 +652,7 @@ export class Board3D {
 
   private buildDecor() {
     const y0 = TABLE_Y;
+    const before = new Set(this.scene.children);
     // chawan / yunomi de chá verde
     const cup = new THREE.Group();
     const cupBody = part(lathe([[0, 0], [0.38, 0], [0.42, 0.06], [0.46, 0.8], [0.4, 0.8], [0.36, 0.1], [0, 0.1]]), toon(0x8fb59a, 0.35));
@@ -675,6 +719,8 @@ export class Board3D {
     };
     nigiri(-6.6, -3.6, 0xf28c5e, 0xd9503f);
     nigiri(-6.0, -5.4, 0xe8574e, 0x5b8fd6);
+
+    for (const o of this.scene.children) if (!before.has(o)) outlineAll(o, PROP_OUTLINE);
 
     // pétalas de cerejeira caindo devagar
     const petal = new THREE.CircleGeometry(0.07, 8);

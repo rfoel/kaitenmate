@@ -2,6 +2,14 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.7.0 — 2026-11-24
+
+**Drawn by hand**
+
+- New anime look: flat colors, crisp light and shadow, and a thin outline around the pieces and the things on the counter.
+- Pieces are a little smaller, so they sit nicely on their plates.
+- The Conveyor and New pieces cards now count down in moves: one dot fills up with each move.
+
 ## 0.6.1 — 2026-11-24
 
 **Tell us what you think**

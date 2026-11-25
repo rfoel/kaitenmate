@@ -59,10 +59,9 @@ const en = {
   newPieces: 'New pieces',
   conveyorEvent: 'The conveyor moves',
   spawnEvent: 'New pieces arrive',
-  eventIn: (what: string, until: number) =>
-    until === 0 ? `${what} at the end of this round!`
-    : until === 1 ? `${what} at the end of next round`
-    : `${what} in ${until + 1} rounds`,
+  /** moves = lances que faltam (contando os dois jogadores) até o evento. */
+  eventIn: (what: string, moves: number) =>
+    moves === 1 ? `${what} after the next move!` : `${what} in ${moves} moves`,
   round: 'round',
   yourPieces: 'your pieces',
   robotPieces: "robot's",
@@ -263,10 +262,8 @@ const pt: Strings = {
   newPieces: 'Novas peças',
   conveyorEvent: 'A esteira anda',
   spawnEvent: 'Chegam peças novas',
-  eventIn: (what, until) =>
-    until === 0 ? `${what} no fim desta rodada!`
-    : until === 1 ? `${what} no fim da próxima rodada`
-    : `${what} em ${until + 1} rodadas`,
+  eventIn: (what, moves) =>
+    moves === 1 ? `${what} depois do próximo lance!` : `${what} daqui a ${moves} lances`,
   round: 'rodada',
   yourPieces: 'suas peças',
   robotPieces: 'do robô',

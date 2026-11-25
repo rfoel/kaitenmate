@@ -352,8 +352,8 @@ function render(syncMode: SyncMode | null = null, spawned: number[] = []) {
   if (replaying) st.textContent = $('status-me').textContent = '';
 
   const cfg = s.config;
-  renderEvent('conveyor', roundsUntil(s, cfg.conveyorEvery, cfg.conveyorOffset), cfg.conveyorEvery);
-  renderEvent('spawn', roundsUntil(s, cfg.spawnEvery, cfg.spawnOffset), cfg.spawnEvery);
+  renderEvent('conveyor', s, cfg.conveyorEvery, cfg.conveyorOffset);
+  renderEvent('spawn', s, cfg.spawnEvery, cfg.spawnOffset);
   $('stat-round').textContent = String(round(s) + 1);
 }
 
@@ -374,11 +374,19 @@ function renderQueue(who: 'me' | 'opp', c: Color) {
   });
 }
 
-function renderEvent(kind: 'conveyor' | 'spawn', until: number, every: number) {
-  const pct = ((every - until) / every) * 100;
-  $(`bar-${kind}`).style.width = `${pct}%`;
+/** Contagem em lances (não em rodadas): uma bolinha por lance, que enche a cada jogada. */
+function renderEvent(kind: 'conveyor' | 'spawn', s: GameState, every: number, offset: number) {
+  // o evento acontece no fim da rodada, depois do lance das pretas
+  const total = 2 * every;
+  const left = 2 - (s.ply % 2) + 2 * roundsUntil(s, every, offset); // 1..total
+  const box = $(`bar-${kind}`);
+  if (box.childElementCount !== total) box.innerHTML = '<span class="pip"></span>'.repeat(total);
+  [...box.children].forEach((pip, i) => {
+    pip.classList.toggle('on', i < total - left);
+    pip.classList.toggle('soon', left === 1 && i === total - 1);
+  });
   const tr = t();
-  $(`txt-${kind}`).textContent = tr.eventIn(kind === 'conveyor' ? tr.conveyorEvent : tr.spawnEvent, until);
+  $(`txt-${kind}`).textContent = tr.eventIn(kind === 'conveyor' ? tr.conveyorEvent : tr.spawnEvent, left);
 }
 
 function toast(text: string, color: 'green' | 'gold') {
