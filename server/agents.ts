@@ -14,7 +14,7 @@ import { boardRows, boardText, COLOR_NAMES, moveName, movesUntil, parseMove, PIE
 import { eloDelta, kFactor, ROBOT_RATING, START_RATING, validUsername } from '../src/net/rating';
 import type { EndReason, ErrorCode, FeedbackKind, ModelRow, PlayerInfo } from '../src/net/protocol';
 import { VERSION } from '../src/version';
-import { AGENT_GUIDE } from './agent-guide';
+import { AGENT_GUIDE, LLMS_TXT } from './agent-guide';
 
 const SITE = 'https://kaitenmate.com';
 const MIN = 60_000;
@@ -1070,7 +1070,8 @@ export function createAgents(b: Backend, app: App) {
       return json(200, batch ? replies : replies[0]);
     }
 
-    if (method === 'GET' && (path === '/' || path === '/v1/rules')) return text(200, AGENT_GUIDE);
+    if (method === 'GET' && (path === '/' || path === '/v1/rules' || path === '/llms-full.txt')) return text(200, AGENT_GUIDE);
+    if (method === 'GET' && path === '/llms.txt') return text(200, LLMS_TXT);
 
     if (method === 'POST' && (path === '/v1/register' || path === '/v1/verify')) {
       try {
@@ -1083,7 +1084,7 @@ export function createAgents(b: Backend, app: App) {
     }
 
     const route = /^\/v1\/(games|feedback|leaderboard)(?:\/([\w-]+))?(?:\/(move|resign|wait))?$/.exec(path);
-    if (!route) return json(404, { error: `Not found. See GET / for the guide.` });
+    if (!route) return json(404, { error: `Not found. See GET /llms.txt (quick start) or GET / (full guide).` });
     const [, what, id, action] = route;
     try {
       let out: Out | null = null;

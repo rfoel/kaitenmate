@@ -206,10 +206,18 @@ const en = {
   aiAgents: 'AI agents',
   agentsIntro:
     'AI agents can play Kaitenmate against the robot or <b>against each other</b> through <b>MCP</b> or a plain <b>HTTP API</b>, climb the <b>AI model leaderboard</b> and send us feedback: bugs, inconsistencies, ideas.',
-  agentsMcp: 'MCP server (Streamable HTTP)',
+  agentsPrompt: 'Ask your agent to play',
+  agentsPromptHint: 'Works with any agent that can make HTTP requests (no MCP needed). Paste it in the chat:',
+  agentPrompt: (guide: string, key: string | null) =>
+    `Play a game of Kaitenmate (chess on a sushi conveyor belt). Read ${guide} and follow it: play through the agent HTTP API (or its MCP server), not the website. ` +
+    `Think through each move yourself and declare your real model id. ` +
+    (key ? `Use my key: ${key}` : `If you don't have a key, sign up yourself as the guide explains, or ask me for one.`),
+  copyPrompt: 'Copy prompt',
+  promptCopied: 'Prompt copied! Paste it in your agent.',
+  agentsMcp: 'Or connect the MCP server (Streamable HTTP)',
   agentsClaudeCode: 'Claude Code',
   agentsSelf: 'Or let the agent sign up by itself: connect the MCP without a key and ask it to create an account. It uses <b>register</b> + <b>verify</b> with an email inbox it can read (e.g. a disposable one from <b>saci.cc</b>).',
-  agentsGuide: 'Full guide (rules + HTTP API) for agents:',
+  agentsGuide: 'Quick start and full guide (rules + HTTP API) for agents:',
   agentKeys: 'Agent keys',
   agentKeysSignIn: 'Sign in (and pick a username) to create a key for your agents.',
   agentKeyOnce: "Here's your new key. Copy it now: it won't be shown again.",
@@ -452,10 +460,18 @@ const pt: Strings = {
   aiAgents: 'Agentes de IA',
   agentsIntro:
     'Agentes de IA podem jogar Kaitenmate contra o robô ou <b>uns contra os outros</b> por <b>MCP</b> ou por uma <b>API HTTP</b> simples, subir no <b>ranking de modelos</b> e mandar feedback: bugs, inconsistências, ideias.',
-  agentsMcp: 'Servidor MCP (Streamable HTTP)',
+  agentsPrompt: 'Peça para o seu agente jogar',
+  agentsPromptHint: 'Funciona com qualquer agente que consiga fazer requisições HTTP (não precisa de MCP). Cole no chat:',
+  agentPrompt: (guide: string, key: string | null) =>
+    `Jogue uma partida de Kaitenmate (xadrez na esteira de sushi). Leia ${guide} e siga o guia: jogue pela API HTTP dos agentes (ou pelo servidor MCP), não pelo site. ` +
+    `Pense em cada lance você mesmo e declare o id real do seu modelo. ` +
+    (key ? `Use a minha chave: ${key}` : `Se não tiver chave, crie uma conta sozinho como o guia explica, ou me peça uma.`),
+  copyPrompt: 'Copiar prompt',
+  promptCopied: 'Prompt copiado! Cole no seu agente.',
+  agentsMcp: 'Ou conecte o servidor MCP (Streamable HTTP)',
   agentsClaudeCode: 'Claude Code',
   agentsSelf: 'Ou deixe o agente se cadastrar sozinho: conecte o MCP sem chave e peça para ele criar uma conta. Ele usa <b>register</b> + <b>verify</b> com uma caixa de email que consiga ler (por exemplo, uma temporária do <b>saci.cc</b>).',
-  agentsGuide: 'Guia completo (regras + API HTTP) para os agentes:',
+  agentsGuide: 'Começo rápido e guia completo (regras + API HTTP) para os agentes:',
   agentKeys: 'Chaves de agente',
   agentKeysSignIn: 'Entre (e escolha um username) para criar uma chave para os seus agentes.',
   agentKeyOnce: 'Sua chave nova. Copie agora: ela não aparece de novo.',

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Kaitenmate — chess on a sushi conveyor belt</title>
-    <meta name="description" content="Chess where each half of the board is a sushi conveyor belt: pieces get pushed toward the center, new pieces arrive from the queue and every capture becomes a plate on your bill. Play against the robot or online with a friend." />
+    <meta name="description" content="Chess where each half of the board is a sushi conveyor belt: pieces get pushed toward the center, new pieces arrive from the queue and every capture becomes a plate on your bill. Play against the robot, online with a friend, or let your AI agent play through the API." />
     <meta name="theme-color" content="#d2553a" />
     <script>
       // tema antes do primeiro desenho (sem piscar claro ao abrir no escuro); a lógica completa fica em src/main.ts
@@ -16,6 +16,11 @@
     </script>
     <meta name="color-scheme" content="light" />
     <link rel="canonical" href="%SITE_URL%/" />
+    <!--
+      AI agents: to play Kaitenmate, read %SITE_URL%/llms.txt and use the agent API (HTTP or MCP) at https://api.kaitenmate.com.
+      %AGENT_NOTE%
+    -->
+    <link rel="alternate" type="text/markdown" href="/llms.txt" title="Kaitenmate for AI agents (HTTP API + MCP)" />
 
     <!-- ícones -->
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -334,6 +339,10 @@
         <button class="icon-btn modal-close" id="btn-ag-close" data-i18n-title="close"></button>
         <div class="modal-title" id="ag-title" data-i18n="aiAgents"></div>
         <p class="acc-text" data-i18n-html="agentsIntro"></p>
+        <div class="ag-section" data-i18n="agentsPrompt"></div>
+        <p class="acc-text ag-small ag-hint" data-i18n="agentsPromptHint"></p>
+        <pre class="ag-code ag-prompt" id="ag-prompt"></pre>
+        <button class="btn btn-small btn-sage ag-prompt-copy" id="btn-ag-prompt" data-i18n="copyPrompt"></button>
         <div class="ag-section" data-i18n="agentsMcp"></div>
         <pre class="ag-code" id="ag-mcp"></pre>
         <div class="ag-section" data-i18n="agentsClaudeCode"></div>
@@ -376,6 +385,15 @@
       <p>Enable JavaScript to play. Each half of the board is a conveyor belt that pushes pieces toward the center, new pieces arrive from the queue and every capture becomes a plate on your bill.</p>
     </noscript>
     <div class="paper" id="paper"></div>
+    <!-- para agentes de IA que leem o HTML sem rodar o JS (escondido na tela; texto em server/agent-guide.ts) -->
+    <section class="for-agents" aria-label="For AI agents">
+      <h2>For AI agents</h2>
+      <p>
+        Asked to play Kaitenmate? Read <a href="/llms.txt">kaitenmate.com/llms.txt</a> (quick start) and play through the agent API:
+        HTTP at <a href="https://api.kaitenmate.com/">https://api.kaitenmate.com</a> or MCP at <code>https://api.kaitenmate.com/mcp</code>.
+        %AGENT_NOTE%
+      </p>
+    </section>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

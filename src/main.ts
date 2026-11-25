@@ -1092,6 +1092,9 @@ $('btn-prof-agents').addEventListener('click', () => {
 // ---- agentes de IA (chaves para a API/MCP) ----
 
 const AGENT_API = import.meta.env.DEV ? 'http://localhost:8787' : 'https://api.kaitenmate.com';
+// porta de entrada dos agentes (llms.txt, gerado no build a partir de server/agent-guide.ts)
+const AGENT_GUIDE_URL = `${location.origin}/llms.txt`;
+const agentPrompt = () => t().agentPrompt(AGENT_GUIDE_URL, newAgentKey);
 let agentKeys: AgentKeyInfo[] | null = null;
 /** Chave recém-criada (só aparece uma vez). */
 let newAgentKey: string | null = null;
@@ -1123,7 +1126,8 @@ function renderAgents() {
   const key = newAgentKey ?? 'km_...';
   $('ag-mcp').textContent = `${AGENT_API}/mcp\nAuthorization: Bearer ${key}`;
   $('ag-cc').textContent = `claude mcp add --transport http kaitenmate ${AGENT_API}/mcp --header "Authorization: Bearer ${key}"`;
-  $('ag-guide').innerHTML = `${escapeHtml(tr.agentsGuide)} <a href="${AGENT_API}/" target="_blank" rel="noopener">${AGENT_API.replace(/^https?:\/\//, '')}</a>`;
+  $('ag-prompt').textContent = agentPrompt();
+  $('ag-guide').innerHTML = `${escapeHtml(tr.agentsGuide)} <a href="${AGENT_GUIDE_URL}" target="_blank" rel="noopener">${AGENT_GUIDE_URL.replace(/^https?:\/\//, '')}</a>`;
   const signed = !!(session && profile?.username);
   $('ag-signed-out').hidden = signed;
   $('ag-signed-in').hidden = !signed;
@@ -1160,6 +1164,15 @@ $('ag-keys').addEventListener('click', (e) => {
   const id = (e.target as HTMLElement).closest<HTMLElement>('[data-revoke]')?.dataset.revoke;
   if (!id || !session || !confirm(t().revokeConfirm)) return;
   net.send({ t: 'agent-key-revoke', session, id });
+});
+$('btn-ag-prompt').addEventListener('click', async () => {
+  track('agentes_prompt_copiado');
+  try {
+    await navigator.clipboard.writeText(agentPrompt());
+    toast(t().promptCopied, 'green');
+  } catch {
+    // sem permissão: o prompt está na tela para copiar à mão
+  }
 });
 $('btn-ag-copy').addEventListener('click', async () => {
   if (!newAgentKey) return;

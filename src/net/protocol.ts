@@ -160,6 +160,8 @@ export type ServerMsg =
   | { t: 'error'; code: ErrorCode }
   /** Saiu uma versão nova: o navegador precisa recarregar. */
   | { t: 'outdated'; version: string }
+  /** Para quem fala com o WebSocket sem ser o navegador (ex.: um agente de IA com um script): aponta a API dos agentes. */
+  | { t: 'for-agents'; text: string }
   // ---------- conta ----------
   /** devCode: só no servidor local de desenvolvimento, para testar sem email. */
   | { t: 'login-sent'; email: string; devCode?: string }

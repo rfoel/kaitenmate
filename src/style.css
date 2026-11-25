@@ -18,6 +18,7 @@
   --card-strong: rgba(255, 250, 241, 0.9);
   --text-soft: #6f6157;
   --track: #efe2cc;
+  --field: #ffffff; /* fundo de campos de texto e botões claros */
   --stripe: rgba(231, 220, 201, 0.35);
   --stripe-strong: rgba(231, 220, 201, 0.45);
   --avatar-me: #e4efd6;
@@ -395,7 +396,7 @@ button { font-family: inherit; }
   color: var(--ink);
   border: 2px solid var(--line-dark);
   border-radius: 14px;
-  background: white;
+  background: var(--field);
   padding: 6px;
   outline: none;
 }
@@ -459,6 +460,7 @@ html[data-theme='dark'] {
   --card-strong: rgba(38, 33, 45, 0.94);
   --text-soft: #cbbfb1;
   --track: #3a3341;
+  --field: #1f1b25;
   --stripe: rgba(255, 255, 255, 0.05);
   --stripe-strong: rgba(255, 255, 255, 0.08);
   --avatar-me: #34483b;
@@ -697,7 +699,7 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
   color: var(--ink);
   border: 2px solid var(--line-dark);
   border-radius: 14px;
-  background: white;
+  background: var(--field);
   padding: 11px 12px;
   outline: none;
   width: 100%;
@@ -790,7 +792,7 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 .replay-meta .card-sub { margin-top: 0; }
 .replay-old { line-height: 1.45; }
 .replay-controls { display: flex; justify-content: space-between; gap: 6px; margin-top: 14px; }
-.replay-controls .icon-btn { width: 44px; height: 40px; border-radius: 12px; background: white; }
+.replay-controls .icon-btn { width: 44px; height: 40px; border-radius: 12px; background: var(--field); }
 .replay-controls .rp-play { background: var(--coral); border-color: #a63a24; color: var(--on-accent); }
 .rp-slider { width: 100%; margin: 12px 0 0; accent-color: var(--coral); }
 .rp-pos { text-align: center; margin-top: 4px; }
@@ -866,6 +868,9 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 }
 .ag-small { font-size: 13.5px; margin-top: 8px; }
 .ag-small a { color: var(--coral); font-weight: 700; }
+.ag-hint { margin: 0 0 6px; }
+.ag-prompt { word-break: normal; overflow-wrap: anywhere; font-family: inherit; font-size: 13.5px; }
+.ag-prompt-copy { margin-top: 8px; }
 .ag-new { margin-bottom: 10px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .ag-secret { width: 100%; box-sizing: border-box; background: rgba(91, 143, 106, 0.16); border-color: var(--sage-dark); }
 .ag-keys { list-style: none; margin: 0 0 8px; padding: 0; }
@@ -909,3 +914,15 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 @media (max-width: 900px) {
   .logo-icon { width: 34px; height: 34px; }
 }
+
+/* recado para agentes de IA que leem o HTML (index.html): fora da tela, mas no texto da página */
+.for-agents {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.acc-input::placeholder,
+.join-row input::placeholder { color: var(--muted); opacity: 0.6; }

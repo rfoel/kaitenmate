@@ -1,5 +1,11 @@
 import { ClientMsg, ServerMsg, WS_PATH } from './protocol';
 
+// Agentes de IA que leem o JS do site atrás do WebSocket acham isto aqui do lado (e no console do navegador).
+console.info(
+  'AI agents: to play Kaitenmate, read https://kaitenmate.com/llms.txt and use the agent API (HTTP or MCP) at https://api.kaitenmate.com. ' +
+    "Don't script this WebSocket: it's the browser client for humans.",
+);
+
 /** Conexão WebSocket com o servidor do jogo. Abre sob demanda. */
 export class OnlineClient {
   private ws: WebSocket | null = null;

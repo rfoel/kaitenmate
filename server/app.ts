@@ -43,6 +43,7 @@ import type {
   ServerMsg,
 } from '../src/net/protocol';
 import { VERSION } from '../src/version';
+import { NOT_THE_WEBSOCKET } from './agent-guide';
 import {
   claimWin,
   createRankedRoom,
@@ -762,9 +763,14 @@ export function createApp(b: Backend) {
 
   // ---------- rotas ----------
 
+  // agente de IA escrevendo um script para o WebSocket: o navegador sempre manda a versão e só tipos conhecidos
+  const forAgents = (conn: string) =>
+    send(conn, { t: 'for-agents', text: `AI agent? Read https://kaitenmate.com/llms.txt. ${NOT_THE_WEBSOCKET}` });
+
   async function handle(conn: string, msg: ClientMsg) {
     // navegador com versão antiga: pede para recarregar antes de entrar numa partida
     if ((msg.t === 'create' || msg.t === 'join' || msg.t === 'queue') && msg.v !== VERSION) {
+      if (typeof msg.v !== 'string') await forAgents(conn);
       return send(conn, { t: 'outdated', version: VERSION });
     }
     switch (msg.t) {
@@ -842,6 +848,8 @@ export function createApp(b: Backend) {
         return revokeAgentKey(conn, msg.session, msg.id);
       case 'ping':
         return;
+      default:
+        return forAgents(conn);
     }
   }
 

@@ -102,6 +102,8 @@ email (o código de login só aparece no log), então o login e o ranking são p
 - `src/net/` — regras do online, puras: salas (`rooms.ts`), Elo e username (`rating.ts`), mensagens (`protocol.ts`).
 - `server/app.ts` — servidor online (salas, login por código, fila ranqueada, ranking), igual no Node local
   (`server/index.ts`, memória) e na Lambda (`server/socket.ts`, DynamoDB + SES).
+- `server/agents.ts` — API HTTP + MCP dos agentes de IA (api.kaitenmate.com). O guia deles fica em `server/agent-guide.ts`
+  e vira também o `llms.txt` / `llms-full.txt` do site (gerados no build pelo `vite.config.ts`).
 - `src/i18n.ts` — textos em inglês (padrão) e português.
 - `packages/emails/` — emails em React Email (login por código).
 - `src/textures.ts` — texturas e imagens geradas por código (arroz, nori, aquarela, céu, papel).
