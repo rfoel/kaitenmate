@@ -306,16 +306,19 @@ function layPiece(root: THREE.Object3D, flat: boolean, side: 1 | -1) {
 
 // ---------- utilidades ----------
 /** Vão entre cada esteira e a plataforma fixa do meio. */
-const GAP = 0.5; // grande o bastante para a esteira dar a volta no tambor sem encostar na bandeja
+const GAP = 0.3; // grande o bastante para a esteira dar a volta no tambor sem encostar na bandeja
 const rowZ = (r: number) => r - (N - 1) / 2 + (r < N / 2 - 1 ? -GAP : r > N / 2 ? GAP : 0);
 const sqPos = (i: number) => new THREE.Vector3((i % N) - (N - 1) / 2, 0, rowZ(Math.floor(i / N)));
 // Esteira: cada metade é um laço de placas (uma placa = uma fileira) que dá a volta em dois tambores.
 const BELT_ROWS = N / 2 - 1; // fileiras visíveis por esteira
-const BELT_R = 1 / Math.PI; // raio da curva no tambor (meia volta = exatamente 1 casa)
-const BELT_LOOP = 2 * BELT_ROWS + 2; // comprimento do laço, em casas
+// Curva fechada: vista de cima, a dobra é só uma faixa estreita (não parece mais uma fileira de casas)
+const BELT_BEND = 0.5; // comprimento de cada meia volta no tambor, em casas (o laço precisa dar um número inteiro)
+// raio menor que BELT_BEND / π: as placas se comprimem um pouco só dentro da curva (escondido pelo tambor)
+const BELT_R = 0.11; // raio da curva no tambor
+const BELT_LOOP = 2 * BELT_ROWS + 2 * BELT_BEND; // comprimento do laço, em casas (= número de placas)
 const BELT_Y = -0.06; // centro das placas (o topo fica em y = 0)
 const TABLE_Y = -1.6; // tampo da mesa
-const PLINTH_TOP = -0.79; // topo do bloco de madeira (logo abaixo da volta de baixo da esteira)
+const PLINTH_TOP = BELT_Y - 2 * BELT_R - 0.09; // topo do bloco de madeira (logo abaixo da volta de baixo da esteira)
 
 /** Material de casa: cor chapada, sem textura (estilo anime). */
 function paintedTile(color: number) {
@@ -344,7 +347,7 @@ function plateGeometry(): THREE.BufferGeometry {
   sh.lineTo(-w / 2, -h / 2 + r);
   sh.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + r, -h / 2);
   const g = new THREE.ExtrudeGeometry(sh, {
-    depth: 0.82, steps: 10, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 2, curveSegments: 3,
+    depth: 0.82, steps: 18, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.03, bevelSegments: 2, curveSegments: 3,
   });
   g.translate(0, 0, -0.41); // fica de -0.45 a 0.45 em z, 0.94 x 0.12 no corte
   return g;
@@ -507,7 +510,7 @@ export class Board3D {
     // plataforma central fixa (as duas linhas do meio)
     const baseH = -0.24 - PLINTH_TOP;
     // "bandeja" de laca vermelha: base + borda elevada que ocupa o vão até as esteiras
-    // borda fina encostada nas casas fixas (que vão até ±0.975); a volta da esteira começa em ±1.12
+    // borda fina encostada nas casas fixas (que vão até ±0.975); a volta da esteira começa em ±1.13 (vão 0.3 − raio 0.11 − placa)
     const RIM_Z = 1.03, RIM_D = 0.1;
     const base = part(new RoundedBoxGeometry(8.4, baseH, 2 * RIM_Z + RIM_D, 4, 0.04), lacquer);
     base.position.y = PLINTH_TOP + baseH / 2;
@@ -560,7 +563,7 @@ export class Board3D {
     // placas: uma por fileira, 8 casas cada; a cor de cada casa segue o xadrez do tabuleiro.
     // Cada placa é deformada para dobrar em volta dos tambores (nada fura a plataforma do meio).
     const plateGeom = plateGeometry();
-    const rubberGeom = new THREE.BoxGeometry(8.0, 0.05, 0.98, 1, 1, 12);
+    const rubberGeom = new THREE.BoxGeometry(8.0, 0.05, 0.98, 1, 1, 20);
     const rubber = toon(PAL.rubber, 0.9);
     const bent = (geom: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number): BentPart => {
       const g = geom.clone();
@@ -590,7 +593,7 @@ export class Board3D {
     }
 
     // tambores nas duas pontas (à mostra)
-    const drumGeom = new THREE.CylinderGeometry(BELT_R - 0.09, BELT_R - 0.09, 8.05, 24);
+    const drumGeom = new THREE.CylinderGeometry(BELT_R - 0.08, BELT_R - 0.08, 8.05, 24);
     drumGeom.rotateZ(Math.PI / 2);
     const drumMat = toon(PAL.roller, 0.5);
     for (const z of [zOuter, zInner]) {
@@ -610,19 +613,20 @@ export class Board3D {
     const L = BELT_LOOP, R = BELT_R, n = BELT_ROWS, d = b.dir;
     s = ((s % L) + L) % L;
     const yc = BELT_Y - R;
+    const B = BELT_BEND;
     if (s < n) {
       // em cima, andando para o centro
       return [BELT_Y, b.zOuter + d * s, 0];
-    } else if (s < n + 1) {
+    } else if (s < n + B) {
       // dobra no tambor do centro
-      const th = Math.PI * (s - n);
+      const th = (Math.PI * (s - n)) / B;
       return [yc + R * Math.cos(th), b.zInner + d * R * Math.sin(th), d * th];
-    } else if (s < 2 * n + 1) {
+    } else if (s < 2 * n + B) {
       // volta por baixo, de cabeça para baixo
-      return [yc - R, b.zInner - d * (s - n - 1), d * Math.PI];
+      return [yc - R, b.zInner - d * (s - n - B), d * Math.PI];
     }
     // sobe pelo tambor de fora
-    const th = Math.PI * (s - 2 * n - 1);
+    const th = (Math.PI * (s - 2 * n - B)) / B;
     return [yc - R * Math.cos(th), b.zOuter - d * R * Math.sin(th), d * (Math.PI + th)];
   }
 
