@@ -13,11 +13,16 @@
 //   partida     GAME#<id>           GAME      game (JSON: seed, lances, jogadores, resultado — ver SavedGame)
 //   histórico   UGAMES#<userId>     <fim>#<id>  summary (JSON: GameSummary do ponto de vista desse jogador)
 //   robô        ROBOT#<AAAA-MM>     <fim>#<id>  difficulty, winner, plies, rules (estatísticas da IA)
+//   feedback    FEEDBACK#<AAAA-MM>  <quando>#<id>  source, kind, text, contact?, userId?, username?, version, context (JSON)
+//   limite      FBLIMIT#<quem>#<janela>  FBLIMIT  count, expiresAt (quantos feedbacks nessa janela de 10 min)
 // Usuários com lb = "LB" (já jogaram ranqueada) entram no índice Leaderboard (lb + rating).
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type {
   ClientMsg,
   ErrorCode,
+  FeedbackContext,
+  FeedbackKind,
+  FeedbackSource,
   GameSummary,
   LeaderRow,
   PlayerInfo,
@@ -106,6 +111,8 @@ const K = {
   game: (id: string) => ({ pk: `GAME#${id}`, sk: 'GAME' }),
   userGames: (userId: string) => `UGAMES#${userId}`,
   robotMonth: (at: number) => `ROBOT#${new Date(at).toISOString().slice(0, 7)}`,
+  feedbackMonth: (at: number) => `FEEDBACK#${new Date(at).toISOString().slice(0, 7)}`,
+  feedbackLimit: (who: string, window: number) => ({ pk: `FBLIMIT#${who}#${window}`, sk: 'FBLIMIT' }),
 };
 const HISTORY_PAGE = 20;
 /** sk do histórico: momento do fim (13 dígitos, ordena como texto) + id. */
@@ -119,6 +126,9 @@ const RESEND_AFTER = 30_000;
 const MAX_ATTEMPTS = 5;
 const SESSION_TTL = 180 * DAY;
 const QUEUE_TTL = 30 * MIN;
+const FEEDBACK_MAX = 4000; // caracteres
+const FEEDBACK_WINDOW = 10 * MIN;
+const FEEDBACK_PER_WINDOW = 5;
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 /** expiresAt em segundos (é o que o TTL do DynamoDB usa). */
@@ -138,6 +148,35 @@ interface User extends Item {
   losses: number;
   draws: number;
   createdAt: number;
+}
+
+/** Feedback vindo de qualquer lugar (site agora, agentes de IA pelo MCP depois). */
+export interface FeedbackInput {
+  source: FeedbackSource;
+  kind: unknown;
+  text: unknown;
+  contact?: unknown;
+  context?: unknown;
+  /** Quem mandou: a conta logada (site) ou o agente/modelo (MCP). */
+  user?: { id: string; username: string | null } | null;
+  agent?: string;
+  version?: unknown;
+  /** Para o limite de envios: conexão, conta ou agente. */
+  limitKey: string;
+}
+
+const FEEDBACK_KINDS: FeedbackKind[] = ['bug', 'idea', 'other'];
+
+/** Só pares simples e curtos (até 20 chaves, textos de até 200 caracteres). */
+function cleanContext(raw: unknown): FeedbackContext {
+  const out: FeedbackContext = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw).slice(0, 20)) {
+    if (!/^[\w.-]{1,40}$/.test(k)) continue;
+    if (typeof v === 'string') out[k] = v.slice(0, 200);
+    else if ((typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean') out[k] = v;
+  }
+  return out;
 }
 
 const profileOf = (u: User): Profile => ({
@@ -466,6 +505,53 @@ export function createApp(b: Backend) {
     });
   }
 
+  // ---------- feedback ----------
+
+  /** Grava um feedback. 'invalid' = texto vazio/longo demais; 'limit' = muitos envios seguidos. */
+  async function saveFeedback(f: FeedbackInput): Promise<{ ok: true; id: string } | { ok: false; error: 'invalid' | 'limit' }> {
+    const text = typeof f.text === 'string' ? f.text.trim() : '';
+    const kind = FEEDBACK_KINDS.includes(f.kind as FeedbackKind) ? (f.kind as FeedbackKind) : 'other';
+    if (!text || text.length > FEEDBACK_MAX) return { ok: false, error: 'invalid' };
+    const at = now();
+    const window = Math.floor(at / FEEDBACK_WINDOW);
+    const limit = K.feedbackLimit(f.limitKey, window);
+    const counted = await store.update(limit.pk, limit.sk, { add: { count: 1 }, set: { expiresAt: ttl(at, FEEDBACK_WINDOW * 2) } });
+    if ((counted.count as number) > FEEDBACK_PER_WINDOW) return { ok: false, error: 'limit' };
+    const contact = typeof f.contact === 'string' ? f.contact.trim().slice(0, 254) : '';
+    const id = randomBytes(6).toString('base64url');
+    await store.put({
+      pk: K.feedbackMonth(at),
+      sk: historyKey(at, id),
+      id,
+      source: f.source,
+      kind,
+      text,
+      ...(contact ? { contact } : {}),
+      ...(f.user ? { userId: f.user.id, username: f.user.username } : {}),
+      ...(f.agent ? { agent: String(f.agent).slice(0, 100) } : {}),
+      version: typeof f.version === 'string' ? f.version.slice(0, 20) : VERSION,
+      context: JSON.stringify(cleanContext(f.context)),
+      at,
+    });
+    return { ok: true, id };
+  }
+
+  async function webFeedback(conn: string, msg: Extract<ClientMsg, { t: 'feedback' }>) {
+    const user = await userOf(msg.session);
+    const res = await saveFeedback({
+      source: 'web',
+      kind: msg.kind,
+      text: msg.text,
+      contact: user ? undefined : msg.contact, // logado: já temos o email da conta
+      context: msg.context,
+      user: user ? { id: user.id, username: user.username } : null,
+      version: msg.v,
+      limitKey: user ? `USER#${user.id}` : `CONN#${conn}`,
+    });
+    if (res.ok) return send(conn, { t: 'feedback-ok' });
+    return fail(conn, res.error === 'limit' ? 'feedback-limit' : 'feedback-invalid');
+  }
+
   /** Conta de quem está na sala com amigos (para o histórico); sem sessão = convidado. */
   async function roomUser(session: unknown): Promise<RoomUser | undefined> {
     const user = await userOf(session);
@@ -589,6 +675,8 @@ export function createApp(b: Backend) {
         return getGame(conn, msg.id);
       case 'history':
         return history(conn, msg);
+      case 'feedback':
+        return webFeedback(conn, msg);
       case 'ping':
         return;
     }
@@ -596,6 +684,8 @@ export function createApp(b: Backend) {
 
   return {
     handle,
+    /** Para outras entradas além do WebSocket (ex.: o MCP dos agentes de IA). */
+    saveFeedback,
     /** A conexão caiu. */
     drop: (conn: string) => leave(conn, 'drop'),
   };

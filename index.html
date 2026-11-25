@@ -187,6 +187,7 @@
             <button class="btn btn-ghost btn-rules" id="btn-rules"><span class="btn-icon" id="rules-icon"></span><span data-i18n="howToPlay"></span></button>
             <button class="btn btn-ghost btn-rules" id="btn-news-side"><span class="btn-icon" id="news-icon"></span><span data-i18n="newsTitle"></span></button>
           </div>
+          <button class="link-btn feedback-link" id="btn-feedback"><span class="btn-icon" id="feedback-icon"></span><span data-i18n="feedbackTitle"></span></button>
         </aside>
       </div>
     </div>
@@ -219,7 +220,7 @@
         <ol class="rules-list" id="rules-list"></ol>
         <button class="btn" id="btn-rules-ok" data-i18n="gotIt"></button>
         <p class="saved-note" data-i18n="savedNote"></p>
-        <div class="version-row"><span id="version-label"></span> · <button class="link-btn" id="btn-news" data-i18n="whatsNew"></button></div>
+        <div class="version-row"><span id="version-label"></span> · <button class="link-btn" id="btn-news" data-i18n="whatsNew"></button> · <button class="link-btn" id="btn-rules-feedback" data-i18n="feedback"></button></div>
       </div>
     </div>
 
@@ -260,6 +261,23 @@
         </div>
         <div class="acc-error" id="acc-error"></div>
       </div>
+    </div>
+
+    <div class="modal hidden" id="feedback" role="dialog" aria-modal="true" aria-labelledby="fb-title">
+      <form class="modal-card fb-card" id="fb-form">
+        <button type="button" class="icon-btn modal-close" id="btn-fb-close" data-i18n-title="close"></button>
+        <div class="modal-title" id="fb-title" data-i18n="feedbackTitle"></div>
+        <p class="acc-text" data-i18n="feedbackIntro"></p>
+        <div class="pills fb-kinds" id="fb-kinds">
+          <button type="button" class="pill" data-k="bug"></button>
+          <button type="button" class="pill" data-k="idea"></button>
+          <button type="button" class="pill" data-k="other"></button>
+        </div>
+        <textarea class="acc-input fb-text" id="fb-text" maxlength="4000" rows="5" required data-i18n-placeholder="feedbackPlaceholder"></textarea>
+        <input class="acc-input fb-contact" id="fb-contact" type="email" autocomplete="email" data-i18n-placeholder="feedbackContact" />
+        <button class="btn" type="submit" id="btn-fb-send" data-i18n="feedbackSend"></button>
+        <div class="acc-error" id="fb-error"></div>
+      </form>
     </div>
 
     <div class="modal hidden" id="leaderboard" role="dialog" aria-modal="true" aria-labelledby="lb-title">

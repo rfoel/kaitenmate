@@ -683,6 +683,15 @@ button { font-family: inherit; }
 .prof-stats { color: #6f6157; font-size: 15px; }
 .prof-email { color: var(--muted); font-size: 13px; margin-bottom: 8px; overflow-wrap: anywhere; }
 
+/* ---------- feedback ---------- */
+
+.feedback-link { display: flex; align-items: center; justify-content: center; gap: 6px; align-self: center; font-size: 14.5px; color: var(--muted); }
+.feedback-link:hover { color: var(--ink); }
+.fb-card { position: relative; width: min(440px, 92vw); display: flex; flex-direction: column; gap: 10px; }
+.fb-kinds { align-self: center; }
+.fb-text { text-align: left; font-size: 16px; font-weight: 500; resize: vertical; min-height: 110px; line-height: 1.45; }
+.fb-contact { text-align: left; font-size: 15px; font-weight: 500; }
+
 /* ---------- ranqueada ---------- */
 
 .chip-coral { background: var(--coral); }

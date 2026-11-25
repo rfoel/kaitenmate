@@ -20,7 +20,7 @@ import AiWorker from './ai.worker?worker';
 import { Board3D, SyncMode } from './scene3d';
 import { audio } from './audio';
 import { OnlineClient } from './net/client';
-import type { ErrorCode, GameSummary, LeaderRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
+import type { ErrorCode, FeedbackContext, FeedbackKind, GameSummary, LeaderRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
 import { pack, PackedMove, Ply, randomSeed, replay, RULES_VERSION } from './engine/replay';
 import { CLAIM_AFTER_MS } from './net/rating';
 import { paperDataURL, skyDataURL } from './textures';
@@ -43,10 +43,11 @@ document.getElementById('lang-icon')!.innerHTML = ICON.globe;
 document.getElementById('rules-icon')!.innerHTML = ICON.book;
 document.getElementById('btn-rules-close')!.innerHTML = ICON.close;
 document.getElementById('news-icon')!.innerHTML = ICON.sparkle18;
+document.getElementById('feedback-icon')!.innerHTML = ICON.chat;
 document.getElementById('account-icon')!.innerHTML = ICON.user;
 document.getElementById('chip-ranked')!.innerHTML = ICON.trophy;
 document.getElementById('lb-art')!.innerHTML = ICON.trophyBig;
-for (const id of ['btn-account-close', 'btn-lb-close', 'btn-hist-close']) document.getElementById(id)!.innerHTML = ICON.close;
+for (const id of ['btn-account-close', 'btn-lb-close', 'btn-hist-close', 'btn-fb-close']) document.getElementById(id)!.innerHTML = ICON.close;
 document.getElementById('chip-replay')!.innerHTML = ICON.history;
 for (const k of ['rpFirst', 'rpPrev', 'rpPlay', 'rpNext', 'rpLast'] as const) {
   document.getElementById(k.replace('rp', 'rp-').toLowerCase())!.innerHTML = ICON[k];
@@ -706,7 +707,14 @@ function onServer(msg: ServerMsg) {
     case 'leaderboard':
       onAccount(msg);
       break;
+    case 'feedback-ok':
+      onFeedbackSent();
+      break;
     case 'error':
+      if (msg.code === 'feedback-invalid' || msg.code === 'feedback-limit') {
+        onFeedbackError(() => t().errors[msg.code]);
+        break;
+      }
       if (ACCOUNT_ERRORS.includes(msg.code)) {
         onAccountError(msg.code);
         break;
@@ -733,6 +741,7 @@ function onServer(msg: ServerMsg) {
 
 /** A conexão caiu: tenta voltar para a mesma sala sozinho (o lugar está reservado). */
 function onDisconnect() {
+  if (fbSending) onFeedbackError(() => t().feedbackOffline);
   // na fila: o servidor tirou a gente ao cair, entra de novo
   if (mode === 'online' && onlinePhase === 'queue') {
     setTimeout(() => onlinePhase === 'queue' && playRanked(), 1000);
@@ -1335,7 +1344,8 @@ $('rules').addEventListener('click', (e) => e.target === e.currentTarget && clos
 $('news').addEventListener('click', (e) => e.target === e.currentTarget && infoDismissable && closeInfo());
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (accountOpen()) closeAccount();
+  if (feedbackOpen()) closeFeedback();
+  else if (accountOpen()) closeAccount();
   else if (!$('history').classList.contains('hidden')) closeHistory();
   else if (!$('leaderboard').classList.contains('hidden')) closeLeaderboard();
   else if (!$('rules').classList.contains('hidden')) closeRules();
@@ -1349,6 +1359,94 @@ document.addEventListener('keydown', (e) => {
   const fresh = seen ? CHANGELOG.filter((r) => cmpVersion(r.version, seen) > 0) : [];
   if (fresh.length) setTimeout(() => showNews(fresh), 900);
 }
+
+// ---------- feedback ----------
+
+let fbKind: FeedbackKind = 'idea';
+let fbSending = false;
+let fbError: (() => string) | null = null;
+const feedbackOpen = () => !$('feedback').classList.contains('hidden');
+
+function renderFeedback() {
+  const tr = t();
+  document.querySelectorAll<HTMLButtonElement>('#fb-kinds .pill').forEach((b) => {
+    const k = b.dataset.k as FeedbackKind;
+    b.textContent = tr.feedbackKinds[k];
+    b.classList.toggle('active', k === fbKind);
+  });
+  // logado: o servidor já sabe quem é (e o email da conta)
+  $('fb-contact').hidden = !!profile;
+  $('btn-fb-send').textContent = fbSending ? tr.feedbackSending : tr.feedbackSend;
+  $<HTMLButtonElement>('btn-fb-send').disabled = fbSending;
+  $('fb-error').textContent = fbError ? fbError() : '';
+}
+
+function openFeedback() {
+  closeRules();
+  fbError = null;
+  renderFeedback();
+  $('feedback').classList.remove('hidden');
+  $('fb-text').focus();
+}
+const closeFeedback = () => $('feedback').classList.add('hidden');
+
+/** Onde a pessoa estava quando mandou (ajuda a reproduzir bugs). */
+function feedbackContext(): FeedbackContext {
+  const ctx: FeedbackContext = {
+    mode,
+    lang: getLang(),
+    screen: `${innerWidth}x${innerHeight}`,
+    ua: navigator.userAgent,
+    ply: state.ply,
+  };
+  if (mode === 'ai') ctx.difficulty = difficulty;
+  if (mode === 'online' && roomCode) ctx.room = roomCode;
+  if (mode === 'online') ctx.onlinePhase = onlinePhase;
+  if (replaying) ctx.replay = replaying.game.id;
+  if (lastSavedId) ctx.lastGame = lastSavedId;
+  return ctx;
+}
+
+function onFeedbackSent() {
+  fbSending = false;
+  $<HTMLTextAreaElement>('fb-text').value = '';
+  closeFeedback();
+  toast(t().feedbackThanks, 'green');
+}
+
+function onFeedbackError(msg: () => string) {
+  fbSending = false;
+  fbError = msg;
+  renderFeedback();
+}
+
+document.querySelectorAll<HTMLButtonElement>('#fb-kinds .pill').forEach((b) =>
+  b.addEventListener('click', () => {
+    fbKind = b.dataset.k as FeedbackKind;
+    renderFeedback();
+  }),
+);
+$('fb-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $<HTMLTextAreaElement>('fb-text').value.trim();
+  if (!text || fbSending) return;
+  fbSending = true;
+  fbError = null;
+  renderFeedback();
+  net.send({
+    t: 'feedback',
+    v: VERSION,
+    session: session ?? undefined,
+    kind: fbKind,
+    text,
+    contact: profile ? undefined : $<HTMLInputElement>('fb-contact').value.trim() || undefined,
+    context: feedbackContext(),
+  });
+});
+$('btn-feedback').addEventListener('click', openFeedback);
+$('btn-rules-feedback').addEventListener('click', openFeedback);
+$('btn-fb-close').addEventListener('click', closeFeedback);
+$('feedback').addEventListener('click', (e) => e.target === e.currentTarget && closeFeedback());
 
 // ---------- idioma ----------
 
@@ -1372,6 +1470,7 @@ function renderTexts() {
   renderLeaderboard();
   renderHistory();
   renderReplay();
+  renderFeedback();
   if (!$('modal').classList.contains('hidden')) fillResult();
 }
 

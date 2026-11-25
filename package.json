@@ -1,6 +1,6 @@
 {
   "name": "kaitenmate",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "scripts": {
     "dev": "DEV_LOGIN_CODES=1 tsx watch server/index.ts & vite",
     "dev:client": "vite",
@@ -12,7 +12,8 @@
     "deploy": "npm run changelog && tsx scripts/release.ts --check && sst deploy --stage production && tsx scripts/release.ts",
     "changelog": "tsx scripts/changelog.ts",
     "emails": "npm run dev -w @kaitenmate/emails",
-    "ai-stats": "sst shell --stage production -- tsx scripts/ai-stats.ts"
+    "ai-stats": "sst shell --stage production -- tsx scripts/ai-stats.ts",
+    "feedback": "sst shell --stage production -- tsx scripts/feedback.ts"
   },
   "type": "module",
   "devDependencies": {

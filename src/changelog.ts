@@ -19,6 +19,22 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.6.1',
+    date: '2026-11-24',
+    en: {
+      title: 'Tell us what you think',
+      changes: [
+        'New "Send feedback" button: report a bug, suggest an idea or just say hi. We read everything.',
+      ],
+    },
+    pt: {
+      title: 'Conta pra gente',
+      changes: [
+        'Novo botão "Mandar feedback": avise de um bug, sugira uma ideia ou só diga oi. A gente lê tudo.',
+      ],
+    },
+  },
+  {
     version: '0.6.0',
     date: '2026-11-24',
     en: {

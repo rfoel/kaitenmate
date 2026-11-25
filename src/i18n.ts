@@ -3,7 +3,7 @@
 // Textos fixos do index.html usam data-i18n="chave" (textContent), data-i18n-title (title + aria-label)
 // e data-i18n-placeholder. Textos montados no código usam t().chave.
 import type { Kind } from './engine/game';
-import type { EndReason, ErrorCode, GameKind, RobotLevel } from './net/protocol';
+import type { EndReason, ErrorCode, FeedbackKind, GameKind, RobotLevel } from './net/protocol';
 
 export type Lang = 'en' | 'pt';
 export const LANGS: { id: Lang; label: string }[] = [
@@ -111,6 +111,8 @@ const en = {
     'login-required': 'Sign in to play ranked.',
     'need-username': 'Choose a username first.',
     'cannot-claim': "You can't claim the win yet.",
+    'feedback-invalid': 'Write something first (up to 4000 characters).',
+    'feedback-limit': "You've sent a lot of feedback in a row. Try again in a few minutes.",
   } as Record<ErrorCode, string>,
 
   newsTitle: "What's new",
@@ -198,6 +200,18 @@ const en = {
   rpPause: 'Pause',
   rpNext: 'Next move',
   rpLast: 'End',
+
+  // feedback
+  feedback: 'Feedback',
+  feedbackTitle: 'Send feedback',
+  feedbackIntro: 'Found a bug, have an idea or just want to say something? We read everything.',
+  feedbackKinds: { bug: 'Bug', idea: 'Idea', other: 'Other' } as Record<FeedbackKind, string>,
+  feedbackPlaceholder: 'What happened? What would you like to see?',
+  feedbackContact: 'Email (optional, if you want a reply)',
+  feedbackSend: 'Send',
+  feedbackThanks: 'Thanks for the feedback!',
+  feedbackSending: 'Sending…',
+  feedbackOffline: "Couldn't reach the server. Try again in a moment.",
 
   pieceNames: { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' } as Record<Kind, string>,
 };
@@ -301,6 +315,8 @@ const pt: Strings = {
     'login-required': 'Entre na sua conta para jogar ranqueada.',
     'need-username': 'Escolha um username primeiro.',
     'cannot-claim': 'Ainda não dá para pegar a vitória.',
+    'feedback-invalid': 'Escreva alguma coisa antes (até 4000 caracteres).',
+    'feedback-limit': 'Você mandou muitos feedbacks seguidos. Tente de novo em alguns minutos.',
   },
 
   newsTitle: 'Novidades',
@@ -387,6 +403,18 @@ const pt: Strings = {
   rpPause: 'Pausar',
   rpNext: 'Próximo lance',
   rpLast: 'Fim',
+
+  // feedback
+  feedback: 'Feedback',
+  feedbackTitle: 'Mandar feedback',
+  feedbackIntro: 'Achou um bug, teve uma ideia ou só quer dizer alguma coisa? A gente lê tudo.',
+  feedbackKinds: { bug: 'Bug', idea: 'Ideia', other: 'Outro' },
+  feedbackPlaceholder: 'O que aconteceu? O que você gostaria de ver?',
+  feedbackContact: 'Email (opcional, se quiser resposta)',
+  feedbackSend: 'Enviar',
+  feedbackThanks: 'Valeu pelo feedback!',
+  feedbackSending: 'Enviando…',
+  feedbackOffline: 'Não deu para falar com o servidor. Tente de novo daqui a pouco.',
 
   pieceNames: { K: 'Rei', Q: 'Dama', R: 'Torre', B: 'Bispo', N: 'Cavalo', P: 'Peão' },
 };

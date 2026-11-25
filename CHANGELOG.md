@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.6.1 — 2026-11-24
+
+**Tell us what you think**
+
+- New "Send feedback" button: report a bug, suggest an idea or just say hi. We read everything.
+
 ## 0.6.0 — 2026-11-24
 
 **Instant replay**

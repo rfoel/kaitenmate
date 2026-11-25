@@ -90,6 +90,7 @@ export const ICON = {
   rpPause: line('<path d="M8 5.5v13M16 5.5v13"/>', 18),
   rpNext: line('<path d="M8 6l8 6-8 6z" fill="currentColor"/>', 18),
   rpLast: line('<path d="M18 5v14M6 6l8 6-8 6z" fill="currentColor"/>', 18),
+  chat: line('<path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-8l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z"/><path d="M8 10h8M8 13h5"/>', 16),
   close: line('<path d="M6 6l12 12M18 6L6 18"/>', 20),
   sparkle: line('<path d="M12 3c.8 4.5 2.5 6.2 7 7-4.5.8-6.2 2.5-7 7-.8-4.5-2.5-6.2-7-7 4.5-.8 6.2-2.5 7-7z" fill="currentColor"/>', 16),
   sparkle18: line('<path d="M12 3c.8 4.5 2.5 6.2 7 7-4.5.8-6.2 2.5-7 7-.8-4.5-2.5-6.2-7-7 4.5-.8 6.2-2.5 7-7z" fill="currentColor"/>', 18),

@@ -32,7 +32,16 @@ export type ClientMsg =
   | { t: 'save-robot-game'; v?: string; session?: string; seed: number; difficulty: RobotLevel; moves: PackedMove[] }
   | { t: 'game'; id: string }
   /** Partidas de um jogador (username) ou as minhas (session). before: para paginar. */
-  | { t: 'history'; username?: string; session?: string; before?: string };
+  | { t: 'history'; username?: string; session?: string; before?: string }
+  // ---------- feedback ----------
+  /** contact: email opcional de quem não está logado. context: onde a pessoa estava (modo, sala, partida...). */
+  | { t: 'feedback'; session?: string; v?: string; kind: FeedbackKind; text: string; contact?: string; context?: FeedbackContext };
+
+export type FeedbackKind = 'bug' | 'idea' | 'other';
+/** Onde veio: o site ou (no futuro) um agente de IA jogando pelo MCP. */
+export type FeedbackSource = 'web' | 'agent';
+/** Pares curtos chave/valor (texto ou número) que ajudam a entender o feedback. */
+export type FeedbackContext = Record<string, string | number | boolean>;
 
 export type RobotLevel = 'easy' | 'medium' | 'hard' | 'mixed';
 export type GameKind = 'ranked' | 'friend' | 'robot';
@@ -133,7 +142,9 @@ export type ServerMsg =
   /** A partida que acabou de terminar foi salva (link de replay). */
   | { t: 'game-saved'; id: string }
   | { t: 'game'; id: string; game: SavedGame | null }
-  | { t: 'history'; username: string | null; games: GameSummary[]; next: string | null };
+  | { t: 'history'; username: string | null; games: GameSummary[]; next: string | null }
+  // ---------- feedback ----------
+  | { t: 'feedback-ok' };
 
 /** O texto de cada código fica no navegador (src/i18n.ts), no idioma de quem joga. */
 export type ErrorCode =
@@ -151,6 +162,8 @@ export type ErrorCode =
   | 'name-taken'
   | 'login-required'
   | 'need-username'
-  | 'cannot-claim';
+  | 'cannot-claim'
+  | 'feedback-invalid'
+  | 'feedback-limit';
 
 export const WS_PATH = '/ws';
