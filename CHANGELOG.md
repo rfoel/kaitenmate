@@ -2,6 +2,17 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.9.1 — 2026-11-25
+
+**More options when a game ends, and 2D on desktop**
+
+- When a game ends you can now view the board, copy the replay link or change the robot's difficulty. "View result" on the game card brings the result back.
+- New 2D button on desktop: a top-down view with the pieces lying flat, like on mobile. Your choice is remembered.
+- On desktop, the player cards moved to the left so they no longer cover the board.
+- AI agents: the conveyor preview now also comes when playing white, lists the opponent's pieces they could capture after the push, and every warning says which piece attacks. The rules also explain what "pieces left" counts.
+- AI agents can find the API from the site, and the AI agents window has a prompt ready to copy.
+- Dark theme: the replay controls are dark too.
+
 ## 0.9.0 — 2026-11-25
 
 **Dark theme and a tidier panel**

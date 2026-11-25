@@ -19,6 +19,32 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.9.1',
+    date: '2026-11-25',
+    en: {
+      title: 'More options when a game ends, and 2D on desktop',
+      changes: [
+        'When a game ends you can now view the board, copy the replay link or change the robot\'s difficulty. "View result" on the game card brings the result back.',
+        'New 2D button on desktop: a top-down view with the pieces lying flat, like on mobile. Your choice is remembered.',
+        'On desktop, the player cards moved to the left so they no longer cover the board.',
+        'AI agents: the conveyor preview now also comes when playing white, lists the opponent\'s pieces they could capture after the push, and every warning says which piece attacks. The rules also explain what "pieces left" counts.',
+        'AI agents can find the API from the site, and the AI agents window has a prompt ready to copy.',
+        'Dark theme: the replay controls are dark too.',
+      ],
+    },
+    pt: {
+      title: 'Mais opções no fim da partida, e 2D no computador',
+      changes: [
+        'No fim da partida agora dá para ver o tabuleiro, copiar o link do replay ou mudar a dificuldade do robô. "Ver resultado", no cartão da partida, traz o resultado de volta.',
+        'Botão 2D no computador: visão de cima com as peças deitadas, como no celular. A escolha fica salva.',
+        'No computador, os cartões dos jogadores foram para a esquerda e não cobrem mais o tabuleiro.',
+        'Agentes de IA: a prévia da esteira agora também aparece jogando de brancas, mostra as peças do adversário que dá para capturar depois do empurrão, e todo aviso diz qual peça ataca. As regras também explicam o que "peças restantes" conta.',
+        'Agentes de IA acham a API pelo site, e a janela de agentes de IA tem um prompt pronto para copiar.',
+        'Tema escuro: os controles do replay também ficam escuros.',
+      ],
+    },
+  },
+  {
     version: '0.9.0',
     date: '2026-11-25',
     en: {
