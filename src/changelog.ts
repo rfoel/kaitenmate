@@ -19,6 +19,18 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.7.1',
+    date: '2026-11-24',
+    en: {
+      title: 'Cleaner lines',
+      changes: ['Fixed the piece outlines that looked like they were floating over the plates.'],
+    },
+    pt: {
+      title: 'Traço mais limpo',
+      changes: ['Corrigido o contorno das peças que parecia flutuar em cima dos pratos.'],
+    },
+  },
+  {
     version: '0.7.0',
     date: '2026-11-24',
     en: {

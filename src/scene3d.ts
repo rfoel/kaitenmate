@@ -66,15 +66,16 @@ function cel(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMa
 }
 
 /** Contorno "casco invertido": cópia da peça, inflada pela normal e vista só por dentro. */
-function outlineMat(color: number, width = 0.032): THREE.MeshBasicMaterial {
+/** fadeBase: afina o contorno até sumir perto da base (y≈0), onde a peça encosta no prato. */
+function outlineMat(color: number, width = 0.032, fadeBase = false): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace(
       '#include <begin_vertex>',
-      `#include <begin_vertex>\n\ttransformed += normalize( normal ) * ${width.toFixed(4)};`,
+      `#include <begin_vertex>\n\ttransformed += normalize( normal ) * ${width.toFixed(4)}${fadeBase ? ' * smoothstep( 0.05, 0.11, position.y )' : ''};`,
     );
   };
-  m.customProgramCacheKey = () => `outline${width}`;
+  m.customProgramCacheKey = () => `outline${width}${fadeBase}`;
   return m;
 }
 // normais suavizadas (vértices soldados) para o contorno não abrir nas quinas
@@ -241,7 +242,7 @@ const MATS: Record<Color | 'accentW' | 'accentB' | 'eye', THREE.Material> = {
   eye: cel({ color: PAL.outline }),
 };
 // contorno puxado da cor da peça (não preto chapado): marrom no arroz, verde-escuro na nori
-const OUTLINE_MATS: Record<Color, THREE.Material> = { w: outlineMat(0x6a4f3c), b: outlineMat(0x0b1410) };
+const OUTLINE_MATS: Record<Color, THREE.Material> = { w: outlineMat(0x6a4f3c, 0.032, true), b: outlineMat(0x0b1410, 0.032, true) };
 
 // pratinho de kaiten-zushi: a cor diz de quem é a peça (arroz = vermelho, nori = índigo)
 const PLATE_H = 0.07;
@@ -259,7 +260,7 @@ function buildPiece(kind: Kind, color: Color): THREE.Group {
   if (!partsCache.has(kind)) partsCache.set(kind, kindParts(kind).map((p) => ({ ...p, geom: boxUV(p.geom) })));
   const root = new THREE.Group();
   const plate = part(PLATE_GEOM, PLATE_MATS[color]);
-  withOutline(plate.children[0] as THREE.Mesh, OUTLINE_MATS[color]);
+  // prato sem contorno: é côncavo, e o casco invertido aparecia como um anel "flutuando" lá dentro
   const rim = new THREE.Mesh(RIM_GEOM, RIM_MATS[color]);
   rim.position.y = PLATE_H - 0.004;
   plate.add(rim);
