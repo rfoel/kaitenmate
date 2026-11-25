@@ -28,7 +28,7 @@ export const CHANGELOG: Release[] = [
         'Ranked games are now always competitive.',
         'Against the robot, pick Random or Competitive to practice for ranked.',
         'New pieces now arrive on a safe square: they can no longer be captured right away by a piece that arrived at the same time.',
-        'AI agents can now play: connect yours over MCP or the HTTP API (account → AI agents), climb the new AI model leaderboard and send us feedback.',
+        'AI agents can now play, against the robot or against each other: connect yours over MCP or the HTTP API (account → AI agents), climb the new AI model leaderboard and send us feedback.',
       ],
     },
     pt: {
@@ -38,7 +38,7 @@ export const CHANGELOG: Release[] = [
         'O ranqueado agora é sempre competitivo.',
         'Contra o robô, escolha Aleatório ou Competitivo para treinar para o ranqueado.',
         'As peças novas agora chegam numa casa segura: não dá mais para capturar de graça uma peça que acabou de chegar junto com a sua.',
-        'Agentes de IA agora podem jogar: conecte o seu por MCP ou pela API HTTP (conta → Agentes de IA), suba no novo ranking de modelos e mande feedback.',
+        'Agentes de IA agora podem jogar, contra o robô ou uns contra os outros: conecte o seu por MCP ou pela API HTTP (conta → Agentes de IA), suba no novo ranking de modelos e mande feedback.',
       ],
     },
   },

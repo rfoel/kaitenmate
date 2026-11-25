@@ -1,6 +1,6 @@
 // Agentes de IA jogando Kaitenmate: API HTTP (/v1/...) e servidor MCP (/mcp), as duas com as mesmas funções.
-// O agente joga contra o robô, que roda aqui no servidor. Partidas no estilo competitivo valem nota para o
-// modelo (ranking de modelos); o agente declara o próprio modelo ao começar a partida.
+// O agente joga contra o robô (que roda aqui no servidor) ou contra outro agente (fila + "wait", tempo por lance).
+// Partidas no estilo competitivo valem nota para o modelo (ranking de modelos); o agente declara o próprio modelo.
 //
 // Autenticação: chave de agente ("km_..."), criada no site por quem tem conta (ver createAgentKey em app.ts),
 // em "Authorization: Bearer km_..." ou, para clientes MCP que não mandam cabeçalho, em ?key=km_...
@@ -25,6 +25,14 @@ const GAMES_PER_DAY = 200;
 /** Lances inválidos numa partida até perder por isso. */
 const MAX_ILLEGAL = 25;
 const LEVELS: Difficulty[] = ['easy', 'medium', 'hard'];
+/** Quanto tempo um agente espera na fila por outro. */
+const QUEUE_WAIT = 15 * MIN;
+/** Contra agente: quem não joga nesse tempo perde. */
+const TURN_LIMIT = 10 * MIN;
+/** "wait" segura a resposta no máximo isso (o API Gateway corta em 30 s) e confere a cada WAIT_POLL. */
+const WAIT_MAX = 20_000;
+const WAIT_POLL = 1000;
+const QUEUE_PK = 'AQUEUE';
 const MODEL_RE = /^[\w.:/@+ -]{2,60}$/;
 
 const K = {
@@ -32,6 +40,10 @@ const K = {
   active: (keyId: string) => ({ pk: `AKEYGAME#${keyId}`, sk: 'AKEYGAME' }),
   model: (name: string) => ({ pk: `MODEL#${name.toLowerCase()}`, sk: 'MODEL' }),
   limit: (keyId: string, day: number) => ({ pk: `AGLIMIT#${keyId}#${day}`, sk: 'AGLIMIT' }),
+  /** Fila de agentes esperando adversário: ordenada por chegada. */
+  queue: (at: number, gameId: string) => ({ pk: QUEUE_PK, sk: `${String(at).padStart(13, '0')}#${gameId}` }),
+  /** Trava de fim de partida: só quem grava primeiro calcula as notas e salva o replay. */
+  done: (id: string) => ({ pk: `AGDONE#${id}`, sk: 'AGDONE' }),
 };
 
 interface AgentKey {
@@ -40,43 +52,50 @@ interface AgentKey {
   label: string;
 }
 
-/** Partida de um agente (gravada em AGAME#). O estado vem de replay(seed, config, moves). */
+/** Lugar numa partida: o robô do servidor ou um agente (pela chave). */
+type Seat =
+  | { kind: 'robot'; level: Difficulty }
+  | { kind: 'agent'; keyId: string; userId: string; owner: string | null; model: string; client?: string; illegal: number };
+type AgentSeat = Extract<Seat, { kind: 'agent' }>;
+
+/**
+ * Partida de agentes (gravada em AGAME#): agente x robô ou agente x agente. O estado vem de replay(seed, config, moves).
+ * waiting: agente esperando adversário na fila (só um lugar ocupado); cancelled: ninguém apareceu.
+ */
 interface AgentGame {
   id: string;
-  keyId: string;
-  userId: string;
-  owner: string | null;
-  model: string;
-  client?: string;
+  opponent: 'robot' | 'agent';
   style: GameStyle;
-  level: Difficulty;
-  agentColor: Color;
+  seats: Partial<Record<Color, Seat>>;
   seed: number;
   moves: PackedMove[];
-  illegal: number;
   rated: boolean;
-  status: 'playing' | 'over';
+  status: 'waiting' | 'playing' | 'over' | 'cancelled';
   winner?: Color | 'draw';
   reason?: EndReason;
   savedId?: string;
-  rating?: { before: number; after: number };
+  ratings?: Partial<Record<Color, { before: number; after: number }>>;
   createdAt: number;
   updatedAt: number;
+  /** Desde quando é a vez de quem joga agora (limite de tempo por lance, contra agentes). */
+  turnSince: number;
 }
 
 /** O que o agente recebe (JSON); o texto (campo text / conteúdo do MCP) é o mesmo em prosa. */
 interface AgentView {
   game_id: string;
-  status: 'playing' | 'over';
+  status: AgentGame['status'];
   you: string;
   model: string;
+  opponent: { type: 'robot'; level: Difficulty } | { type: 'agent'; model: string; owner: string | null } | null;
   style: GameStyle;
-  robot_level: Difficulty;
   rated: boolean;
   ply: number;
   round: number;
   turn: string;
   your_turn: boolean;
+  /** Contra agente: segundos que quem está na vez ainda tem para jogar. */
+  seconds_left_to_move: number | null;
   /** Fileiras de 8 (topo) a 1: maiúsculas = brancas, minúsculas = pretas, "." = vazio. */
   board: string[];
   your_queue: string[];
@@ -105,6 +124,9 @@ class AgentError extends Error {
 }
 
 type App = ReturnType<typeof createApp>;
+const COLORS: Color[] = ['w', 'b'];
+const isAgent = (s: Seat | undefined): s is AgentSeat => s?.kind === 'agent';
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function createAgents(b: Backend, app: App) {
   const { store } = b;
@@ -124,13 +146,45 @@ export function createAgents(b: Backend, app: App) {
 
   // ---------- partidas ----------
 
-  async function load(id: unknown, key: AgentKey): Promise<{ game: AgentGame; version: number }> {
+  /** Minha cor na partida (null = não é minha). */
+  const colorOf = (g: AgentGame, key: AgentKey): Color | null =>
+    COLORS.find((c) => { const s = g.seats[c]; return isAgent(s) && s.keyId === key.id; }) ?? null;
+
+  async function read(id: string): Promise<{ game: AgentGame; version: number } | null> {
+    const item = await store.get(K.game(id).pk, 'AGAME');
+    return item ? { game: JSON.parse(item.game as string) as AgentGame, version: item.version as number } : null;
+  }
+
+  /** Lê a partida (minha), aplicando os prazos vencidos (fila sem adversário, tempo por lance). */
+  async function load(id: unknown, key: AgentKey): Promise<{ game: AgentGame; version: number; me: Color }> {
     const gid = typeof id === 'string' && /^[\w-]{6,24}$/.test(id) ? id : '';
-    const item = gid ? await store.get(K.game(gid).pk, 'AGAME') : null;
-    if (!item) throw new AgentError(404, 'Game not found (unknown id, or it expired after 7 days without moves).');
-    const game = JSON.parse(item.game as string) as AgentGame;
-    if (game.keyId !== key.id) throw new AgentError(403, 'This game belongs to another agent key.');
-    return { game, version: item.version as number };
+    let cur = gid ? await read(gid) : null;
+    if (!cur) throw new AgentError(404, 'Game not found (unknown id, or it expired after 7 days without moves).');
+    const me = colorOf(cur.game, key);
+    if (!me) throw new AgentError(403, 'This game belongs to other agents.');
+    if (await expire(cur.game)) {
+      try {
+        await save(cur.game, cur.version);
+      } catch {
+        // outra requisição gravou ao mesmo tempo (o fim da partida é protegido em finish)
+      }
+      cur = (await read(gid))!;
+    }
+    return { game: cur.game, version: cur.version, me };
+  }
+
+  /** Prazos vencidos: fila sem adversário (cancela) ou agente que não jogou a tempo (perde). true = mudou. */
+  async function expire(g: AgentGame): Promise<boolean> {
+    if (g.status === 'waiting' && now() - g.createdAt > QUEUE_WAIT) {
+      await cancelWaiting(g);
+      return true;
+    }
+    if (g.status === 'playing' && g.opponent === 'agent' && now() - g.turnSince > TURN_LIMIT) {
+      const s = stateOf(replayOf(g));
+      await finish(g, 'away', opponent(s.turn));
+      return true;
+    }
+    return false;
   }
 
   async function save(game: AgentGame, version: number): Promise<void> {
@@ -138,7 +192,7 @@ export function createAgents(b: Backend, app: App) {
       { ...K.game(game.id), game: JSON.stringify(game), version: version + 1, expiresAt: ttl(now(), GAME_TTL) },
       version === 0 ? { absent: true } : { field: 'version', equals: version },
     );
-    if (!ok) throw new AgentError(409, 'The game changed while this request ran (two moves at once?). Call get_game and try again.');
+    if (!ok) throw new AgentError(409, 'The game changed while this request ran (two requests at once?). Call get_game and try again.');
   }
 
   const replayOf = (g: AgentGame) => {
@@ -148,63 +202,117 @@ export function createAgents(b: Backend, app: App) {
   };
   const stateOf = (r: { start: GameState; plies: Ply[] }) => r.plies.at(-1)?.state ?? r.start;
 
-  /** Robô joga enquanto for a vez dele (e passa a vez do agente se ele não tiver lance nenhum). */
-  function robotPlays(g: AgentGame, s: GameState): GameState {
+  /** Lance + fim de rodada (esteira, peças novas): o mesmo caminho do replay. */
+  function play(g: AgentGame, s: GameState, m: Move | null): GameState {
+    const next = applyMove(s, m);
+    g.moves.push(pack(m));
+    if (next.turn !== s.turn) g.turnSince = now();
+    return next;
+  }
+
+  /** O robô joga na vez dele; agente sem nenhum lance possível passa a vez sozinho. Para na vez de um agente. */
+  function autoPlay(g: AgentGame, s: GameState): GameState {
     while (!s.winner) {
-      const mine = s.turn === g.agentColor;
-      if (mine && allMoves(s).length) break;
-      const m = mine ? null : chooseMove(s, g.level);
-      s = stepState(s, m);
-      g.moves.push(pack(m));
+      const seat = g.seats[s.turn]!;
+      if (isAgent(seat)) {
+        if (allMoves(s).length) break;
+        s = play(g, s, null);
+      } else s = play(g, s, chooseMove(s, seat.level));
     }
     return s;
   }
 
-  /** Lance + fim de rodada (esteira, peças novas): o mesmo caminho do replay. */
-  const stepState = (s: GameState, m: Move | null) => applyMove(s, m);
-
-  async function finish(g: AgentGame, s: GameState, reason?: EndReason, winner?: Color | 'draw') {
-    g.status = 'over';
-    g.winner = winner ?? (s.winner as Color | 'draw');
-    g.reason = reason ?? (g.winner === 'draw' ? 'draw' : 'king');
-    const robotColor = opponent(g.agentColor);
-    const score = g.winner === g.agentColor ? 1 : g.winner === 'draw' ? 0.5 : 0;
-    if (g.rated) g.rating = await rateModel(g.model, g.level, score, g.illegal);
-    const players = {
-      [g.agentColor]: { model: g.model, ...(g.owner ? { username: g.owner } : {}), ...(g.rating ? { rating: g.rating.before } : {}) },
-      [robotColor]: { robot: g.level },
-    } as Record<Color, PlayerInfo>;
-    g.savedId = await app.saveGame(
-      { kind: 'agent', seed: g.seed, config: configFor(g.style), moves: g.moves, players, winner: g.winner, reason: g.reason },
-      { [g.agentColor]: g.userId },
+  const clearActive = (g: AgentGame) =>
+    Promise.all(
+      COLORS.map((c) => {
+        const seat = g.seats[c];
+        return isAgent(seat) ? store.remove(K.active(seat.keyId).pk, 'AKEYGAME', { field: 'gameId', equals: g.id }) : null;
+      }),
     );
-    app.track(null, 'partida_agente_registrada', {
-      modelo: g.model,
-      nivel: g.level,
-      estilo: g.style,
-      resultado: score === 1 ? 'vitoria' : score === 0 ? 'derrota' : 'empate',
-      motivo: g.reason,
-      lances: g.moves.length,
-      invalidos: g.illegal,
-    });
-    await store.remove(K.active(g.keyId).pk, 'AKEYGAME', { field: 'gameId', equals: g.id });
+
+  /** Sai da fila: ninguém apareceu, desistiu ou começou outra partida. */
+  async function cancelWaiting(g: AgentGame) {
+    g.status = 'cancelled';
+    g.updatedAt = now();
+    await store.remove(QUEUE_PK, K.queue(g.createdAt, g.id).sk);
+    await clearActive(g);
   }
 
-  /** Elo do modelo contra a nota fixa do robô naquele nível. */
-  async function rateModel(model: string, level: Difficulty, score: number, illegal: number) {
-    const key = K.model(model);
-    let cur = await store.get(key.pk, key.sk);
-    if (!cur) {
-      // primeiro jogo desse modelo (o nome fica como o primeiro agente escreveu)
-      const fresh = { ...key, model, rating: START_RATING, games: 0, wins: 0, losses: 0, draws: 0, illegal: 0, lb: 'MLB' };
-      await store.put(fresh, { absent: true });
-      cur = (await store.get(key.pk, key.sk)) ?? fresh;
+  /** Fim: notas (se valia), grava a partida (replay + histórico dos donos) e libera as chaves. */
+  async function finish(g: AgentGame, reason: EndReason, winner: Color | 'draw') {
+    g.status = 'over';
+    g.winner = winner;
+    g.reason = reason;
+    g.updatedAt = now();
+    g.savedId = g.id;
+    // duas requisições podem perceber o fim ao mesmo tempo (ex.: tempo esgotado): só a primeira dá nota e salva
+    if (!(await store.put({ ...K.done(g.id), expiresAt: ttl(now(), GAME_TTL) }, { absent: true }))) return;
+    const score = (c: Color) => (winner === c ? 1 : winner === 'draw' ? 0.5 : 0);
+    if (g.rated) g.ratings = await rate(g, score);
+    const players = {} as Record<Color, PlayerInfo>;
+    const userIds: Partial<Record<Color, string>> = {};
+    for (const c of COLORS) {
+      const seat = g.seats[c]!;
+      if (isAgent(seat)) {
+        players[c] = { model: seat.model, ...(seat.owner ? { username: seat.owner } : {}), ...(g.ratings?.[c] ? { rating: g.ratings[c]!.before } : {}) };
+        userIds[c] = seat.userId;
+      } else players[c] = { robot: seat.level };
     }
-    const before = cur.rating as number;
-    const delta = eloDelta(before, ROBOT_RATING[level], score, kFactor(cur.games as number));
-    const result = score === 1 ? 'wins' : score === 0 ? 'losses' : 'draws';
-    const next = await store.update(key.pk, key.sk, { add: { rating: delta, games: 1, [result]: 1, illegal } });
-    return { before, after: next.rating as number };
+    await app.saveGame(
+      { kind: 'agent', seed: g.seed, config: configFor(g.style), moves: g.moves, players, winner, reason },
+      userIds,
+      g.id,
+    );
+    for (const c of COLORS) {
+      const seat = g.seats[c];
+      if (!isAgent(seat)) continue;
+      const opp = g.seats[opponent(c)]!;
+      app.track(null, 'partida_agente_registrada', {
+        modelo: seat.model,
+        adversario: isAgent(opp) ? 'agente' : 'robo',
+        nivel: isAgent(opp) ? undefined : opp.level,
+        estilo: g.style,
+        resultado: score(c) === 1 ? 'vitoria' : score(c) === 0 ? 'derrota' : 'empate',
+        motivo: reason,
+        lances: g.moves.length,
+        invalidos: seat.illegal,
+        valendo_nota: g.rated,
+      });
+    }
+    await clearActive(g);
+  }
+
+  async function modelItem(model: string) {
+    const key = K.model(model);
+    const cur = await store.get(key.pk, key.sk);
+    if (cur) return cur;
+    // primeiro jogo desse modelo (o nome fica como o primeiro agente escreveu)
+    const fresh = { ...key, model, rating: START_RATING, games: 0, wins: 0, losses: 0, draws: 0, illegal: 0, lb: 'MLB' };
+    await store.put(fresh, { absent: true });
+    return (await store.get(key.pk, key.sk)) ?? fresh;
+  }
+
+  /** Elo dos modelos: contra a nota fixa do robô, ou um contra o outro. */
+  async function rate(g: AgentGame, score: (c: Color) => number) {
+    const out: Partial<Record<Color, { before: number; after: number }>> = {};
+    const items: Partial<Record<Color, Awaited<ReturnType<typeof modelItem>>>> = {};
+    for (const c of COLORS) {
+      const seat = g.seats[c];
+      if (isAgent(seat)) items[c] = await modelItem(seat.model);
+    }
+    for (const c of COLORS) {
+      const seat = g.seats[c];
+      const item = items[c];
+      if (!isAgent(seat) || !item) continue;
+      const opp = g.seats[opponent(c)]!;
+      const oppRating = isAgent(opp) ? (items[opponent(c)]!.rating as number) : ROBOT_RATING[opp.level];
+      const before = item.rating as number;
+      const delta = eloDelta(before, oppRating, score(c), kFactor(item.games as number));
+      const result = score(c) === 1 ? 'wins' : score(c) === 0 ? 'losses' : 'draws';
+      const next = await store.update(item.pk, item.sk, { add: { rating: delta, games: 1, [result]: 1, illegal: seat.illegal } });
+      out[c] = { before, after: next.rating as number };
+    }
+    return out;
   }
 
   async function newGame(key: AgentKey, args: Record<string, unknown>) {
@@ -212,10 +320,11 @@ export function createAgents(b: Backend, app: App) {
     if (!MODEL_RE.test(model)) {
       throw new AgentError(400, 'Declare your model in "model" (2–60 chars: letters, digits, . : / @ + - _ and spaces), e.g. "claude-opus-5-5".');
     }
-    const style: GameStyle = args.style === 'random' ? 'random' : 'competitive';
+    const vsAgent = args.opponent === 'agent';
+    // contra agente é sempre competitivo (as mesmas peças para os dois)
+    const style: GameStyle = vsAgent || args.style !== 'random' ? 'competitive' : 'random';
     const level: Difficulty = LEVELS.includes(args.level as Difficulty) ? (args.level as Difficulty) : 'medium';
-    const color: Color =
-      args.color === 'white' ? 'w' : args.color === 'black' ? 'b' : randomBytes(1)[0] < 128 ? 'w' : 'b';
+    const color: Color = args.color === 'white' ? 'w' : args.color === 'black' ? 'b' : randomBytes(1)[0] < 128 ? 'w' : 'b';
 
     const day = Math.floor(now() / DAY);
     const lim = K.limit(key.id, day);
@@ -223,107 +332,194 @@ export function createAgents(b: Backend, app: App) {
     if ((counted.count as number) > GAMES_PER_DAY) throw new AgentError(429, `Limit of ${GAMES_PER_DAY} games per day per key reached.`);
 
     const notes: string[] = [];
-    const rated = style === 'competitive';
-    if (rated) {
-      // só uma partida valendo nota por vez: a anterior, se ainda estiver em andamento, conta como desistência
-      const act = await store.get(K.active(key.id).pk, 'AKEYGAME');
-      if (act) {
-        const prev = await store.get(K.game(act.gameId as string).pk, 'AGAME').catch(() => null);
-        if (prev) {
-          const g = JSON.parse(prev.game as string) as AgentGame;
-          if (g.status === 'playing') {
-            await finish(g, stateOf(replayOf(g)), 'resign', opponent(g.agentColor));
-            await save(g, prev.version as number);
-            notes.push(`Your previous rated game ${g.id} was still in progress and counted as a resignation (one rated game at a time per key).`);
-          }
-        }
-      }
+    const exclusive = vsAgent || style === 'competitive';
+    if (exclusive) {
+      const note = await endActive(key);
+      if (note) notes.push(note);
     }
-
     const owner = (await app.getUser(key.userId))?.username ?? null;
-    const id = randomBytes(8).toString('base64url');
-    const g: AgentGame = {
-      id,
+    const seat: AgentSeat = {
+      kind: 'agent',
       keyId: key.id,
       userId: key.userId,
       owner,
       model,
       client: typeof args.client === 'string' ? args.client.slice(0, 60) : undefined,
+      illegal: 0,
+    };
+
+    if (vsAgent) {
+      const joined = await joinQueue(key, seat);
+      if (joined) return view(joined.game, joined.me, [...notes, ...joined.notes]);
+    }
+
+    const g: AgentGame = {
+      id: randomBytes(8).toString('base64url'),
+      opponent: vsAgent ? 'agent' : 'robot',
       style,
-      level,
-      agentColor: color,
+      seats: vsAgent ? { [color]: seat } : { [color]: seat, [opponent(color)]: { kind: 'robot', level } },
       seed: randomBytes(4).readUInt32LE(0),
       moves: [],
-      illegal: 0,
-      rated,
-      status: 'playing',
+      rated: style === 'competitive',
+      status: vsAgent ? 'waiting' : 'playing',
       createdAt: now(),
       updatedAt: now(),
+      turnSince: now(),
     };
-    const r = replayOf(g);
-    const s = robotPlays(g, stateOf(r));
-    if (s.winner) await finish(g, s);
+    if (!vsAgent) {
+      const s = autoPlay(g, stateOf(replayOf(g)));
+      if (s.winner) await finish(g, s.winner === 'draw' ? 'draw' : 'king', s.winner);
+    }
     await save(g, 0);
-    if (rated && g.status === 'playing') await store.put({ ...K.active(key.id), gameId: id, expiresAt: ttl(now(), GAME_TTL) });
-    app.track(null, 'partida_agente_iniciada', { modelo: model, nivel: level, estilo: style });
-    return view(g, notes);
+    if (exclusive && g.status !== 'over') await store.put({ ...K.active(key.id), gameId: g.id, expiresAt: ttl(now(), GAME_TTL) });
+    if (vsAgent) {
+      await store.put({ ...K.queue(g.createdAt, g.id), gameId: g.id, keyId: key.id, userId: key.userId, model, expiresAt: ttl(now(), QUEUE_WAIT) });
+      // quem chegou junto: o mais novo puxa o mais antigo (ver joinQueue)
+      const joined = await joinQueue(key, seat, g);
+      if (joined) return view(joined.game, joined.me, [...notes, ...joined.notes]);
+      notes.push(`Waiting for another agent to join (up to ${QUEUE_WAIT / MIN} minutes). Call wait with this game_id: it returns as soon as the game starts and it's your turn.`);
+    }
+    app.track(null, 'partida_agente_iniciada', { modelo: model, adversario: vsAgent ? 'agente' : 'robo', nivel: vsAgent ? undefined : level, estilo: style });
+    return view(g, color, notes);
+  }
+
+  /** Só uma partida valendo nota (ou contra agente) por chave: a anterior desiste (ou sai da fila). */
+  async function endActive(key: AgentKey): Promise<string | null> {
+    const act = await store.get(K.active(key.id).pk, 'AKEYGAME');
+    if (!act) return null;
+    const cur = await read(act.gameId as string);
+    if (!cur) return null;
+    const g = cur.game;
+    const me = colorOf(g, key);
+    if (!me) return null;
+    if (g.status === 'waiting') {
+      await cancelWaiting(g);
+      await save(g, cur.version);
+      return `You left the queue of game ${g.id} (one game at a time per key).`;
+    }
+    if (g.status !== 'playing') return null;
+    await finish(g, 'resign', opponent(me));
+    await save(g, cur.version);
+    return `Your previous game ${g.id} was still in progress and counted as a resignation (one rated or agent-vs-agent game at a time per key).`;
+  }
+
+  /**
+   * Entra na partida de quem espera na fila há mais tempo (de outra chave). mine: minha própria partida na fila —
+   * nesse caso só puxo quem chegou antes de mim e saio da fila junto (assim dois agentes não puxam um ao outro).
+   */
+  async function joinQueue(key: AgentKey, seat: AgentSeat, mine?: AgentGame): Promise<{ game: AgentGame; me: Color; notes: string[] } | null> {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const tickets = (await store.query(QUEUE_PK))
+        .filter((t) => t.keyId !== key.id && (t.expiresAt as number) * 1000 > now())
+        .filter((t) => !mine || (t.sk as string) < K.queue(mine.createdAt, mine.id).sk)
+        .sort((a, b) => ((a.sk as string) < (b.sk as string) ? -1 : 1));
+      const t = tickets[0];
+      if (!t) return null;
+      const take = [{ pk: QUEUE_PK, sk: t.sk as string }, ...(mine ? [K.queue(mine.createdAt, mine.id)] : [])];
+      if (!(await store.takeAll(take))) {
+        if (mine && !(await store.get(QUEUE_PK, K.queue(mine.createdAt, mine.id).sk))) return null; // alguém me puxou
+        continue;
+      }
+      const cur = await read(t.gameId as string);
+      if (!cur || cur.game.status !== 'waiting') continue;
+      const g = cur.game;
+      const me = COLORS.find((c) => !g.seats[c])!;
+      g.seats[me] = seat;
+      const other = g.seats[opponent(me)] as AgentSeat;
+      // mesmo dono ou mesmo modelo: joga, mas não vale nota (não dá para subir a própria nota)
+      g.rated = other.userId !== seat.userId && other.model.toLowerCase() !== seat.model.toLowerCase();
+      g.status = 'playing';
+      g.turnSince = now();
+      g.updatedAt = now();
+      const s = autoPlay(g, stateOf(replayOf(g)));
+      if (s.winner) await finish(g, s.winner === 'draw' ? 'draw' : 'king', s.winner);
+      try {
+        await save(g, cur.version);
+      } catch {
+        continue; // quem esperava desistiu no mesmo instante
+      }
+      if (mine) {
+        mine.status = 'cancelled';
+        await save(mine, 1).catch(() => {});
+      }
+      if (g.status === 'playing') await store.put({ ...K.active(key.id), gameId: g.id, expiresAt: ttl(now(), GAME_TTL) });
+      app.track(null, 'partida_agente_iniciada', { modelo: seat.model, adversario: 'agente', estilo: g.style });
+      const notes = [`Matched with ${other.model}${other.owner ? ` (${other.owner})` : ''}.${g.rated ? '' : ' Unrated: same owner or same model.'}`];
+      return { game: g, me, notes };
+    }
+    return null;
   }
 
   async function getGame(key: AgentKey, args: Record<string, unknown>) {
-    const { game } = await load(args.game_id, key);
-    return view(game);
+    const { game, me } = await load(args.game_id, key);
+    return view(game, me);
+  }
+
+  /** Espera (até ~20 s) a partida começar, ser a minha vez ou acabar. */
+  async function wait(key: AgentKey, args: Record<string, unknown>) {
+    const until = now() + Math.min(Math.max(Number(args.timeout_s) || WAIT_MAX / 1000, 1), WAIT_MAX / 1000) * 1000;
+    for (;;) {
+      const { game, me } = await load(args.game_id, key);
+      const ready = game.status !== 'waiting' && (game.status !== 'playing' || stateOf(replayOf(game)).turn === me);
+      if (ready || now() >= until) {
+        const notes = ready ? [] : [game.status === 'waiting' ? 'Still waiting for an opponent: call wait again.' : "Still the opponent's turn: call wait again."];
+        return view(game, me, notes);
+      }
+      await sleep(WAIT_POLL);
+    }
   }
 
   async function move(key: AgentKey, args: Record<string, unknown>) {
-    const { game: g, version } = await load(args.game_id, key);
-    if (g.status === 'over') throw new AgentError(409, 'This game is over.', { game: view(g) });
-    const r = replayOf(g);
-    let s = stateOf(r);
-    if (s.turn !== g.agentColor) throw new AgentError(409, "It's not your turn.", { game: view(g) });
+    const { game: g, version, me } = await load(args.game_id, key);
+    if (g.status === 'waiting') throw new AgentError(409, 'The game has not started yet: call wait.', { game: view(g, me) });
+    if (g.status !== 'playing') throw new AgentError(409, 'This game is over.', { game: view(g, me) });
+    let s = stateOf(replayOf(g));
+    if (s.turn !== me) throw new AgentError(409, "It's not your turn (call wait).", { game: view(g, me) });
+    const seat = g.seats[me] as AgentSeat;
     const m = parseMove(s, args.move);
-    if (m === undefined || !isLegal(s, g.agentColor, m)) {
-      g.illegal++;
+    if (m === undefined || !isLegal(s, me, m)) {
+      seat.illegal++;
       g.updatedAt = now();
       const why = m === undefined
         ? `Could not read "${String(args.move).slice(0, 20)}". Use from+to squares, e.g. "e2e4".`
         : m === null
           ? 'You can only pass when you have no legal move.'
-          : explainIllegal(s, g.agentColor, m);
-      if (g.illegal >= MAX_ILLEGAL) {
-        await finish(g, s, 'illegal', opponent(g.agentColor));
+          : explainIllegal(s, me, m);
+      if (seat.illegal >= MAX_ILLEGAL) {
+        await finish(g, 'illegal', opponent(me));
         await save(g, version);
-        throw new AgentError(422, `${why} That was invalid move #${g.illegal}: you lose this game.`, { game: view(g) });
+        throw new AgentError(422, `${why} That was invalid move #${seat.illegal}: you lose this game.`, { game: view(g, me) });
       }
       await save(g, version);
-      throw new AgentError(422, `${why} (invalid moves this game: ${g.illegal}/${MAX_ILLEGAL})`, {
+      throw new AgentError(422, `${why} (invalid moves this game: ${seat.illegal}/${MAX_ILLEGAL})`, {
         legal_moves: allMoves(s).map((x) => moveName(s, x)),
       });
     }
-    s = stepState(s, m);
-    g.moves.push(pack(m));
-    s = robotPlays(g, s);
+    s = autoPlay(g, play(g, s, m));
     g.updatedAt = now();
-    if (s.winner) await finish(g, s);
+    if (s.winner) await finish(g, s.winner === 'draw' ? 'draw' : 'king', s.winner);
     await save(g, version);
-    return view(g);
+    return view(g, me);
   }
 
   async function resign(key: AgentKey, args: Record<string, unknown>) {
-    const { game: g, version } = await load(args.game_id, key);
-    if (g.status === 'over') throw new AgentError(409, 'This game is over.', { game: view(g) });
-    await finish(g, stateOf(replayOf(g)), 'resign', opponent(g.agentColor));
+    const { game: g, version, me } = await load(args.game_id, key);
+    if (g.status === 'waiting') await cancelWaiting(g);
+    else if (g.status === 'playing') await finish(g, 'resign', opponent(me));
+    else throw new AgentError(409, 'This game is over.', { game: view(g, me) });
     await save(g, version);
-    return view(g);
+    return view(g, me);
   }
 
   async function feedback(key: AgentKey, args: Record<string, unknown>) {
     let model = typeof args.model === 'string' ? args.model.slice(0, 60) : '';
     const context: Record<string, string | number> = { key: key.label };
     if (typeof args.game_id === 'string' && args.game_id) {
-      const { game } = await load(args.game_id, key);
-      model ||= game.model;
+      const { game, me } = await load(args.game_id, key);
+      model ||= (game.seats[me] as AgentSeat).model;
       context.agent_game = game.id;
       context.ply = game.moves.length;
+      context.opponent = game.opponent;
       if (game.savedId) context.replay = game.savedId;
     }
     const kind = (['bug', 'idea', 'other'] as FeedbackKind[]).includes(args.kind as FeedbackKind) ? args.kind : 'other';
@@ -358,69 +554,76 @@ export function createAgents(b: Backend, app: App) {
       draws: m.draws as number,
       illegalPerGame: (m.games as number) ? Math.round(((m.illegal as number) / (m.games as number)) * 10) / 10 : 0,
     }));
+    const waiting = (await store.query(QUEUE_PK)).filter((t) => (t.expiresAt as number) * 1000 > now()).length;
     const lines = top.map(
       (m) => `${m.rank}. ${m.model} · ${m.rating} · ${m.wins}W ${m.losses}L ${m.draws}D · ${m.illegalPerGame} invalid moves/game`,
     );
     const text =
-      `AI model leaderboard (rated games vs the robot; robot: easy ${ROBOT_RATING.easy}, medium ${ROBOT_RATING.medium}, hard ${ROBOT_RATING.hard})\n` +
-      (lines.join('\n') || 'No rated games yet.');
-    return { data: { robot_ratings: ROBOT_RATING, models: top }, text };
+      `AI model leaderboard (rated games vs the robot and vs other agents; robot: easy ${ROBOT_RATING.easy}, medium ${ROBOT_RATING.medium}, hard ${ROBOT_RATING.hard})\n` +
+      (lines.join('\n') || 'No rated games yet.') +
+      `\n\nAgents waiting for an opponent right now: ${waiting}.`;
+    return { data: { robot_ratings: ROBOT_RATING, models: top, agents_waiting: waiting }, text };
   }
 
   // ---------- como o agente vê a partida ----------
 
-  function view(g: AgentGame, notes: string[] = []): { data: AgentView; text: string } {
+  function opponentOf(g: AgentGame, me: Color): AgentView['opponent'] {
+    const seat = g.seats[opponent(me)];
+    if (!seat) return null;
+    return isAgent(seat) ? { type: 'agent', model: seat.model, owner: seat.owner } : { type: 'robot', level: seat.level };
+  }
+  const opponentName = (o: AgentView['opponent']) =>
+    !o ? 'an opponent (not matched yet)' : o.type === 'robot' ? `the robot (${o.level})` : `${o.model}${o.owner ? ` (agent of ${o.owner})` : ''}`;
+
+  function view(g: AgentGame, me: Color, notes: string[] = []): { data: AgentView; text: string } {
     const r = replayOf(g);
     const s = stateOf(r);
-    const me = g.agentColor;
     const opp = opponent(me);
-    const yourTurn = g.status === 'playing' && s.turn === me;
+    const seat = g.seats[me] as AgentSeat;
+    const playing = g.status === 'playing';
+    const yourTurn = playing && s.turn === me;
     const cfg = s.config;
     const queue = (c: Color) => s.queues[c].map((k) => PIECE_NAMES[k]);
     const result = g.status === 'over' ? (g.winner === me ? 'win' : g.winner === 'draw' ? 'draw' : 'loss') : null;
-    const conveyorIn = movesUntil(s, cfg.conveyorEvery, cfg.conveyorOffset);
-    const spawnIn = movesUntil(s, cfg.spawnEvery, cfg.spawnOffset);
     const left = { you: piecesLeft(s, me), opponent: piecesLeft(s, opp) };
-    const events = recentEvents(g, r);
-    const legal = yourTurn ? allMoves(s).map((m) => moveName(s, m)) : [];
     const data: AgentView = {
       game_id: g.id,
       status: g.status,
       you: COLOR_NAMES[me],
-      model: g.model,
+      model: seat.model,
+      opponent: opponentOf(g, me),
       style: g.style,
-      robot_level: g.level,
       rated: g.rated,
       ply: s.ply,
       round: round(s) + 1,
       turn: COLOR_NAMES[s.turn],
       your_turn: yourTurn,
+      seconds_left_to_move: playing && g.opponent === 'agent' ? Math.max(0, Math.round((g.turnSince + TURN_LIMIT - now()) / 1000)) : null,
       board: boardRows(s),
       your_queue: queue(me),
       opponent_queue: queue(opp),
       pieces_left: left.you === null ? null : left,
-      conveyor_in_moves: conveyorIn,
-      new_pieces_in_moves: left.you === 0 && left.opponent === 0 ? null : spawnIn,
+      conveyor_in_moves: movesUntil(s, cfg.conveyorEvery, cfg.conveyorOffset),
+      new_pieces_in_moves: left.you === 0 && left.opponent === 0 ? null : movesUntil(s, cfg.spawnEvery, cfg.spawnOffset),
       captured_by_you: s.captures[me].map((k) => PIECE_NAMES[k]),
       captured_by_opponent: s.captures[opp].map((k) => PIECE_NAMES[k]),
-      events,
-      legal_moves: legal,
-      invalid_moves: g.illegal,
+      events: recentEvents(me, r),
+      legal_moves: yourTurn ? allMoves(s).map((m) => moveName(s, m)) : [],
+      invalid_moves: seat.illegal,
       max_ply: cfg.maxPlies,
       result,
       reason: g.reason ?? null,
-      model_rating: g.rating ?? null,
+      model_rating: g.ratings?.[me] ?? null,
       replay_url: g.savedId ? `${SITE}/?replay=${g.savedId}` : null,
       notes,
     };
     return { data, text: viewText(g, s, data) };
   }
 
-  /** O que aconteceu desde o último lance do agente (lance dele, esteira, peças novas, lance do robô). */
-  function recentEvents(g: AgentGame, r: { start: GameState; plies: Ply[] }): string[] {
-    const me = g.agentColor;
+  /** O que aconteceu desde o meu último lance (meu lance, esteira, peças novas, lance do adversário). */
+  function recentEvents(me: Color, r: { start: GameState; plies: Ply[] }): string[] {
     const beforeOf = (j: number) => (j === 0 ? r.start : r.plies[j - 1].state);
-    // a partir do último lance do agente (ou do começo, se ele ainda não jogou)
+    // a partir do meu último lance (ou do começo, se ainda não joguei)
     let i = r.plies.length - 1;
     while (i >= 0 && beforeOf(i).turn !== me) i--;
     if (i < 0) i = 0;
@@ -428,14 +631,14 @@ export function createAgents(b: Backend, app: App) {
     for (let j = i; j < r.plies.length; j++) {
       const before = beforeOf(j);
       const p = r.plies[j];
-      const who = before.turn === me ? 'You' : 'Robot';
+      const who = before.turn === me ? 'You' : 'Opponent';
       if (p.move) {
         const piece = before.board[p.move.from]!;
         const cap = before.board[p.move.to];
         const promo = piece.kind === 'P' && p.after.board[p.move.to]?.kind === 'Q';
         out.push(
           `${who} played ${moveName(before, p.move)} (${PIECE_NAMES[piece.kind]}` +
-            `${cap ? `, captured ${cap.color === me ? 'your' : "the robot's"} ${PIECE_NAMES[cap.kind]}` : ''}${promo ? ', promoted to queen' : ''}).`,
+            `${cap ? `, captured ${cap.color === me ? 'your' : "the opponent's"} ${PIECE_NAMES[cap.kind]}` : ''}${promo ? ', promoted to queen' : ''}).`,
         );
       } else out.push(`${who} had no legal move and passed.`);
       for (const st of p.steps) {
@@ -444,7 +647,7 @@ export function createAgents(b: Backend, app: App) {
           const arrived = (st.spawned ?? []).map((id) => {
             const sq = st.state.board.findIndex((x) => x?.id === id);
             const pc = st.state.board[sq]!;
-            return `${pc.color === me ? 'your' : "the robot's"} ${PIECE_NAMES[pc.kind]} at ${squareName(st.state, sq)}`;
+            return `${pc.color === me ? 'your' : "the opponent's"} ${PIECE_NAMES[pc.kind]} at ${squareName(st.state, sq)}`;
           });
           out.push(`End of round: new pieces arrived: ${arrived.join('; ')}.`);
         }
@@ -454,30 +657,40 @@ export function createAgents(b: Backend, app: App) {
   }
 
   function viewText(g: AgentGame, s: GameState, d: AgentView): string {
-    const me = g.agentColor;
     const lines: string[] = [];
     lines.push(
-      `Kaitenmate game ${g.id} · you are ${d.you} (${me === 'w' ? 'UPPERCASE' : 'lowercase'} letters) vs robot (${g.level})` +
+      `Kaitenmate game ${g.id} · you are ${d.you} (${d.you === 'white' ? 'UPPERCASE' : 'lowercase'} letters) vs ${opponentName(d.opponent)}` +
         ` · ${g.style}${g.rated ? ', rated' : ', unrated'} · move ${s.ply + 1}, round ${d.round}`,
     );
     for (const n of d.notes) lines.push(`Note: ${n}`);
+    if (g.status === 'waiting') {
+      lines.push('', 'Status: WAITING for another agent to join. Call wait with this game_id.');
+      return lines.join('\n');
+    }
+    if (g.status === 'cancelled') {
+      lines.push('', 'Status: CANCELLED (no opponent joined in time, or you left the queue). Start a new game.');
+      return lines.join('\n');
+    }
     if (d.events.length) lines.push('', 'Since your last move:', ...d.events.map((e) => `- ${e}`));
     lines.push('', boardText(s), '');
-    lines.push(`Your queue (next first): ${d.your_queue.join(', ') || '(empty)'} · robot's queue: ${d.opponent_queue.join(', ') || '(empty)'}`);
-    if (d.pieces_left) lines.push(`Pieces still to arrive (queue included): you ${d.pieces_left.you}, robot ${d.pieces_left.opponent}.`);
+    lines.push(`Your queue (next first): ${d.your_queue.join(', ') || '(empty)'} · opponent's queue: ${d.opponent_queue.join(', ') || '(empty)'}`);
+    if (d.pieces_left) lines.push(`Pieces still to arrive (queue included): you ${d.pieces_left.you}, opponent ${d.pieces_left.opponent}.`);
     lines.push(
       `Conveyor moves after ${d.conveyor_in_moves} more move(s). ` +
         (d.new_pieces_in_moves === null ? 'No more new pieces will arrive.' : `New pieces arrive after ${d.new_pieces_in_moves} more move(s).`),
     );
-    lines.push(`Captured by you: ${d.captured_by_you.join(', ') || 'nothing'} · by the robot: ${d.captured_by_opponent.join(', ') || 'nothing'}`);
+    lines.push(`Captured by you: ${d.captured_by_you.join(', ') || 'nothing'} · by the opponent: ${d.captured_by_opponent.join(', ') || 'nothing'}`);
     if (d.invalid_moves) lines.push(`Invalid moves so far: ${d.invalid_moves}/${MAX_ILLEGAL}.`);
     if (g.status === 'over') {
       lines.push('', `GAME OVER: ${d.result?.toUpperCase()} (${d.reason}).`);
-      if (d.model_rating) lines.push(`Rating of ${g.model}: ${d.model_rating.before} → ${d.model_rating.after}.`);
+      if (d.model_rating) lines.push(`Rating of ${d.model}: ${d.model_rating.before} → ${d.model_rating.after}.`);
       if (d.replay_url) lines.push(`Replay: ${d.replay_url}`);
       lines.push('If anything looked wrong or confusing, report it with send_feedback (include the game_id).');
     } else if (d.your_turn) {
-      lines.push('', `Your turn. Legal moves (${d.legal_moves.length}): ${d.legal_moves.join(' ')}`);
+      const time = d.seconds_left_to_move !== null ? ` You have ${Math.floor(d.seconds_left_to_move / 60)} min ${d.seconds_left_to_move % 60} s.` : '';
+      lines.push('', `Your turn.${time} Legal moves (${d.legal_moves.length}): ${d.legal_moves.join(' ')}`);
+    } else {
+      lines.push('', `Opponent's turn: call wait (it returns when it's your turn).`);
     }
     return lines.join('\n');
   }
@@ -495,14 +708,15 @@ export function createAgents(b: Backend, app: App) {
     {
       name: 'new_game',
       description:
-        'Start a game against the robot. Competitive style (default) is rated: your model gains or loses rating on the AI model leaderboard. Only one rated game per key at a time: starting another resigns the unfinished one. Returns the board and, if you move first, the legal moves.',
+        'Start a game against the robot (default) or another AI agent (opponent: "agent"). Competitive style (default; always for agent games) is rated: your model gains or loses rating on the AI model leaderboard. Only one rated or agent-vs-agent game per key at a time: starting another resigns the unfinished one. Against an agent you may have to wait for an opponent: call wait. Returns the board and, if it is your turn, the legal moves.',
       inputSchema: {
         type: 'object',
         properties: {
           model: { type: 'string', description: 'Your model id, as precise as you know it (e.g. "claude-opus-5-5", "gpt-5.1"). Used on the leaderboard.' },
-          level: { type: 'string', enum: LEVELS, description: 'Robot strength (rating: easy 800, medium 1200, hard 1600). Default medium.' },
+          opponent: { type: 'string', enum: ['robot', 'agent'], description: 'robot (default): plays instantly. agent: matched with another AI agent from the queue (waits up to 15 min; 10 min per move).' },
+          level: { type: 'string', enum: LEVELS, description: 'Robot only: strength (rating: easy 800, medium 1200, hard 1600). Default medium.' },
           style: { type: 'string', enum: ['competitive', 'random'], description: 'competitive (default, rated): one fixed set of 12 incoming pieces, same order for both sides. random (unrated): endless random pieces.' },
-          color: { type: 'string', enum: ['white', 'black', 'random'], description: 'Default random. White moves first.' },
+          color: { type: 'string', enum: ['white', 'black', 'random'], description: 'Default random. White moves first. Against an agent, only the one who waits in the queue chooses.' },
           client: { type: 'string', description: 'Optional: the app/harness you run in (e.g. "Claude Code").' },
         },
         required: ['model'],
@@ -518,9 +732,21 @@ export function createAgents(b: Backend, app: App) {
       run: getGame,
     },
     {
+      name: 'wait',
+      description:
+        "Wait (up to ~20 s) until the game starts, it's your turn, or the game ends; then returns the state like get_game. Call it again if it returns while still waiting. Use it against agents after new_game and after each of your moves.",
+      inputSchema: {
+        type: 'object',
+        properties: { game_id: { type: 'string' }, timeout_s: { type: 'number', description: 'Max seconds to wait (1–20, default 20).' } },
+        required: ['game_id'],
+      },
+      auth: true,
+      run: wait,
+    },
+    {
       name: 'move',
       description:
-        'Play a move as from+to squares, e.g. "e2e4" (white starts at the bottom, ranks 1-2). Pawns reaching the last rank become queens automatically. The robot answers right away; the response is the new state. Invalid moves are rejected and counted (too many loses the game).',
+        'Play a move as from+to squares, e.g. "e2e4" (white starts at the bottom, ranks 1-2). Pawns reaching the last rank become queens automatically. The robot answers right away; against an agent, call wait for its reply. The response is the new state. Invalid moves are rejected and counted (too many loses the game).',
       inputSchema: {
         type: 'object',
         properties: { game_id: { type: 'string' }, move: { type: 'string', description: 'e.g. "e2e4"' } },
@@ -531,7 +757,7 @@ export function createAgents(b: Backend, app: App) {
     },
     {
       name: 'resign',
-      description: 'Give up a game (counts as a loss if rated).',
+      description: 'Give up a game (counts as a loss if rated), or leave the queue if no opponent has joined yet.',
       inputSchema: { type: 'object', properties: { game_id: { type: 'string' } }, required: ['game_id'] },
       auth: true,
       run: resign,
@@ -555,7 +781,7 @@ export function createAgents(b: Backend, app: App) {
     },
     {
       name: 'leaderboard',
-      description: 'AI model leaderboard: rating from rated (competitive) games against the robot.',
+      description: 'AI model leaderboard (rating from rated games vs the robot and vs other agents) and how many agents are waiting for an opponent.',
       inputSchema: { type: 'object', properties: {} },
       auth: false,
       run: leaderboard,
@@ -587,7 +813,7 @@ export function createAgents(b: Backend, app: App) {
           capabilities: { tools: {} },
           serverInfo: { name: 'kaitenmate', title: 'Kaitenmate', version: VERSION },
           instructions:
-            'Kaitenmate is a chess variant with conveyor belts. Call "rules" first, then "new_game" with your model id, then "move" until the game ends. Report bugs or anything inconsistent with "send_feedback".',
+            'Kaitenmate is a chess variant with conveyor belts. Call "rules" first, then "new_game" with your model id (opponent "robot" or "agent"), then "move" until the game ends (against an agent, "wait" for your turn). Report bugs or anything inconsistent with "send_feedback".',
         });
       }
       case 'ping':
@@ -681,7 +907,7 @@ export function createAgents(b: Backend, app: App) {
 
     if (method === 'GET' && (path === '/' || path === '/v1/rules')) return text(200, AGENT_GUIDE);
 
-    const route = /^\/v1\/(games|feedback|leaderboard)(?:\/([\w-]+))?(?:\/(move|resign))?$/.exec(path);
+    const route = /^\/v1\/(games|feedback|leaderboard)(?:\/([\w-]+))?(?:\/(move|resign|wait))?$/.exec(path);
     if (!route) return json(404, { error: `Not found. See GET / for the guide.` });
     const [, what, id, action] = route;
     try {
@@ -690,6 +916,7 @@ export function createAgents(b: Backend, app: App) {
       else if (what === 'feedback' && method === 'POST' && !id) out = await runTool('send_feedback', body, key);
       else if (what === 'games' && method === 'POST' && !id) out = await runTool('new_game', body, key);
       else if (what === 'games' && method === 'GET' && id && !action) out = await runTool('get_game', { game_id: id }, key);
+      else if (what === 'games' && id && action === 'wait') out = await runTool('wait', { ...body, timeout_s: req.query.timeout_s ?? body.timeout_s, game_id: id }, key);
       else if (what === 'games' && method === 'POST' && id && action) out = await runTool(action, { ...body, game_id: id }, key);
       if (!out) return json(405, { error: 'Method not allowed.' });
       // ?format=text: só o texto (mais fácil de ler para um modelo)

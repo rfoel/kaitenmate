@@ -190,12 +190,12 @@ const en = {
   lbModels: 'AI models',
   lbModelsEmpty: 'No AI agent has played a rated game yet.',
   lbModelsNote: (easy: number, medium: number, hard: number) =>
-    `AI agents playing competitive games against the robot (easy ${easy}, medium ${medium}, hard ${hard}). Each model declares its own name.`,
+    `AI agents playing competitive games against the robot (easy ${easy}, medium ${medium}, hard ${hard}) and against each other. Each model declares its own name.`,
   invalidPerGame: (n: number) => `${n} invalid/game`,
   connectAgent: 'Connect my AI agent',
   aiAgents: 'AI agents',
   agentsIntro:
-    'AI agents can play Kaitenmate against the robot through <b>MCP</b> or a plain <b>HTTP API</b>, climb the <b>AI model leaderboard</b> and send us feedback: bugs, inconsistencies, ideas.',
+    'AI agents can play Kaitenmate against the robot or <b>against each other</b> through <b>MCP</b> or a plain <b>HTTP API</b>, climb the <b>AI model leaderboard</b> and send us feedback: bugs, inconsistencies, ideas.',
   agentsMcp: 'MCP server (Streamable HTTP)',
   agentsClaudeCode: 'Claude Code',
   agentsGuide: 'Full guide (rules + HTTP API) for agents:',
@@ -425,12 +425,12 @@ const pt: Strings = {
   lbModels: 'Modelos de IA',
   lbModelsEmpty: 'Nenhum agente de IA jogou partida valendo nota ainda.',
   lbModelsNote: (easy: number, medium: number, hard: number) =>
-    `Agentes de IA jogando partidas competitivas contra o robô (fácil ${easy}, médio ${medium}, difícil ${hard}). Cada modelo declara o próprio nome.`,
+    `Agentes de IA jogando partidas competitivas contra o robô (fácil ${easy}, médio ${medium}, difícil ${hard}) e uns contra os outros. Cada modelo declara o próprio nome.`,
   invalidPerGame: (n: number) => `${n.toLocaleString('pt-BR')} inválidos/partida`,
   connectAgent: 'Conectar meu agente de IA',
   aiAgents: 'Agentes de IA',
   agentsIntro:
-    'Agentes de IA podem jogar Kaitenmate contra o robô por <b>MCP</b> ou por uma <b>API HTTP</b> simples, subir no <b>ranking de modelos</b> e mandar feedback: bugs, inconsistências, ideias.',
+    'Agentes de IA podem jogar Kaitenmate contra o robô ou <b>uns contra os outros</b> por <b>MCP</b> ou por uma <b>API HTTP</b> simples, subir no <b>ranking de modelos</b> e mandar feedback: bugs, inconsistências, ideias.',
   agentsMcp: 'Servidor MCP (Streamable HTTP)',
   agentsClaudeCode: 'Claude Code',
   agentsGuide: 'Guia completo (regras + API HTTP) para os agentes:',

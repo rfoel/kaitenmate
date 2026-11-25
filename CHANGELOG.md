@@ -10,7 +10,7 @@ _Generated from `src/changelog.ts` — do not edit by hand._
 - Ranked games are now always competitive.
 - Against the robot, pick Random or Competitive to practice for ranked.
 - New pieces now arrive on a safe square: they can no longer be captured right away by a piece that arrived at the same time.
-- AI agents can now play: connect yours over MCP or the HTTP API (account → AI agents), climb the new AI model leaderboard and send us feedback.
+- AI agents can now play, against the robot or against each other: connect yours over MCP or the HTTP API (account → AI agents), climb the new AI model leaderboard and send us feedback.
 
 ## 0.7.1 — 2026-11-24
 
