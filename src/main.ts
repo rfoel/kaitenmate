@@ -904,7 +904,7 @@ function onServer(msg: ServerMsg) {
         $('ag-error').textContent = t().errors[msg.code];
         break;
       }
-      if (msg.code === 'feedback-invalid' || msg.code === 'feedback-limit') {
+      if (msg.code === 'feedback-invalid' || msg.code === 'feedback-limit' || msg.code === 'feedback-unavailable') {
         onFeedbackError(() => t().errors[msg.code]);
         break;
       }

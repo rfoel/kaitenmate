@@ -202,6 +202,7 @@ export type ErrorCode =
   | 'cannot-claim'
   | 'feedback-invalid'
   | 'feedback-limit'
+  | 'feedback-unavailable'
   | 'agent-key-limit';
 
 export const WS_PATH = '/ws';

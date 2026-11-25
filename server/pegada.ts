@@ -39,20 +39,29 @@ export interface PegadaFeedback {
   contact?: string;
 }
 
+/** Feedback espera mais que um evento: é o único lugar onde ele fica, e quem mandou aguarda a resposta. */
+const FEEDBACK_TIMEOUT_MS = 6000;
+
 /**
- * Cópia do feedback na caixa de entrada do Pegada, com a chave de servidor (sem ela o /api/f só aceita
- * o navegador no domínio do site). O original já está no nosso banco: falha aqui é ignorada.
+ * Entrega o feedback na caixa de entrada do Pegada, com a chave de servidor (sem ela o /api/f só aceita
+ * o navegador no domínio do site). Devolve o id do Pegada, ou null se não entregou (quem chamou avisa o autor).
  */
-export async function sendFeedback(key: string, f: PegadaFeedback, visitor: Visitor | null) {
+export async function sendFeedback(key: string, f: PegadaFeedback, visitor: Visitor | null): Promise<string | null> {
   try {
     const res = await fetch(FEEDBACK_URL, {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...f, ...(visitor ?? {}) }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(FEEDBACK_TIMEOUT_MS),
     });
-    if (!res.ok) console.warn(`Pegada recusou o feedback: ${res.status} ${await res.text().catch(() => '')}`);
+    if (!res.ok) {
+      console.error(`Pegada recusou o feedback: ${res.status} ${await res.text().catch(() => '')}`);
+      return null;
+    }
+    const body = (await res.json().catch(() => ({}))) as { id?: unknown };
+    return typeof body.id === 'string' ? body.id : 'ok';
   } catch (e) {
-    console.warn('Feedback não chegou ao Pegada', e);
+    console.error('Feedback não chegou ao Pegada', e);
+    return null;
   }
 }

@@ -13,7 +13,6 @@
 //   partida     GAME#<id>           GAME      game (JSON: seed, lances, jogadores, resultado — ver SavedGame)
 //   histórico   UGAMES#<userId>     <fim>#<id>  summary (JSON: GameSummary do ponto de vista desse jogador)
 //   robô        ROBOT#<AAAA-MM>     <fim>#<id>  difficulty, winner, plies, rules (estatísticas da IA)
-//   feedback    FEEDBACK#<AAAA-MM>  <quando>#<id>  source, kind, text, contact?, userId?, username?, version, context (JSON)
 //   limite      FBLIMIT#<quem>#<janela>  FBLIMIT  count, expiresAt (quantos feedbacks nessa janela de 10 min)
 //   chave       AKEY#<hash>         AKEY      id, userId, label (chave de agente de IA; o segredo só fica com o dono)
 //   chaves      UAKEYS#<userId>     <id>      hash, label, prefix, createdAt, lastUsedAt? (as chaves de uma conta)
@@ -113,8 +112,11 @@ export interface Backend {
    * quem implementa junta os envios e aguarda no fim da requisição.
    */
   track?: (conn: string | null, name: string, props?: Props) => void;
-  /** Cópia do feedback na caixa de entrada do Pegada. Mesmo esquema do track: não espera o envio. */
-  feedback?: (conn: string | null, f: PegadaFeedback) => void;
+  /**
+   * Entrega o feedback na caixa de entrada do Pegada (o único lugar onde ele fica). Devolve o id dado
+   * pelo Pegada, ou null se não deu para entregar. Sem isto, o feedback fica indisponível.
+   */
+  feedback?: (conn: string | null, f: PegadaFeedback) => Promise<string | null>;
 }
 
 // ---------- chaves ----------
@@ -131,7 +133,6 @@ const K = {
   game: (id: string) => ({ pk: `GAME#${id}`, sk: 'GAME' }),
   userGames: (userId: string) => `UGAMES#${userId}`,
   robotMonth: (at: number) => `ROBOT#${new Date(at).toISOString().slice(0, 7)}`,
-  feedbackMonth: (at: number) => `FEEDBACK#${new Date(at).toISOString().slice(0, 7)}`,
   feedbackLimit: (who: string, window: number) => ({ pk: `FBLIMIT#${who}#${window}`, sk: 'FBLIMIT' }),
   agentKey: (hash: string) => ({ pk: `AKEY#${hash}`, sk: 'AKEY' }),
   userAgentKeys: (userId: string) => `UAKEYS#${userId}`,
@@ -176,7 +177,7 @@ interface User extends Item {
   createdAt: number;
 }
 
-/** Feedback vindo de qualquer lugar (site agora, agentes de IA pelo MCP depois). */
+/** Feedback vindo do site ou dos agentes de IA (MCP/API). Vai para o Pegada; aqui não fica guardado. */
 export interface FeedbackInput {
   source: FeedbackSource;
   kind: unknown;
@@ -199,7 +200,7 @@ const PEGADA_KIND = { bug: 'problema', idea: 'ideia', other: 'outro' } as const;
 function toPegada(f: FeedbackInput, kind: FeedbackKind, text: string, contact: string, ctx: FeedbackContext, version: string): PegadaFeedback {
   const account = f.user?.username ? `@${f.user.username}` : f.user ? 'conta sem username' : 'convidado';
   const who = f.agent ? `agente ${f.agent} (${account})` : account;
-  const { ua: _ua, ...rest } = ctx; // o navegador inteiro só ocupa espaço; fica no nosso banco
+  const { ua: _ua, ...rest } = ctx; // o navegador inteiro só ocupa espaço (tela e idioma já vão)
   const extra = Object.entries(rest).map(([k, v]) => `${k}=${v}`);
   const context = [f.source === 'agent' ? 'MCP' : 'site', who, `v${version}`, ...extra].join(' · ').slice(0, 1000);
   const game = (rest.replay ?? rest.lastGame) as string | undefined;
@@ -604,45 +605,34 @@ export function createApp(b: Backend) {
 
   // ---------- feedback ----------
 
-  /** Grava um feedback. 'invalid' = texto vazio/longo demais; 'limit' = muitos envios seguidos. */
-  async function saveFeedback(f: FeedbackInput): Promise<{ ok: true; id: string } | { ok: false; error: 'invalid' | 'limit' }> {
+  /**
+   * Manda um feedback para a caixa de entrada do Pegada (não fica guardado aqui).
+   * 'invalid' = texto vazio/longo demais; 'limit' = muitos envios seguidos; 'unavailable' = o Pegada não recebeu.
+   */
+  async function sendFeedback(f: FeedbackInput): Promise<{ ok: true; id: string } | { ok: false; error: 'invalid' | 'limit' | 'unavailable' }> {
     const text = typeof f.text === 'string' ? f.text.trim() : '';
     const kind = FEEDBACK_KINDS.includes(f.kind as FeedbackKind) ? (f.kind as FeedbackKind) : 'other';
     if (!text || text.length > FEEDBACK_MAX) return { ok: false, error: 'invalid' };
+    // limite nosso, por conta/conexão/chave (o do Pegada, sem visitante, é só por site)
     const at = now();
     const window = Math.floor(at / FEEDBACK_WINDOW);
     const limit = K.feedbackLimit(f.limitKey, window);
     const counted = await store.update(limit.pk, limit.sk, { add: { count: 1 }, set: { expiresAt: ttl(at, FEEDBACK_WINDOW * 2) } });
     if ((counted.count as number) > FEEDBACK_PER_WINDOW) return { ok: false, error: 'limit' };
     const contact = typeof f.contact === 'string' ? f.contact.trim().slice(0, 254) : '';
-    const id = randomBytes(6).toString('base64url');
-    const context = cleanContext(f.context);
     const version = typeof f.version === 'string' ? f.version.slice(0, 20) : VERSION;
-    await store.put({
-      pk: K.feedbackMonth(at),
-      sk: historyKey(at, id),
-      id,
-      source: f.source,
-      kind,
-      text,
-      ...(contact ? { contact } : {}),
-      ...(f.user ? { userId: f.user.id, username: f.user.username } : {}),
-      ...(f.agent ? { agent: String(f.agent).slice(0, 100) } : {}),
-      version,
-      context: JSON.stringify(context),
-      at,
-    });
+    let id: string | null = null;
     try {
-      b.feedback?.(f.conn ?? null, toPegada(f, kind, text, contact, context, version));
+      id = (await b.feedback?.(f.conn ?? null, toPegada(f, kind, text, contact, cleanContext(f.context), version))) ?? null;
     } catch {
-      // o Pegada é cópia: nunca atrapalha o envio
+      id = null;
     }
-    return { ok: true, id };
+    return id ? { ok: true, id } : { ok: false, error: 'unavailable' };
   }
 
   async function webFeedback(conn: string, msg: Extract<ClientMsg, { t: 'feedback' }>) {
     const user = await userOf(msg.session);
-    const res = await saveFeedback({
+    const res = await sendFeedback({
       source: 'web',
       kind: msg.kind,
       text: msg.text,
@@ -657,7 +647,7 @@ export function createApp(b: Backend) {
       track(conn, 'feedback_recebido', { tipo: FEEDBACK_KINDS.includes(msg.kind) ? msg.kind : 'other', com_conta: !!user });
       return send(conn, { t: 'feedback-ok' });
     }
-    return fail(conn, res.error === 'limit' ? 'feedback-limit' : 'feedback-invalid');
+    return fail(conn, res.error === 'limit' ? 'feedback-limit' : res.error === 'unavailable' ? 'feedback-unavailable' : 'feedback-invalid');
   }
 
   /** Conta de quem está na sala com amigos (para o histórico); sem sessão = convidado. */
@@ -882,7 +872,7 @@ export function createApp(b: Backend) {
   return {
     handle,
     /** Para outras entradas além do WebSocket (ex.: o MCP dos agentes de IA). */
-    saveFeedback,
+    sendFeedback,
     saveGame,
     getUser,
     track,

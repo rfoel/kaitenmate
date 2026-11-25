@@ -131,6 +131,7 @@ const en = {
     'cannot-claim': "You can't claim the win yet.",
     'feedback-invalid': 'Write something first (up to 4000 characters).',
     'feedback-limit': "You've sent a lot of feedback in a row. Try again in a few minutes.",
+    'feedback-unavailable': "Couldn't send your feedback right now. Try again in a few minutes.",
     'agent-key-limit': 'You already have 5 agent keys. Revoke one to create another.',
   } as Record<ErrorCode, string>,
 
@@ -391,6 +392,7 @@ const pt: Strings = {
     'cannot-claim': 'Ainda não dá para pegar a vitória.',
     'feedback-invalid': 'Escreva alguma coisa antes (até 4000 caracteres).',
     'feedback-limit': 'Você mandou muitos feedbacks seguidos. Tente de novo em alguns minutos.',
+    'feedback-unavailable': 'Não deu para enviar seu feedback agora. Tente de novo em alguns minutos.',
     'agent-key-limit': 'Você já tem 5 chaves de agente. Revogue uma para criar outra.',
   },
 

@@ -14,6 +14,7 @@ import { createApp } from './app';
 import { createAgents } from './agents';
 import { MemoryStore } from './memory-store';
 import { consoleMailer } from './email';
+import type { PegadaFeedback } from './pegada';
 
 const PORT = Number(process.env.PORT) || 8787;
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -34,6 +35,11 @@ const backend = {
   mailer: consoleMailer,
   deliver,
   devCodes: process.env.DEV_LOGIN_CODES === '1',
+  // em produção o feedback vai para o Pegada; aqui só aparece no terminal
+  feedback: async (_conn: string | null, f: PegadaFeedback) => {
+    console.log(`[feedback ${f.kind}] ${f.context}\n${f.message}`);
+    return 'local';
+  },
 };
 const app = createApp(backend);
 const agents = createAgents(backend, app);

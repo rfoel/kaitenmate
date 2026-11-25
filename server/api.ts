@@ -20,10 +20,8 @@ const backend = {
   track: (_conn: string | null, name: string, props: Props = {}) => {
     if (pegadaKey) pending.push(sendEvent(pegadaKey, name, props, null).catch(() => {}));
   },
-  // feedback dos agentes (MCP): só chega ao Pegada por aqui, com a chave de servidor
-  feedback: (_conn: string | null, f: PegadaFeedback) => {
-    if (pegadaKey) pending.push(sendFeedback(pegadaKey, f, null).catch(() => {}));
-  },
+  // feedback dos agentes (MCP/API): vai para o Pegada com a chave de servidor; aguarda para responder ao agente
+  feedback: async (_conn: string | null, f: PegadaFeedback) => (pegadaKey ? sendFeedback(pegadaKey, f, null) : null),
 };
 const agents = createAgents(backend, createApp(backend));
 

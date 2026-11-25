@@ -48,9 +48,10 @@ function track(conn: string | null, name: string, props: Props = {}) {
   pending.push((async () => sendEvent(pegadaKey, name, props, await visitorOf(conn)))().catch(() => {}));
 }
 
-function feedback(conn: string | null, f: PegadaFeedback) {
-  if (!pegadaKey) return;
-  pending.push((async () => sendFeedback(pegadaKey, f, await visitorOf(conn)))().catch(() => {}));
+/** O feedback só existe no Pegada: aguarda a entrega para responder ao jogador (sem chave, indisponível). */
+async function feedback(conn: string | null, f: PegadaFeedback): Promise<string | null> {
+  if (!pegadaKey) return null;
+  return sendFeedback(pegadaKey, f, await visitorOf(conn).catch(() => null));
 }
 
 async function flush() {

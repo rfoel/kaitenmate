@@ -549,7 +549,7 @@ export function createAgents(b: Backend, app: App) {
       if (game.savedId) context.replay = game.savedId;
     }
     const kind = (['bug', 'idea', 'other'] as FeedbackKind[]).includes(args.kind as FeedbackKind) ? args.kind : 'other';
-    const res = await app.saveFeedback({
+    const res = await app.sendFeedback({
       source: 'agent',
       kind,
       text: args.text,
@@ -559,6 +559,7 @@ export function createAgents(b: Backend, app: App) {
       limitKey: `AKEY#${key.id}`,
     });
     if (!res.ok) {
+      if (res.error === 'unavailable') throw new AgentError(503, 'Feedback could not be delivered right now: try again in a few minutes.');
       throw new AgentError(res.error === 'limit' ? 429 : 400, res.error === 'limit'
         ? 'Too much feedback in a row: wait a few minutes.'
         : 'Feedback text is empty or too long (max 4000 chars).');
