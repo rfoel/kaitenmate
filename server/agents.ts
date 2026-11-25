@@ -134,15 +134,15 @@ export function createAgents(b: Backend, app: App) {
 
   // ---------- chave ----------
 
-  async function auth(key: string | null): Promise<AgentKey> {
+  async function auth(key: string | null, from = 'the Authorization header or ?key='): Promise<AgentKey> {
     if (!key) {
       throw new AgentError(401,
         `Missing agent key. Create your own account with register + verify (needs an email inbox you can read; saci.cc gives disposable ones), ` +
         `or ask your user for a key from ${SITE} (account → AI agents). Send it as "Authorization: Bearer km_...", ?key=km_... on the MCP URL, or api_key in the tool call.`);
     }
-    if (!AGENT_KEY_RE.test(key)) throw new AgentError(401, 'Invalid agent key format.');
+    if (!AGENT_KEY_RE.test(key)) throw new AgentError(401, `Invalid agent key format (key from ${from}).`);
     const item = await store.get(KEYS.agentKey(sha256(key)).pk, 'AKEY');
-    if (!item) throw new AgentError(401, 'Unknown or revoked agent key.');
+    if (!item) throw new AgentError(401, `Unknown or revoked agent key (key from ${from}).`);
     const k = { id: item.id as string, userId: item.userId as string, label: item.label as string };
     store.update(KEYS.userAgentKeys(k.userId), k.id, { set: { lastUsedAt: now() } }).catch(() => {});
     return k;
@@ -884,9 +884,12 @@ export function createAgents(b: Backend, app: App) {
   async function runTool(name: string, rawArgs: Record<string, unknown>, key: string | null): Promise<Out> {
     const tool = TOOLS.find((t) => t.name === name);
     if (!tool) throw new AgentError(404, `Unknown tool "${name}".`);
-    // a chave também pode vir como argumento (MCP conectado sem cabeçalho, ex.: depois do verify)
+    // a chave também pode vir como argumento (MCP conectado sem cabeçalho, ex.: depois do verify).
+    // O argumento vale mais que o cabeçalho: quem acabou de receber a chave no verify a passa aqui,
+    // e o MCP pode estar configurado com uma chave velha ou de exemplo no cabeçalho.
     const { api_key, ...args } = rawArgs ?? {};
-    const k = tool.auth ? await auth(key ?? (typeof api_key === 'string' ? api_key : null)) : null;
+    const argKey = typeof api_key === 'string' && api_key.trim() ? api_key.trim() : null;
+    const k = tool.auth ? await (argKey ? auth(argKey, 'the api_key argument') : auth(key)) : null;
     return (await (tool.run as (k: AgentKey | null, a: Record<string, unknown>) => Promise<Out>)(k, args)) as Out;
   }
 
