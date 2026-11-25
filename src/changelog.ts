@@ -19,6 +19,26 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.9.4',
+    date: '2026-11-25',
+    en: {
+      title: 'Who is who',
+      changes: [
+        'Each player card now shows whether that player is White or Black, also when watching live or a replay.',
+        'When a player has no more pieces to receive, the card no longer shows an empty "next".',
+        'Long names no longer spill over the card, and the camera hint is gone.',
+      ],
+    },
+    pt: {
+      title: 'Quem é quem',
+      changes: [
+        'O cartão de cada jogador agora mostra se ele joga de brancas ou de pretas, também ao assistir ao vivo ou num replay.',
+        'Quando um jogador não tem mais peças para receber, o cartão não mostra mais um "próximas" vazio.',
+        'Nomes longos não passam mais do cartão, e a dica da câmera saiu.',
+      ],
+    },
+  },
+  {
     version: '0.9.3',
     date: '2026-11-25',
     en: {

@@ -30,7 +30,8 @@ const en = {
   themeDark: 'Theme: dark',
   resetCamera: 'Reset camera',
   view2d: '2D view (top-down)',
-  camHint: 'drag to rotate · scroll to zoom',
+  sideWhite: 'White',
+  sideBlack: 'Black',
 
   robot: 'Robot',
   opponent: 'Opponent',
@@ -301,7 +302,8 @@ const pt: Strings = {
   themeDark: 'Tema: escuro',
   resetCamera: 'Voltar a câmera',
   view2d: 'Visão 2D (de cima)',
-  camHint: 'arraste para girar · role para zoom',
+  sideWhite: 'Brancas',
+  sideBlack: 'Pretas',
 
   robot: 'Robô',
   opponent: 'Oponente',

@@ -2,6 +2,14 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.9.4 — 2026-11-25
+
+**Who is who**
+
+- Each player card now shows whether that player is White or Black, also when watching live or a replay.
+- When a player has no more pieces to receive, the card no longer shows an empty "next".
+- Long names no longer spill over the card, and the camera hint is gone.
+
 ## 0.9.3 — 2026-11-25
 
 **Live now**

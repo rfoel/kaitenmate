@@ -379,10 +379,6 @@ window.addEventListener('resize', updateInsets);
 renderView2d();
 updateInsets();
 document.documentElement.classList.toggle('hud-hidden', hudHidden);
-// a dica some depois que a pessoa gira a câmera pela primeira vez
-$('stage').addEventListener('pointermove', (e) => {
-  if (e.buttons) $('cam-hint').classList.add('gone');
-});
 
 // ---------- render ----------
 
@@ -478,6 +474,10 @@ function render(syncMode: SyncMode | null = null, spawned: number[] = []) {
   const waitingForGame = mode === 'online' && onlinePhase !== 'playing';
   for (const [who, c] of [['me', myColor], ['opp', opp]] as const) {
     renderQueue(who, c);
+    // com que cor joga (na live e no replay é o único jeito de saber quem é quem)
+    const side = $(`side-${who}`);
+    side.textContent = c === 'w' ? t().sideWhite : t().sideBlack;
+    side.className = `side-tag ${c}`;
     $(`card-${who}`).classList.toggle('turn', !waitingForGame && !s.winner && s.turn === c);
     $(`stat-${who}`).textContent = String(s.board.filter((p) => p?.color === c).length);
     // pratinhos: peças que este jogador capturou (o prato tem a cor de quem perdeu a peça)
@@ -517,7 +517,8 @@ function renderQueue(who: 'me' | 'opp', c: Color) {
   if (key === prevQueues[who] && box.childElementCount) return;
   const changed = prevQueues[who]?.[0] === c && prevQueues[who]?.endsWith(getLang());
   prevQueues[who] = key;
-  box.innerHTML = `<span class="queue-label">${t().next}</span>`;
+  // fila vazia (competitivo, as peças acabaram): nem o rótulo "próximas"
+  box.innerHTML = q.length ? `<span class="queue-label">${t().next}</span>` : '';
   q.forEach((k, i) => {
     const el = document.createElement('div');
     el.className = `token ${c}${i === 0 ? ' next' : ''}${changed && i === q.length - 1 ? ' fresh' : ''}`;
