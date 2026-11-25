@@ -29,6 +29,7 @@ const en = {
   themeLight: 'Theme: light',
   themeDark: 'Theme: dark',
   resetCamera: 'Reset camera',
+  view2d: '2D view (top-down)',
   camHint: 'drag to rotate · scroll to zoom',
 
   robot: 'Robot',
@@ -289,6 +290,7 @@ const pt: Strings = {
   themeLight: 'Tema: claro',
   themeDark: 'Tema: escuro',
   resetCamera: 'Voltar a câmera',
+  view2d: 'Visão 2D (de cima)',
   camHint: 'arraste para girar · role para zoom',
 
   robot: 'Robô',

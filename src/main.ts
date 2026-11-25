@@ -348,10 +348,17 @@ $('btn-camera').addEventListener('click', () => board.resetCamera());
 // o tabuleiro é enquadrado no espaço que a interface deixa livre
 /** Largura da coluna dos cartões dos jogadores no desktop (cartão de 320px + margem e folga). */
 const CARDS_W = 344;
+// visão 2D (de cima, peças deitadas): sempre no celular; no computador é uma escolha que fica salva
+const VIEW_2D_KEY = 'kaitenmate:2d';
+let view2d = localStorage.getItem(VIEW_2D_KEY) === '1';
+function renderView2d() {
+  $('btn-2d').classList.toggle('active', view2d);
+  $('btn-2d').setAttribute('aria-pressed', String(view2d));
+}
 function updateInsets() {
   const desktop = matchMedia('(min-width: 901px)').matches;
   const side = document.querySelector<HTMLElement>('.side')!;
-  board.setFlat(!desktop); // no celular: visão de cima, peças deitadas, sem girar
+  board.setFlat(!desktop || view2d); // no celular e na visão 2D: de cima, peças deitadas, sem girar
   // no desktop os cartões ficam à esquerda, em coluna (topo e base)
   if (desktop) return board.setInsets({ top: 150, left: CARDS_W, right: side.offsetWidth, bottom: 100 });
   // no celular os cartões dos jogadores ficam por cima do palco: enquadra o tabuleiro entre eles
@@ -360,7 +367,16 @@ function updateInsets() {
   const bottom = stage.bottom - $('card-me').getBoundingClientRect().top + 6;
   board.setInsets({ top: Math.max(0, top), left: 0, right: 0, bottom: Math.max(0, bottom) });
 }
+$('btn-2d').addEventListener('click', () => {
+  view2d = !view2d;
+  if (view2d) localStorage.setItem(VIEW_2D_KEY, '1');
+  else localStorage.removeItem(VIEW_2D_KEY);
+  track('visao_2d_alternada', { ativa: view2d });
+  renderView2d();
+  updateInsets();
+});
 window.addEventListener('resize', updateInsets);
+renderView2d();
 updateInsets();
 document.documentElement.classList.toggle('hud-hidden', hudHidden);
 // a dica some depois que a pessoa gira a câmera pela primeira vez

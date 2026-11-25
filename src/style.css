@@ -327,7 +327,7 @@ button { font-family: inherit; }
   .topbar { padding: 10px 14px; }
   .logo { font-size: 20px; }
   .topbar { flex-wrap: wrap; row-gap: 8px; }
-  .cam-hint, .icon-btn.cam-btn { display: none; } /* de cima, sem girar: não há câmera para voltar */
+  .cam-hint, .icon-btn.cam-btn, .icon-btn.btn-2d { display: none; } /* de cima, sem girar: não há câmera para voltar nem o que trocar */
   .top-right { flex: 1; justify-content: flex-end; }
 }
 
@@ -422,6 +422,8 @@ button { font-family: inherit; }
 /* ---------- câmera ---------- */
 
 .cam-btn { position: absolute; right: 16px; bottom: 18px; z-index: 2; background: var(--card-strong); }
+.btn-2d { position: absolute; right: 68px; bottom: 18px; z-index: 2; background: var(--card-strong); font-family: inherit; font-size: 14px; font-weight: 800; }
+.btn-2d.active { background: var(--sage); color: var(--ink); border-color: var(--sage-dark); }
 .cam-hint {
   position: absolute;
   left: 16px;
@@ -514,6 +516,7 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
   .player-card.top { top: 84px; }
   .toast { left: calc(50% - var(--side-w) / 2); }
   .cam-btn { right: calc(var(--side-w) + 8px); }
+  .btn-2d { right: calc(var(--side-w) + 60px); display: grid; }
 }
 
 /* ---------- conta de pratinhos (peças capturadas) ---------- */
@@ -911,6 +914,7 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
   .hud-hidden .side { display: none; }
   .hud-hidden .top-right > :not(#btn-hud) { display: none; }
   .hud-hidden .cam-btn { right: 16px; }
+  .hud-hidden .btn-2d { right: 68px; }
 }
 @media (max-width: 900px) {
   .logo-icon { width: 34px; height: 34px; }
