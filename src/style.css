@@ -509,8 +509,8 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
     pointer-events: none; /* o vazio do painel não bloqueia girar a câmera */
   }
   .side > * { pointer-events: auto; }
-  /* cartões dos jogadores, toast e botão de câmera centralizados no espaço livre do tabuleiro */
-  .player-card { left: calc(50% - var(--side-w) / 2); }
+  /* cartões dos jogadores à esquerda, em coluna (topo e base); toast e botão de câmera centralizados no espaço livre */
+  .player-card { left: 20px; transform: none; }
   .player-card.top { top: 84px; }
   .toast { left: calc(50% - var(--side-w) / 2); }
   .cam-btn { right: calc(var(--side-w) + 8px); }

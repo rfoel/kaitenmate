@@ -453,7 +453,7 @@ export class Board3D {
   private placedCamera = false;
   private userMoved = false; // a pessoa já girou/aproximou a câmera?
   /** Áreas da tela cobertas pela interface (px): o tabuleiro é enquadrado no espaço que sobra. */
-  private insets = { top: 0, right: 0, bottom: 0 };
+  private insets = { top: 0, left: 0, right: 0, bottom: 0 };
   private downAt: { x: number; y: number } | null = null;
   private side: 1 | -1 = 1; // 1 = câmera do lado das brancas, -1 = das pretas
   private flat = false; // visão de cima com peças deitadas (celular)
@@ -899,8 +899,8 @@ export class Board3D {
     const aspect = w / h;
     this.camera.aspect = aspect;
     // enquadra o tabuleiro no espaço livre (descontando barra de cima, painel lateral e cartões)
-    const { top, right, bottom } = this.insets;
-    const freeW = Math.max(200, w - right), freeH = Math.max(200, h - top - bottom);
+    const { top, left, right, bottom } = this.insets;
+    const freeW = Math.max(200, w - left - right), freeH = Math.max(200, h - top - bottom);
     const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     if (this.flat) {
       // de cima, só o tabuleiro precisa caber: meia largura ≈ 4,3 (com moldura), meia altura ≈ 5 (com os tambores)
@@ -910,12 +910,12 @@ export class Board3D {
       this.fitDist = Math.max(radius / (tanV * (freeH / h)), radius / (tanV * (freeW / h))) * 0.88;
     }
     // desloca a imagem para o centro do espaço livre
-    this.camera.setViewOffset(w, h, right / 2, (bottom - top) / 2, w, h);
+    this.camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h);
     this.camera.updateProjectionMatrix();
     if (!this.placedCamera || !this.userMoved) this.resetCamera();
   }
 
-  setInsets(insets: { top: number; right: number; bottom: number }) {
+  setInsets(insets: { top: number; left: number; right: number; bottom: number }) {
     this.insets = insets;
     this.resize();
   }
