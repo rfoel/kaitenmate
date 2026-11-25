@@ -65,7 +65,7 @@ import {
 import { eloDelta, kFactor, START_RATING, validUsername } from '../src/net/rating';
 import { Color, Config, configFor } from '../src/engine/game';
 import { PackedMove, replay, RULES_VERSION } from '../src/engine/replay';
-import type { Props } from './pegada';
+import { type Props, sendFeedback } from './pegada';
 
 // ---------- o que cada servidor precisa entregar ----------
 
@@ -612,6 +612,8 @@ export function createApp(b: Backend) {
       context: JSON.stringify(cleanContext(f.context)),
       at,
     });
+    // também na caixa de entrada do Pegada, para concentrar tudo do produto lá
+    await sendFeedback({ kind, message: text, email: contact || undefined });
     return { ok: true, id };
   }
 

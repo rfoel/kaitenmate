@@ -10,7 +10,32 @@ export interface Visitor {
 }
 
 const URL = 'https://pegada.dev/api/track';
+const FEEDBACK_URL = 'https://pegada.dev/api/f';
 const TIMEOUT_MS = 1500;
+/** Id público do site no Pegada (também vai no index.html): não é segredo. */
+export const PEGADA_SITE = 'cagfzjwn';
+const PAGE_URL = 'https://kaitenmate.com/';
+const KIND_PT: Record<string, string> = { bug: 'problema', idea: 'ideia', other: 'outro' };
+
+/** Feedback para a caixa de entrada do Pegada. Falha é ignorada: o feedback já foi salvo no nosso banco. */
+export async function sendFeedback(f: { kind: string; message: string; email?: string }) {
+  try {
+    await fetch(FEEDBACK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        site: PEGADA_SITE,
+        url: PAGE_URL,
+        kind: KIND_PT[f.kind] ?? 'outro',
+        message: f.message,
+        ...(f.email ? { contact: f.email } : {}),
+      }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch {
+    // ignorado: o Pegada é um destino a mais, não o único
+  }
+}
 
 export async function sendEvent(key: string, name: string, props: Props, visitor: Visitor | null) {
   const clean: Record<string, string | number | boolean> = {};
