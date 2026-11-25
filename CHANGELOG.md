@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.7.1 — 2026-11-24
+
+**Cleaner lines**
+
+- Fixed the piece outlines that looked like they were floating over the plates.
+
 ## 0.7.0 — 2026-11-24
 
 **Drawn by hand**
