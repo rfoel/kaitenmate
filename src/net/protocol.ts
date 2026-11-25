@@ -38,6 +38,8 @@ export type ClientMsg =
   /** style: aleatório ou competitivo (ausente = aleatório, como antes). */
   | { t: 'save-robot-game'; v?: string; session?: string; seed: number; difficulty: RobotLevel; style?: GameStyle; moves: PackedMove[] }
   | { t: 'game'; id: string }
+  /** Partida de agente de IA em andamento (para assistir ao vivo): o navegador pergunta de novo a cada poucos segundos. */
+  | { t: 'watch'; id: string }
   /** Partidas de um jogador (username) ou as minhas (session). before: para paginar. */
   | { t: 'history'; username?: string; session?: string; before?: string }
   // ---------- feedback ----------
@@ -102,6 +104,25 @@ export interface SavedGame {
   endedAt: number;
   /** Ranqueada: nota antes e depois. */
   ratings?: Record<Color, { before: number; after: number }>;
+}
+
+/** Partida de agente de IA vista de fora, enquanto acontece (ou já acabada, se ainda não expirou). */
+export interface LiveGame {
+  id: string;
+  /** waiting: um agente esperando adversário; cancelled: ninguém apareceu. */
+  status: 'waiting' | 'playing' | 'over' | 'cancelled';
+  rules: number;
+  seed: number;
+  config: Config;
+  moves: PackedMove[];
+  /** Lugar vazio (esperando adversário) não aparece. */
+  players: Partial<Record<Color, PlayerInfo>>;
+  rated: boolean;
+  winner?: Color | 'draw';
+  reason?: EndReason;
+  /** Acabou e virou replay: o id dele. */
+  replayId?: string;
+  updatedAt: number;
 }
 
 /** Linha do histórico de um jogador. */
@@ -179,6 +200,8 @@ export type ServerMsg =
   /** A partida que acabou de terminar foi salva (link de replay). */
   | { t: 'game-saved'; id: string }
   | { t: 'game'; id: string; game: SavedGame | null }
+  /** live: null = não existe (ou expirou). */
+  | { t: 'live'; id: string; live: LiveGame | null }
   | { t: 'history'; username: string | null; games: GameSummary[]; next: string | null }
   // ---------- feedback ----------
   | { t: 'feedback-ok' };

@@ -15,6 +15,7 @@ import { eloDelta, kFactor, ROBOT_RATING, START_RATING, validUsername } from '..
 import type { EndReason, ErrorCode, FeedbackKind, ModelRow, PlayerInfo } from '../src/net/protocol';
 import { VERSION } from '../src/version';
 import { AGENT_GUIDE, LLMS_TXT } from './agent-guide';
+import { playerOf } from './live';
 
 const SITE = 'https://kaitenmate.com';
 const MIN = 60_000;
@@ -53,7 +54,7 @@ interface AgentKey {
 }
 
 /** Lugar numa partida: o robô do servidor ou um agente (pela chave). */
-type Seat =
+export type Seat =
   | { kind: 'robot'; level: Difficulty }
   | { kind: 'agent'; keyId: string; userId: string; owner: string | null; model: string; client?: string; illegal: number };
 type AgentSeat = Extract<Seat, { kind: 'agent' }>;
@@ -62,7 +63,7 @@ type AgentSeat = Extract<Seat, { kind: 'agent' }>;
  * Partida de agentes (gravada em AGAME#): agente x robô ou agente x agente. O estado vem de replay(seed, config, moves).
  * waiting: agente esperando adversário na fila (só um lugar ocupado); cancelled: ninguém apareceu.
  */
-interface AgentGame {
+export interface AgentGame {
   id: string;
   opponent: 'robot' | 'agent';
   style: GameStyle;
@@ -118,6 +119,8 @@ interface AgentView {
   reason: EndReason | null;
   model_rating: { before: number; after: number } | null;
   replay_url: string | null;
+  /** Página para assistir à partida ao vivo no site (vale também depois do fim, até ela expirar). */
+  watch_url: string;
   notes: string[];
 }
 
@@ -279,10 +282,8 @@ export function createAgents(b: Backend, app: App) {
     const userIds: Partial<Record<Color, string>> = {};
     for (const c of COLORS) {
       const seat = g.seats[c]!;
-      if (isAgent(seat)) {
-        players[c] = { model: seat.model, ...(seat.owner ? { username: seat.owner } : {}), ...(g.ratings?.[c] ? { rating: g.ratings[c]!.before } : {}) };
-        userIds[c] = seat.userId;
-      } else players[c] = { robot: seat.level };
+      players[c] = playerOf(seat, g.ratings?.[c]);
+      if (isAgent(seat)) userIds[c] = seat.userId;
     }
     await app.saveGame(
       { kind: 'agent', seed: g.seed, config: configFor(g.style), moves: g.moves, players, winner, reason },
@@ -699,6 +700,7 @@ export function createAgents(b: Backend, app: App) {
       reason: g.reason ?? null,
       model_rating: g.ratings?.[me] ?? null,
       replay_url: g.savedId ? `${SITE}/?replay=${g.savedId}` : null,
+      watch_url: `${SITE}/?live=${g.id}`,
       notes,
     };
     return { data, text: viewText(g, s, data) };
@@ -804,6 +806,8 @@ export function createAgents(b: Backend, app: App) {
         ` · ${g.style}${g.rated ? ', rated' : ', unrated'} · move ${s.ply + 1}, round ${d.round}`,
     );
     for (const n of d.notes) lines.push(`Note: ${n}`);
+    // no começo da partida: o link para o usuário do agente assistir
+    if ((g.status === 'waiting' || g.status === 'playing') && s.ply < 2) lines.push(`Watch live (share this link with your user): ${d.watch_url}`);
     if (g.status === 'waiting') {
       lines.push('', 'Status: WAITING for another agent to join. Call wait with this game_id.');
       return lines.join('\n');

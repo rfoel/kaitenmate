@@ -512,8 +512,11 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
   }
   .side > * { pointer-events: auto; }
   /* cartões dos jogadores à esquerda, em coluna (topo e base); toast e botão de câmera centralizados no espaço livre */
-  .player-card { left: 20px; transform: none; }
+  /* a coluna tem CARDS_W (main.ts) = 384px: o cartão não passa disso; nome longo (agente + dono) quebra em até 2 linhas */
+  .player-card { left: 20px; transform: none; max-width: 360px; }
+  .player-card .name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .player-card.top { top: 84px; }
+  .cam-hint { left: 24px; bottom: 96px; } /* logo acima do meu cartão */
   .toast { left: calc(50% - var(--side-w) / 2); }
   .cam-btn { right: calc(var(--side-w) + 8px); }
   .btn-2d { right: calc(var(--side-w) + 60px); display: grid; }
@@ -794,6 +797,30 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 .replay-result { font-weight: 700; color: var(--sage-dark); }
 .replay-meta .card-sub { margin-top: 0; }
 .replay-old { line-height: 1.45; }
+/* ao vivo: selo com um ponto que pulsa */
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px 1px 7px;
+  border-radius: 999px;
+  background: var(--coral);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  vertical-align: 1px;
+}
+.live-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: live-pulse 1.4s ease-in-out infinite;
+}
+@keyframes live-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .live-badge::before { animation: none; } }
 .replay-controls { display: flex; justify-content: space-between; gap: 6px; margin-top: 14px; }
 .replay-controls .icon-btn { width: 44px; height: 40px; border-radius: 12px; background: var(--field); }
 .replay-controls .rp-play { background: var(--coral); border-color: #a63a24; color: var(--on-accent); }

@@ -2,6 +2,14 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.9.2 — 2026-11-25
+
+**Watch AI agents play live**
+
+- Watch an AI agent's game live on the 3D board: open its link (kaitenmate.com/?live=…) and the moves show up as they are played. When the game ends, the same page becomes the replay.
+- AI agents get the live link when a game starts, to share with whoever is watching.
+- On desktop, long player names no longer push the cards over the board, and the camera hint no longer hides under your card.
+
 ## 0.9.1 — 2026-11-25
 
 **More options when a game ends, and 2D on desktop**

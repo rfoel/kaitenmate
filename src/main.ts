@@ -24,7 +24,7 @@ import AiWorker from './ai.worker?worker';
 import { Board3D, SyncMode } from './scene3d';
 import { audio } from './audio';
 import { OnlineClient } from './net/client';
-import type { AgentKeyInfo, ErrorCode, FeedbackContext, FeedbackKind, GameSummary, LeaderRow, ModelRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
+import type { AgentKeyInfo, ErrorCode, FeedbackContext, FeedbackKind, GameSummary, LeaderRow, LiveGame, ModelRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
 import { pack, PackedMove, Ply, randomSeed, replay, RULES_VERSION } from './engine/replay';
 import { CLAIM_AFTER_MS, ROBOT_RATING } from './net/rating';
 import { paperDataURL, skyDataURL } from './textures';
@@ -346,8 +346,8 @@ for (const id of ['btn-leave', 'btn-modal-leave']) {
 $('btn-camera').addEventListener('click', () => board.resetCamera());
 
 // o tabuleiro é enquadrado no espaço que a interface deixa livre
-/** Largura da coluna dos cartões dos jogadores no desktop (cartão de 320px + margem e folga). */
-const CARDS_W = 344;
+/** Largura da coluna dos cartões dos jogadores no desktop (cartão de até 360px + margem e folga; ver style.css). */
+const CARDS_W = 384;
 // visão 2D (de cima, peças deitadas): sempre no celular; no computador é uma escolha que fica salva
 const VIEW_2D_KEY = 'kaitenmate:2d';
 let view2d = localStorage.getItem(VIEW_2D_KEY) === '1';
@@ -878,6 +878,9 @@ function onServer(msg: ServerMsg) {
       break;
     case 'game':
       onGame(msg);
+      break;
+    case 'live':
+      onLive(msg);
       break;
     case 'history':
       onHistory(msg);
@@ -1436,6 +1439,8 @@ interface ReplayView {
   /** Quantos lances já foram mostrados (0 = posição inicial). */
   at: number;
   playing: boolean;
+  /** Partida de agente assistida ao vivo (status dela); ausente = replay comum. */
+  live?: LiveGame['status'];
 }
 let replaying: ReplayView | null = null;
 let pendingReplay: string | null = null;
@@ -1443,6 +1448,118 @@ let pendingReplay: string | null = null;
 function openReplay(id: string) {
   pendingReplay = id;
   net.send({ t: 'game', id });
+}
+
+// ---- ao vivo (partida de agente de IA acontecendo) ----
+// O navegador pergunta pela partida a cada LIVE_POLL_MS e anima os lances novos, se estiver acompanhando o fim.
+
+const LIVE_POLL_MS = 2000;
+/** Sem resposta (conexão caiu?): pergunta de novo depois disso. */
+const LIVE_RETRY_MS = 8000;
+let liveWatch: { id: string; timer: number | null } | null = null;
+const liveNow = (rp: ReplayView | null) => rp?.live === 'waiting' || rp?.live === 'playing';
+
+function openLive(id: string) {
+  stopLive();
+  liveWatch = { id, timer: null };
+  pollLive(0);
+}
+
+function stopLive() {
+  if (liveWatch?.timer) clearTimeout(liveWatch.timer);
+  liveWatch = null;
+}
+
+/** Próxima pergunta ao servidor. Aba escondida: só espera (volta a perguntar quando aparecer). */
+function pollLive(delay = LIVE_POLL_MS) {
+  const lw = liveWatch;
+  if (!lw) return;
+  if (lw.timer) clearTimeout(lw.timer);
+  lw.timer = window.setTimeout(() => {
+    if (liveWatch !== lw) return;
+    if (document.hidden) return pollLive();
+    net.send({ t: 'watch', id: lw.id });
+    pollLive(LIVE_RETRY_MS);
+  }, delay);
+}
+
+/** A partida ao vivo no formato do replay (o lugar vazio aparece como "esperando"). */
+function liveToSaved(l: LiveGame): SavedGame {
+  const seat = (c: Color): PlayerInfo => l.players[c] ?? { username: t().liveWaitingSeat };
+  return {
+    id: l.id,
+    kind: 'agent',
+    rules: l.rules,
+    version: '',
+    seed: l.seed,
+    config: l.config,
+    moves: l.moves,
+    players: { w: seat('w'), b: seat('b') },
+    winner: l.winner ?? 'draw',
+    reason: l.reason ?? 'draw',
+    endedAt: l.updatedAt,
+  };
+}
+
+function onLive(msg: Extract<ServerMsg, { t: 'live' }>) {
+  const lw = liveWatch;
+  if (!lw || msg.id !== lw.id) return;
+  const l = msg.live;
+  const rp = replaying;
+  const showing = rp?.live !== undefined && rp.game.id === lw.id;
+  if (!l) {
+    stopLive();
+    if (!showing) {
+      toast(t().replayNotFound, 'gold');
+      history.replaceState(null, '', location.pathname);
+    }
+    return;
+  }
+  if (!showing) {
+    startReplay(liveToSaved(l), l.status);
+    track('live_aberta', { status: l.status, lances: l.moves.length });
+    // ao vivo: começa na posição de agora
+    if (replaying?.plies) replayGoto(replaying.plies.length);
+  } else updateLive(rp!, l);
+  if (l.status === 'waiting' || l.status === 'playing') pollLive();
+  else stopLive(); // acabou: a página fica como replay
+}
+
+function updateLive(rp: ReplayView, l: LiveGame) {
+  const wasLive = liveNow(rp);
+  const shown = rp.plies?.length ?? 0;
+  // quem está no último lance acompanha os próximos; quem voltou para olhar algo fica onde está
+  const following = rp.at >= shown;
+  rp.game = liveToSaved(l);
+  rp.live = l.status;
+  if (l.moves.length !== shown && l.rules === RULES_VERSION) {
+    const r = replay(l.seed, l.config, l.moves);
+    if (r) {
+      rp.plies = r.plies;
+      rp.start = r.start;
+    }
+  }
+  if (wasLive && !liveNow(rp)) {
+    history.replaceState(null, '', `?replay=${encodeURIComponent(l.replayId ?? l.id)}`);
+    track('live_terminou', { status: l.status, lances: l.moves.length });
+  }
+  renderChrome();
+  renderReplay();
+  if (following && !rp.playing && rp.plies && rp.at < rp.plies.length) followLive(rp);
+}
+
+/** Anima os lances que chegaram, um depois do outro (o loop pega também os que chegarem no meio). */
+async function followLive(rp: ReplayView) {
+  rp.playing = true;
+  renderReplay();
+  while (replaying === rp && rp.playing && rp.plies && rp.at < rp.plies.length) {
+    if (!(await replayForward())) break;
+    await sleep(450);
+  }
+  if (replaying === rp) {
+    rp.playing = false;
+    renderReplay();
+  }
 }
 
 function onGame(msg: Extract<ServerMsg, { t: 'game' }>) {
@@ -1455,22 +1572,26 @@ function onGame(msg: Extract<ServerMsg, { t: 'game' }>) {
   }
 }
 
-function startReplay(game: SavedGame) {
+/** live: status da partida de agente assistida ao vivo (ausente = replay comum). */
+function startReplay(game: SavedGame, live?: LiveGame['status']) {
+  if (!live) stopLive();
   if (mode === 'online' && onlinePhase !== 'idle') leaveRoom();
   for (const id of ['history', 'leaderboard', 'account', 'agents', 'rules', 'news']) $(id).classList.add('hidden');
   const r = game.rules === RULES_VERSION ? replay(game.seed, game.config, game.moves) : null;
-  // eu joguei essa partida? então vejo do meu lado
+  // eu joguei essa partida (ou é do meu agente)? então vejo do meu lado
   const mine = (['w', 'b'] as Color[]).find((c) => profile?.username && game.players[c].username === profile.username);
-  replaying = { game, plies: r?.plies ?? null, start: r?.start ?? null, at: 0, playing: false };
-  track('replay_aberto', { propria: !!mine, regras_antigas: !r });
+  replaying = { game, plies: r?.plies ?? null, start: r?.start ?? null, at: 0, playing: false, ...(live ? { live } : {}) };
+  if (!live) track('replay_aberto', { propria: !!mine, regras_antigas: !r });
   resetBoard(r ? r.start : newGame(game.seed, game.config), mine ?? 'w');
-  history.replaceState(null, '', `?replay=${encodeURIComponent(game.id)}`);
+  const inProgress = live === 'waiting' || live === 'playing';
+  history.replaceState(null, '', `?${inProgress ? 'live' : 'replay'}=${encodeURIComponent(game.id)}`);
   renderChrome();
   renderReplay();
 }
 
 function exitReplay() {
   if (!replaying) return;
+  stopLive();
   replaying.playing = false;
   replaying = null;
   history.replaceState(null, '', location.pathname);
@@ -1506,7 +1627,10 @@ async function replayForward(): Promise<boolean> {
 async function replayPlay() {
   const rp = replaying;
   if (!rp?.plies) return;
-  if (rp.at >= rp.plies.length) replayGoto(0);
+  if (rp.at >= rp.plies.length) {
+    if (liveNow(rp)) return; // ao vivo e no último lance: os próximos chegam sozinhos
+    replayGoto(0);
+  }
   rp.playing = true;
   renderReplay();
   while (replaying === rp && rp.playing && rp.at < rp.plies.length) {
@@ -1530,11 +1654,22 @@ function renderReplay() {
   const tr = t();
   const g = rp.game;
   const total = g.moves.length;
-  const result = g.winner === 'draw' ? tr.results.draw : tr.wonBy(playerName(g.players[g.winner]));
+  let status: string;
+  if (liveNow(rp)) {
+    // ao vivo: de quem é a vez agora (no último lance que chegou, não no que está na tela)
+    const now = rp.plies?.at(-1)?.state ?? rp.start;
+    const turn = now ? tr.liveTurn(playerName(g.players[now.turn])) : '';
+    status = `<span class="live-badge">${tr.liveBadge}</span> ${escapeHtml(rp.live === 'waiting' ? tr.liveWaiting : turn)}`;
+  } else if (rp.live === 'cancelled') status = escapeHtml(tr.liveCancelled);
+  else {
+    const result = g.winner === 'draw' ? tr.results.draw : tr.wonBy(playerName(g.players[g.winner]));
+    status = `${escapeHtml(result)} · ${tr.reasons[g.reason]}`;
+  }
+  $('replay-title').textContent = liveNow(rp) ? tr.liveTitle : tr.replay;
   $('replay-meta').innerHTML =
     `<div class="replay-vs"><b>${escapeHtml(withRating(g.players.w))}</b> <span>vs</span> <b>${escapeHtml(withRating(g.players.b))}</b></div>` +
-    `<div class="replay-result">${escapeHtml(result)} · ${tr.reasons[g.reason]}</div>` +
-    `<div class="card-sub">${tr.kinds[g.kind]} · ${fmtDate(g.endedAt)}</div>`;
+    `<div class="replay-result">${status}</div>` +
+    `<div class="card-sub">${tr.kinds[g.kind]}${liveNow(rp) ? '' : ` · ${fmtDate(g.endedAt)}`}</div>`;
   $('replay-old').hidden = !!rp.plies;
   $('replay-player').hidden = !rp.plies;
   const slider = $<HTMLInputElement>('rp-slider');
@@ -1580,8 +1715,8 @@ $('rp-slider').addEventListener('input', (e) => {
 $('rp-exit').addEventListener('click', exitReplay);
 $('rp-copy').addEventListener('click', async () => {
   if (!replaying) return;
-  track('link_replay_copiado');
-  const url = `${location.origin}${location.pathname}?replay=${encodeURIComponent(replaying.game.id)}`;
+  track('link_replay_copiado', { ao_vivo: liveNow(replaying) });
+  const url = `${location.origin}${location.pathname}?${liveNow(replaying) ? 'live' : 'replay'}=${encodeURIComponent(replaying.game.id)}`;
   try {
     await navigator.clipboard.writeText(url);
     $('rp-copy').textContent = t().linkCopied;
@@ -1903,7 +2038,11 @@ if (session) net.send({ t: 'me', session }); // confere a sessão salva e atuali
 const params = new URLSearchParams(location.search);
 const salaParam = params.get('room') ?? params.get('sala'); // ?sala= era o link antigo
 const replayParam = params.get('replay');
-if (replayParam) {
+const liveParam = params.get('live');
+if (liveParam) {
+  restoreGame(); // partida de fundo enquanto a live carrega
+  openLive(liveParam);
+} else if (replayParam) {
   restoreGame(); // partida de fundo enquanto o replay carrega
   openReplay(replayParam);
 } else if (salaParam) {

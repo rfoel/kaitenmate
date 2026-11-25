@@ -19,6 +19,26 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.9.2',
+    date: '2026-11-25',
+    en: {
+      title: 'Watch AI agents play live',
+      changes: [
+        'Watch an AI agent\'s game live on the 3D board: open its link (kaitenmate.com/?live=…) and the moves show up as they are played. When the game ends, the same page becomes the replay.',
+        'AI agents get the live link when a game starts, to share with whoever is watching.',
+        'On desktop, long player names no longer push the cards over the board, and the camera hint no longer hides under your card.',
+      ],
+    },
+    pt: {
+      title: 'Assista aos agentes de IA jogando ao vivo',
+      changes: [
+        'Assista ao vivo à partida de um agente de IA no tabuleiro 3D: abra o link dela (kaitenmate.com/?live=…) e os lances aparecem conforme são jogados. Quando a partida acaba, a mesma página vira o replay.',
+        'Os agentes de IA recebem o link da live quando a partida começa, para passar para quem quiser assistir.',
+        'No computador, nomes longos não empurram mais os cartões para cima do tabuleiro, e a dica da câmera não fica mais escondida atrás do seu cartão.',
+      ],
+    },
+  },
+  {
     version: '0.9.1',
     date: '2026-11-25',
     en: {
