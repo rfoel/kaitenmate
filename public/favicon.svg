@@ -1,11 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Kaitenmate: torre de nori num pratinho de kaiten, fundo laca vermelha -->
+  <!-- Kaitenmate: torre de nori num pratinho de kaiten, fundo laca vermelha.
+       Mesma linguagem dos objetos 3D da mesa: contorno marrom grosso, cores chapadas e sombra dura à direita. -->
+  <defs>
+    <clipPath id="rook"><path d="M17 11h7v6h4.5v-6h7v6h4.5v-6h7v13h-2v4h-2.5l2.5 14h4v6H15v-6h4l2.5-14H19v-4h-2z"/></clipPath>
+    <clipPath id="plate"><ellipse cx="32" cy="50" rx="26" ry="7.5"/></clipPath>
+  </defs>
   <rect width="64" height="64" rx="14" fill="#d2553a"/>
-  <ellipse cx="32" cy="51" rx="25" ry="7" fill="#fbf8f1" stroke="#34509a" stroke-width="2.5"/>
-  <g fill="#24302a">
-    <path d="M17 12h7v6h4.5v-6h7v6h4.5v-6h7v13H17z"/>
-    <rect x="19" y="25" width="26" height="4" rx="1"/>
-    <path d="M21.5 29h21l2.5 15H19z"/>
-    <rect x="15" y="44" width="34" height="6" rx="2"/>
-  </g>
+  <!-- pratinho: borda azul, miolo de porcelana -->
+  <ellipse cx="32" cy="50" rx="26" ry="7.5" fill="#3f6fc4"/>
+  <g clip-path="url(#plate)"><path d="M0 53 C20 60 44 60 64 49 V64 H0z" fill="#2f559c"/></g>
+  <ellipse cx="32" cy="49.5" rx="20.5" ry="4.8" fill="#fbf7ee"/>
+  <ellipse cx="32" cy="50" rx="26" ry="7.5" fill="none" stroke="#3d2a1f" stroke-width="2.6"/>
+  <!-- torre de nori -->
+  <path d="M17 11h7v6h4.5v-6h7v6h4.5v-6h7v13h-2v4h-2.5l2.5 14h4v6H15v-6h4l2.5-14H19v-4h-2z" fill="#2c3a30"/>
+  <g clip-path="url(#rook)"><path d="M40 0 H64 V64 H41 C43 50 38 36 40 0z" fill="#1c2620"/></g>
+  <path d="M19 24h26M19 42h26" stroke="#3d2a1f" stroke-width="2"/>
+  <path d="M17 11h7v6h4.5v-6h7v6h4.5v-6h7v13h-2v4h-2.5l2.5 14h4v6H15v-6h4l2.5-14H19v-4h-2z" fill="none" stroke="#3d2a1f" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M25 31.5 L24 38.5" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
 </svg>

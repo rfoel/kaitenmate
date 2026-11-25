@@ -614,7 +614,7 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 /* ---------- como jogar ---------- */
 
 .info-row { display: flex; gap: 10px; }
-.btn-rules { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 16px; padding: 11px 10px; white-space: nowrap; }
+.btn-rules { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 15px; padding: 11px 14px; white-space: nowrap; }
 .btn-icon { display: grid; }
 .btn-icon svg { display: block; }
 
@@ -837,8 +837,7 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 .lb-list li[data-user]:hover { background: rgba(91, 143, 106, 0.16); }
 
 /* estilo da partida contra o robô (aleatório / competitivo) */
-.style-card .pills { justify-content: stretch; }
-.style-card .pill { flex: 1; }
+
 
 /* ---------- ranking de modelos de IA ---------- */
 
@@ -877,3 +876,36 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 .ag-key-main small { color: var(--muted); font-size: 12.5px; }
 .ag-create { display: flex; gap: 8px; }
 .ag-create .acc-input { flex: 1; margin: 0; }
+
+/* ---------- painel: "Esta partida" e "Novo jogo" ---------- */
+
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.card-head .card-title { margin-bottom: 0; }
+.game-meta { font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.game-card .event-row + .event-row { margin-top: 12px; }
+.game-card .event-row .card-title { font-size: 16px; margin-bottom: 8px; }
+.game-card .event-row .card-sub { margin-top: 6px; }
+.game-card .stats { margin-top: 12px; padding-top: 10px; border-top: 2px dashed var(--line); }
+.game-card .stat-num { font-size: 22px; }
+
+.newgame-card { display: flex; flex-direction: column; }
+.field-label { font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 4px 0 6px; }
+.field-label ~ .field-label { margin-top: 12px; }
+.newgame-card .pills { justify-content: stretch; }
+.newgame-card .pill { flex: 1; }
+.newgame-card .card-sub { margin-top: 6px; }
+.newgame-card #btn-new { margin-top: 14px; width: 100%; }
+
+
+/* HUD escondido (desktop): fica só o tabuleiro, os cartões dos jogadores e o botão para mostrar de volta */
+.hud-btn { display: none; }
+@media (min-width: 901px) {
+  .hud-btn { display: grid; }
+  .hud-hidden { --side-w: 0px; }
+  .hud-hidden .side { display: none; }
+  .hud-hidden .top-right > :not(#btn-hud) { display: none; }
+  .hud-hidden .cam-btn { right: 16px; }
+}
+@media (max-width: 900px) {
+  .logo-icon { width: 34px; height: 34px; }
+}

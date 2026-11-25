@@ -48,6 +48,7 @@ document.getElementById('rules-icon')!.innerHTML = ICON.book;
 document.getElementById('btn-rules-close')!.innerHTML = ICON.close;
 document.getElementById('news-icon')!.innerHTML = ICON.sparkle18;
 document.getElementById('feedback-icon')!.innerHTML = ICON.chat;
+document.getElementById('chip-new')!.innerHTML = ICON.plus;
 document.getElementById('account-icon')!.innerHTML = ICON.user;
 document.getElementById('chip-ranked')!.innerHTML = ICON.trophy;
 document.getElementById('lb-art')!.innerHTML = ICON.trophyBig;
@@ -76,7 +77,9 @@ let selected: number | null = null;
 let busy = false;
 let thinking = false;
 let gameToken = 0;
+/** Nível escolhido para o PRÓXIMO jogo (card "Novo jogo"); a partida em andamento usa gameLevel. */
 let difficulty: Difficulty = (localStorage.getItem('difficulty') as Difficulty) || 'medium';
+let gameLevel: Difficulty = difficulty;
 /** Estilo das partidas contra o robô (o ranqueado é sempre competitivo). */
 let robotStyle: GameStyle = localStorage.getItem('kaitenmate:style') === 'competitive' ? 'competitive' : 'random';
 let prevQueues: Record<string, string> = {};
@@ -165,7 +168,7 @@ function uploadRobotGame() {
   const log = robotLog;
   if (mode !== 'ai' || !log || log.sent || !state.winner) return;
   log.sent = true;
-  const level: RobotLevel = log.levels.length === 1 ? log.levels[0] : log.levels.length ? 'mixed' : difficulty;
+  const level: RobotLevel = log.levels.length === 1 ? log.levels[0] : log.levels.length ? 'mixed' : gameLevel;
   net.send({ t: 'save-robot-game', v: VERSION, session: session ?? undefined, seed: log.seed, difficulty: level, style: styleOf(state), moves: log.moves });
 }
 
@@ -210,6 +213,7 @@ document.addEventListener('pointerdown', () => audio.unlock());
 document.querySelectorAll<HTMLButtonElement>('#difficulty .pill').forEach((b) => {
   b.addEventListener('click', () => {
     if (difficulty !== b.dataset.d) track('dificuldade_alterada', { dificuldade: b.dataset.d });
+    // vale para o próximo jogo: a partida em andamento continua no nível em que começou
     difficulty = b.dataset.d as Difficulty;
     localStorage.setItem('difficulty', difficulty);
     renderChrome();
@@ -219,13 +223,11 @@ document.querySelectorAll<HTMLButtonElement>('#difficulty .pill').forEach((b) =>
 document.querySelectorAll<HTMLButtonElement>('#style .pill').forEach((b) => {
   b.addEventListener('click', () => {
     const style = b.dataset.s as GameStyle;
-    if (mode !== 'ai' || style === styleOf(state)) return;
-    // trocar o estilo começa outra partida
-    if (state.ply > 0 && !state.winner && !confirm(t().styleConfirm)) return;
+    if (style === robotStyle) return;
+    // vale para o próximo jogo (botão "Começar novo jogo")
     robotStyle = style;
     localStorage.setItem('kaitenmate:style', style);
     track('estilo_alterado', { estilo: style });
-    startLocalGame();
     renderChrome();
   });
 });
@@ -244,7 +246,34 @@ $('btn-sfx').addEventListener('click', () => {
   renderChrome();
 });
 
-$('btn-new').addEventListener('click', startLocalGame);
+$('btn-new').addEventListener('click', () => {
+  if (state.ply > 0 && !state.winner && !confirm(t().newGameConfirm)) return;
+  startLocalGame();
+  renderChrome();
+});
+
+// ---------- esconder o HUD (só o tabuleiro e os cartões dos jogadores) ----------
+const HUD_KEY = 'kaitenmate:hud-hidden';
+let hudHidden = localStorage.getItem(HUD_KEY) === '1';
+function setHud(hidden: boolean) {
+  hudHidden = hidden;
+  if (hidden) localStorage.setItem(HUD_KEY, '1');
+  else localStorage.removeItem(HUD_KEY);
+  document.documentElement.classList.toggle('hud-hidden', hidden);
+  renderChrome();
+  updateInsets();
+}
+$('btn-hud').addEventListener('click', () => {
+  setHud(!hudHidden);
+  track('hud_alternado', { escondido: hudHidden });
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'h' || e.metaKey || e.ctrlKey || e.altKey) return;
+  const el = e.target as HTMLElement;
+  if (el.closest('input, textarea, select, [contenteditable]')) return;
+  if (!matchMedia('(min-width: 901px)').matches) return;
+  setHud(!hudHidden);
+});
 $('btn-again').addEventListener('click', () => {
   track('jogar_de_novo_clicado', { modo: gameMode() });
   if (mode === 'ai') startLocalGame();
@@ -301,6 +330,7 @@ function updateInsets() {
 }
 window.addEventListener('resize', updateInsets);
 updateInsets();
+document.documentElement.classList.toggle('hud-hidden', hudHidden);
 // a dica some depois que a pessoa gira a câmera pela primeira vez
 $('stage').addEventListener('pointermove', (e) => {
   if (e.buttons) $('cam-hint').classList.add('gone');
@@ -315,23 +345,29 @@ function renderChrome() {
   document.querySelectorAll<HTMLButtonElement>('#mode .tab').forEach((b) => {
     b.classList.toggle('active', b.dataset.m === mode);
   });
-  const style = styleOf(state);
   document.querySelectorAll<HTMLButtonElement>('#style .pill').forEach((b) => {
-    b.classList.toggle('active', b.dataset.s === style);
+    b.classList.toggle('active', b.dataset.s === robotStyle);
   });
-  $('style-hint').textContent = style === 'competitive' ? t().styleCompetitiveHint : t().styleRandomHint;
+  $('style-hint').textContent = robotStyle === 'competitive' ? t().styleCompetitiveHint : t().styleRandomHint;
+  {
+    // resumo da partida em andamento (o card "Novo jogo" mostra o que vale para a próxima)
+    const tr = t();
+    const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+    const st = styleOf(state) === 'competitive' ? tr.styleCompetitive : tr.styleRandom;
+    $('game-meta').textContent = mode === 'ai' && !replaying ? `${cap(tr.levels[gameLevel])} · ${st}` : st;
+  }
   $('btn-music').classList.toggle('off', !audio.musicOn);
   $('btn-sfx').classList.toggle('off', !audio.sfxOn);
   $('btn-theme').innerHTML = themePref === 'auto' ? ICON.themeAuto : themePref === 'light' ? ICON.sun : ICON.moon;
   $('btn-theme').title = themePref === 'auto' ? t().themeAuto : themePref === 'light' ? t().themeLight : t().themeDark;
+  $('btn-hud').innerHTML = hudHidden ? ICON.eye : ICON.eyeOff;
+  $('btn-hud').title = hudHidden ? t().showHud : t().hideHud;
 
   const online = mode === 'online';
   $('mode').hidden = !!replaying;
   $('replay-card').hidden = !replaying;
-  $('difficulty').hidden = online;
-  $('style-card').hidden = online || !!replaying;
+  $('newgame-card').hidden = online || !!replaying;
   $('online-card').hidden = !online;
-  $('btn-new').hidden = online;
   $('btn-leave').hidden = !online || onlinePhase === 'idle' || onlinePhase === 'queue';
   $('online-idle').hidden = onlinePhase !== 'idle';
   $('online-queue').hidden = onlinePhase !== 'queue';
@@ -569,7 +605,7 @@ async function afterTurn() {
 // ---------- modo contra o robô ----------
 
 async function playLocal(m: Move | null) {
-  if (robotLog && !robotLog.moves.length) track('partida_iniciada', { modo: 'robo', dificuldade: difficulty });
+  if (robotLog && !robotLog.moves.length) track('partida_iniciada', { modo: 'robo', dificuldade: gameLevel });
   robotLog?.moves.push(pack(m));
   const after = makeMove(state, m);
   if (await animateTurn(after, endOfTurnSteps(after))) afterTurn();
@@ -588,8 +624,8 @@ function aiTurn() {
     thinking = false;
     playLocal(e.data.move);
   };
-  if (robotLog && !robotLog.levels.includes(difficulty)) robotLog.levels.push(difficulty);
-  worker.postMessage({ id: token, state, difficulty });
+  if (robotLog && !robotLog.levels.includes(gameLevel)) robotLog.levels.push(gameLevel);
+  worker.postMessage({ id: token, state, difficulty: gameLevel });
 }
 
 function resetBoard(s: GameState, color: Color) {
@@ -609,6 +645,7 @@ function resetBoard(s: GameState, color: Color) {
 
 function startLocalGame() {
   const seed = randomSeed();
+  gameLevel = difficulty;
   robotLog = { seed, moves: [], levels: [] };
   resetBoard(newGame(seed, configFor(robotStyle)), 'w');
   saveLocal();
@@ -620,6 +657,7 @@ function restoreGame() {
     const saved = loadLocal();
     if (saved) {
       robotLog = saved.log;
+      gameLevel = (saved.log?.levels.at(-1) as Difficulty | undefined) ?? difficulty;
       resetBoard(saved.state, 'w');
       if (saved.state.winner) endTracked = gameToken; // já foi contada antes de recarregar
       afterTurn(); // se era a vez do robô, ele joga
@@ -1448,7 +1486,7 @@ function renderReplay() {
 function renderReplayChrome() {
   const g = replaying!.game;
   const opp = opponent(myColor);
-  for (const id of ['difficulty', 'style-card', 'online-card', 'btn-new', 'btn-leave']) $(id).hidden = true;
+  for (const id of ['newgame-card', 'online-card', 'btn-leave']) $(id).hidden = true;
   $('name-me').textContent = withRating(g.players[myColor]);
   $('name-opp').textContent = withRating(g.players[opp]);
   $('stat-opp-label').textContent = t().opponentPieces;
@@ -1637,7 +1675,7 @@ function feedbackContext(): FeedbackContext {
     ua: navigator.userAgent,
     ply: state.ply,
   };
-  if (mode === 'ai') ctx.difficulty = difficulty;
+  if (mode === 'ai') ctx.difficulty = gameLevel;
   if (mode === 'online' && roomCode) ctx.room = roomCode;
   if (mode === 'online') ctx.onlinePhase = onlinePhase;
   if (replaying) ctx.replay = replaying.game.id;
@@ -1730,7 +1768,7 @@ function trackEnd() {
     resultado: w === myColor ? 'vitoria' : w === 'draw' ? 'empate' : 'derrota',
     motivo: w === 'draw' ? undefined : mode === 'online' && wonBy ? (wonBy === 'left' ? 'oponente_saiu' : 'oponente_sumiu') : 'rei_capturado',
     rodadas: round(state),
-    dificuldade: mode === 'ai' ? difficulty : undefined,
+    dificuldade: mode === 'ai' ? gameLevel : undefined,
   });
 }
 

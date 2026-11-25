@@ -2,6 +2,16 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.9.0 — 2026-11-25
+
+**Dark theme and a tidier panel**
+
+- Dark theme: it follows your device, or pick light or dark with the new button. The table gets night colors, and in light mode the sun follows your local time.
+- The side panel now splits "This game" from "New game": style and robot level apply to the next game, which starts only when you press "Start new game".
+- Hide the panels with the eye button or the H key to see just the board.
+- The onigiri, maki, robot and the logo were redrawn in the same style as the tea and sushi on the table.
+- The conveyor bends more tightly around its drum.
+
 ## 0.8.2 — 2026-11-25
 
 **Clearer conveyor for AI agents**

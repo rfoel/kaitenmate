@@ -19,6 +19,30 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.9.0',
+    date: '2026-11-25',
+    en: {
+      title: 'Dark theme and a tidier panel',
+      changes: [
+        'Dark theme: it follows your device, or pick light or dark with the new button. The table gets night colors, and in light mode the sun follows your local time.',
+        'The side panel now splits "This game" from "New game": style and robot level apply to the next game, which starts only when you press "Start new game".',
+        'Hide the panels with the eye button or the H key to see just the board.',
+        'The onigiri, maki, robot and the logo were redrawn in the same style as the tea and sushi on the table.',
+        'The conveyor bends more tightly around its drum.',
+      ],
+    },
+    pt: {
+      title: 'Tema escuro e um painel mais arrumado',
+      changes: [
+        'Tema escuro: segue o aparelho, ou escolha claro ou escuro no botão novo. A mesa ganha cores de noite, e no tema claro o sol acompanha a hora local.',
+        'O painel do lado agora separa "Esta partida" de "Novo jogo": estilo e nível do robô valem para o próximo jogo, que só começa quando você aperta "Começar novo jogo".',
+        'Esconda os painéis com o botão de olho ou a tecla H para ver só o tabuleiro.',
+        'O onigiri, o maki, o robô e o logo foram redesenhados no mesmo estilo do chá e dos sushis da mesa.',
+        'A esteira faz uma curva mais fechada em volta do tambor.',
+      ],
+    },
+  },
+  {
     version: '0.8.2',
     date: '2026-11-25',
     en: {
