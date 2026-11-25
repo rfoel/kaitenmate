@@ -34,6 +34,25 @@ const PAL = {
 };
 
 // ---------- materiais ----------
+// Estilo "pintado" (2.5D): a luz do sol vira duas faixas suaves — lado iluminado e lado
+// à sombra — em vez do degradê realista, e o brilho especular quase some (nada de plástico).
+// Sem contorno: só a sombreação muda, como fundo de animação pintado à mão.
+{
+  const C = THREE.ShaderChunk as Record<string, string>;
+  C.lights_physical_pars_fragment = C.lights_physical_pars_fragment
+    .replace(
+      'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\n\tvec3 irradiance',
+      'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\tdotNL = smoothstep( 0.0, 0.22, dotNL );\n\n\tvec3 irradiance',
+    )
+    .replace(
+      'reflectedLight.directSpecular += irradiance * specularBRDF',
+      'reflectedLight.directSpecular += 0.2 * irradiance * specularBRDF',
+    );
+}
+/** Campo de visão estreito: menos perspectiva, o tabuleiro fica "chapado" como uma ilustração. */
+const FOV = 17;
+const FOV_K = Math.tan(THREE.MathUtils.degToRad(15)) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+
 const toon = (color: number, roughness = 0.7) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
 
@@ -314,7 +333,7 @@ export interface Highlights {
 export class Board3D {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+  private camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 200);
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
   private belts: Belt[] = [];
@@ -366,8 +385,8 @@ export class Board3D {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.enablePan = false;
-    this.controls.minDistance = 7;
-    this.controls.maxDistance = 32;
+    this.controls.minDistance = 7 * FOV_K;
+    this.controls.maxDistance = 32 * FOV_K;
     this.controls.maxPolarAngle = THREE.MathUtils.degToRad(80); // não deixa ir para baixo da mesa
     this.controls.rotateSpeed = 0.6;
     this.controls.addEventListener('start', () => (this.userMoved = true));
@@ -391,8 +410,8 @@ export class Board3D {
   // ---------- montagem ----------
 
   private buildLights() {
-    this.scene.add(new THREE.HemisphereLight(0xd6ecff, 0xe9c9a0, 1.15));
-    const sun = new THREE.DirectionalLight(0xffdcb0, 2.3);
+    this.scene.add(new THREE.HemisphereLight(0xc8d2f4, 0xdcc0cc, 1.25)); // sombra puxada pro lilás, como em fundo pintado
+    const sun = new THREE.DirectionalLight(0xffd9a8, 2.2);
     sun.position.set(-7, 10, 4);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
