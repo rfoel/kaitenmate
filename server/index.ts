@@ -1,5 +1,6 @@
 // Servidor online do Kaitenmate.
 // - WebSocket em /ws: salas, contas e ranking (lógica em server/app.ts), servidor é a autoridade.
+// - Agentes de IA em /mcp e /v1/... (server/agents.ts; em produção ficam em api.kaitenmate.com).
 // - Em produção também serve o build do front (pasta dist/).
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -10,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { ClientMsg, WS_PATH } from '../src/net/protocol';
 import type { Outgoing } from '../src/net/rooms';
 import { createApp } from './app';
+import { createAgents } from './agents';
 import { MemoryStore } from './memory-store';
 import { consoleMailer } from './email';
 
@@ -27,12 +29,20 @@ async function deliver(out: Outgoing[]) {
 
 // Tudo em memória (salas, contas, ranking): reiniciar o servidor apaga. Sem email: o código de
 // login aparece no terminal (e, com DEV_LOGIN_CODES=1, também na tela, para testar rápido).
-const app = createApp({
+const backend = {
   store: new MemoryStore(),
   mailer: consoleMailer,
   deliver,
   devCodes: process.env.DEV_LOGIN_CODES === '1',
-});
+};
+const app = createApp(backend);
+const agents = createAgents(backend, app);
+
+async function readBody(req: import('node:http').IncomingMessage): Promise<string | null> {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  return chunks.length ? Buffer.concat(chunks).toString('utf8') : null;
+}
 
 // ---------- arquivos estáticos (produção) ----------
 
@@ -51,6 +61,22 @@ const MIME: Record<string, string> = {
 
 const http = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
+  if (url.pathname === '/mcp' || url.pathname.startsWith('/v1/') || url.pathname === '/v1') {
+    try {
+      const out = await agents.http({
+        method: req.method ?? 'GET',
+        path: url.pathname,
+        headers: req.headers as Record<string, string | undefined>,
+        query: Object.fromEntries(url.searchParams),
+        body: await readBody(req),
+      });
+      res.writeHead(out.status, out.headers).end(out.body);
+    } catch (e) {
+      console.error(e);
+      res.writeHead(500).end();
+    }
+    return;
+  }
   let path = normalize(join(DIST, decodeURIComponent(url.pathname)));
   if (!path.startsWith(DIST)) {
     res.writeHead(403).end();

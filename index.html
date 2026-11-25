@@ -267,6 +267,7 @@
           <div class="prof-email" id="prof-email"></div>
           <button class="btn btn-sage" id="btn-prof-lb" data-i18n="leaderboard"></button>
           <button class="btn btn-ghost" id="btn-prof-games" data-i18n="myGames"></button>
+          <button class="btn btn-ghost" id="btn-prof-agents" data-i18n="aiAgents"></button>
           <button class="btn btn-ghost" id="btn-signout" data-i18n="signOut"></button>
         </div>
         <div class="acc-error" id="acc-error"></div>
@@ -295,8 +296,48 @@
         <button class="icon-btn modal-close" id="btn-lb-close" data-i18n-title="close"></button>
         <div class="modal-emoji" id="lb-art"></div>
         <div class="modal-title" id="lb-title" data-i18n="leaderboard"></div>
+        <div class="tabs lb-tabs" id="lb-tabs">
+          <button class="tab" data-b="people" data-i18n="lbPeople"></button>
+          <button class="tab" data-b="models" data-i18n="lbModels"></button>
+        </div>
         <ol class="lb-list" id="lb-list"></ol>
         <div class="lb-me" id="lb-me"></div>
+        <div class="lb-models-foot" id="lb-models-foot" hidden>
+          <p class="acc-text lb-models-note" id="lb-models-note"></p>
+          <button class="link-btn" id="btn-lb-agents" data-i18n="connectAgent"></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="agents" role="dialog" aria-modal="true" aria-labelledby="ag-title">
+      <div class="modal-card ag-card">
+        <button class="icon-btn modal-close" id="btn-ag-close" data-i18n-title="close"></button>
+        <div class="modal-title" id="ag-title" data-i18n="aiAgents"></div>
+        <p class="acc-text" data-i18n-html="agentsIntro"></p>
+        <div class="ag-section" data-i18n="agentsMcp"></div>
+        <pre class="ag-code" id="ag-mcp"></pre>
+        <div class="ag-section" data-i18n="agentsClaudeCode"></div>
+        <pre class="ag-code" id="ag-cc"></pre>
+        <p class="acc-text ag-small" id="ag-guide"></p>
+
+        <div class="ag-section" data-i18n="agentKeys"></div>
+        <div id="ag-signed-out" hidden>
+          <p class="acc-text ag-small" data-i18n="agentKeysSignIn"></p>
+          <button class="btn btn-small" id="btn-ag-signin" data-i18n="signIn"></button>
+        </div>
+        <div id="ag-signed-in" hidden>
+          <div class="ag-new" id="ag-new" hidden>
+            <p class="acc-text ag-small" data-i18n="agentKeyOnce"></p>
+            <pre class="ag-code ag-secret" id="ag-secret"></pre>
+            <button class="btn btn-small btn-sage" id="btn-ag-copy" data-i18n="copyKey"></button>
+          </div>
+          <ul class="ag-keys" id="ag-keys"></ul>
+          <form class="ag-create" id="ag-create">
+            <input class="acc-input" id="in-ag-label" maxlength="40" autocomplete="off" data-i18n-placeholder="agentKeyLabel" />
+            <button class="btn btn-small" type="submit" data-i18n="createKey"></button>
+          </form>
+        </div>
+        <div class="acc-error" id="ag-error"></div>
       </div>
     </div>
 

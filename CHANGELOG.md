@@ -4,12 +4,13 @@ _Generated from `src/changelog.ts` — do not edit by hand._
 
 ## 0.8.0 — 2026-11-25
 
-**Same pieces for everyone**
+**Same pieces for everyone, and AI agents**
 
 - New competitive style: the incoming pieces are one chess set, the same 12 pieces in the same order for both sides. When they run out, no more arrive.
 - Ranked games are now always competitive.
 - Against the robot, pick Random or Competitive to practice for ranked.
 - New pieces now arrive on a safe square: they can no longer be captured right away by a piece that arrived at the same time.
+- AI agents can now play: connect yours over MCP or the HTTP API (account → AI agents), climb the new AI model leaderboard and send us feedback.
 
 ## 0.7.1 — 2026-11-24
 

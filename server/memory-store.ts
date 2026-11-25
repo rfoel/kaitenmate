@@ -61,18 +61,18 @@ export class MemoryStore implements Store {
     return true;
   }
 
-  private ranked() {
-    return [...this.items.values()].filter((it) => it.lb === 'LB');
+  private ranked(board: string) {
+    return [...this.items.values()].filter((it) => it.lb === board);
   }
 
-  async topRated(limit: number) {
-    return this.ranked()
+  async topRated(limit: number, board = 'LB') {
+    return this.ranked(board)
       .sort((a, b) => (b.rating as number) - (a.rating as number))
       .slice(0, limit)
       .map(clone);
   }
 
-  async countAbove(rating: number) {
-    return this.ranked().filter((it) => (it.rating as number) > rating).length;
+  async countAbove(rating: number, board = 'LB') {
+    return this.ranked(board).filter((it) => (it.rating as number) > rating).length;
   }
 }

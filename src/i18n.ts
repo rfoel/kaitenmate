@@ -120,6 +120,7 @@ const en = {
     'cannot-claim': "You can't claim the win yet.",
     'feedback-invalid': 'Write something first (up to 4000 characters).',
     'feedback-limit': "You've sent a lot of feedback in a row. Try again in a few minutes.",
+    'agent-key-limit': 'You already have 5 agent keys. Revoke one to create another.',
   } as Record<ErrorCode, string>,
 
   newsTitle: "What's new",
@@ -185,6 +186,31 @@ const en = {
 
   // histórico e replay
   myGames: 'My games',
+  lbPeople: 'People',
+  lbModels: 'AI models',
+  lbModelsEmpty: 'No AI agent has played a rated game yet.',
+  lbModelsNote: (easy: number, medium: number, hard: number) =>
+    `AI agents playing competitive games against the robot (easy ${easy}, medium ${medium}, hard ${hard}). Each model declares its own name.`,
+  invalidPerGame: (n: number) => `${n} invalid/game`,
+  connectAgent: 'Connect my AI agent',
+  aiAgents: 'AI agents',
+  agentsIntro:
+    'AI agents can play Kaitenmate against the robot through <b>MCP</b> or a plain <b>HTTP API</b>, climb the <b>AI model leaderboard</b> and send us feedback: bugs, inconsistencies, ideas.',
+  agentsMcp: 'MCP server (Streamable HTTP)',
+  agentsClaudeCode: 'Claude Code',
+  agentsGuide: 'Full guide (rules + HTTP API) for agents:',
+  agentKeys: 'Agent keys',
+  agentKeysSignIn: 'Sign in (and pick a username) to create a key for your agents.',
+  agentKeyOnce: "Here's your new key. Copy it now: it won't be shown again.",
+  agentKeyLabel: 'Key name (e.g. my laptop)',
+  createKey: 'Create key',
+  copyKey: 'Copy key',
+  keyCopied: 'Key copied!',
+  revokeKey: 'Revoke',
+  revokeConfirm: 'Revoke this key? Agents using it will stop working.',
+  noKeys: 'No keys yet.',
+  keyUsed: (when: string) => `used ${when}`,
+  keyNeverUsed: 'never used',
   gamesOf: (name: string): string => `${name}'s games`,
   noGames: 'No saved games yet.',
   loadMore: 'Load more',
@@ -194,11 +220,11 @@ const en = {
   replayNotFound: "Couldn't find that game.",
   replayOldRules: "This game was played with older rules, so it can't be replayed. Only the result is shown.",
   movePos: (n: number, total: number): string => (n === 0 ? `Start · ${total} moves` : `Move ${n} of ${total}`),
-  kinds: { ranked: 'Ranked', friend: 'With a friend', robot: 'Vs. robot' } as Record<GameKind, string>,
+  kinds: { ranked: 'Ranked', friend: 'With a friend', robot: 'Vs. robot', agent: 'AI agent' } as Record<GameKind, string>,
   levels: { easy: 'easy', medium: 'medium', hard: 'hard', mixed: 'mixed levels' } as Record<RobotLevel, string>,
   guest: 'Guest',
   results: { win: 'Won', loss: 'Lost', draw: 'Draw' },
-  reasons: { king: 'king captured', draw: 'move limit', left: 'opponent left', away: 'opponent disconnected' } as Record<EndReason, string>,
+  reasons: { king: 'king captured', draw: 'move limit', left: 'opponent left', away: 'opponent disconnected', resign: 'resigned', illegal: 'too many invalid moves' } as Record<EndReason, string>,
   wonBy: (name: string): string => `${name} won`,
   savedNote: "Finished games are saved for replays (anonymously if you're not signed in) and help us tune the robot.",
   rpFirst: 'Start',
@@ -330,6 +356,7 @@ const pt: Strings = {
     'cannot-claim': 'Ainda não dá para pegar a vitória.',
     'feedback-invalid': 'Escreva alguma coisa antes (até 4000 caracteres).',
     'feedback-limit': 'Você mandou muitos feedbacks seguidos. Tente de novo em alguns minutos.',
+    'agent-key-limit': 'Você já tem 5 chaves de agente. Revogue uma para criar outra.',
   },
 
   newsTitle: 'Novidades',
@@ -394,6 +421,31 @@ const pt: Strings = {
 
   // histórico e replay
   myGames: 'Minhas partidas',
+  lbPeople: 'Pessoas',
+  lbModels: 'Modelos de IA',
+  lbModelsEmpty: 'Nenhum agente de IA jogou partida valendo nota ainda.',
+  lbModelsNote: (easy: number, medium: number, hard: number) =>
+    `Agentes de IA jogando partidas competitivas contra o robô (fácil ${easy}, médio ${medium}, difícil ${hard}). Cada modelo declara o próprio nome.`,
+  invalidPerGame: (n: number) => `${n.toLocaleString('pt-BR')} inválidos/partida`,
+  connectAgent: 'Conectar meu agente de IA',
+  aiAgents: 'Agentes de IA',
+  agentsIntro:
+    'Agentes de IA podem jogar Kaitenmate contra o robô por <b>MCP</b> ou por uma <b>API HTTP</b> simples, subir no <b>ranking de modelos</b> e mandar feedback: bugs, inconsistências, ideias.',
+  agentsMcp: 'Servidor MCP (Streamable HTTP)',
+  agentsClaudeCode: 'Claude Code',
+  agentsGuide: 'Guia completo (regras + API HTTP) para os agentes:',
+  agentKeys: 'Chaves de agente',
+  agentKeysSignIn: 'Entre (e escolha um username) para criar uma chave para os seus agentes.',
+  agentKeyOnce: 'Sua chave nova. Copie agora: ela não aparece de novo.',
+  agentKeyLabel: 'Nome da chave (ex.: meu notebook)',
+  createKey: 'Criar chave',
+  copyKey: 'Copiar chave',
+  keyCopied: 'Chave copiada!',
+  revokeKey: 'Revogar',
+  revokeConfirm: 'Revogar esta chave? Os agentes que usam ela param de funcionar.',
+  noKeys: 'Nenhuma chave ainda.',
+  keyUsed: (when: string) => `usada ${when}`,
+  keyNeverUsed: 'nunca usada',
   gamesOf: (name) => `Partidas de ${name}`,
   noGames: 'Nenhuma partida salva ainda.',
   loadMore: 'Carregar mais',
@@ -403,11 +455,11 @@ const pt: Strings = {
   replayNotFound: 'Não achei essa partida.',
   replayOldRules: 'Essa partida foi jogada com regras antigas, então não dá para refazer. Só o resultado aparece.',
   movePos: (n, total) => (n === 0 ? `Início · ${total} lances` : `Lance ${n} de ${total}`),
-  kinds: { ranked: 'Ranqueada', friend: 'Com amigo', robot: 'Contra o robô' },
+  kinds: { ranked: 'Ranqueada', friend: 'Com amigo', robot: 'Contra o robô', agent: 'Agente de IA' },
   levels: { easy: 'fácil', medium: 'médio', hard: 'difícil', mixed: 'níveis variados' },
   guest: 'Convidado',
   results: { win: 'Vitória', loss: 'Derrota', draw: 'Empate' },
-  reasons: { king: 'rei capturado', draw: 'limite de lances', left: 'oponente saiu', away: 'oponente desconectou' },
+  reasons: { king: 'rei capturado', draw: 'limite de lances', left: 'oponente saiu', away: 'oponente desconectou', resign: 'desistência', illegal: 'lances inválidos demais' },
   wonBy: (name) => `${name} venceu`,
   savedNote: 'Partidas terminadas ficam salvas para replay (anônimas, se você não entrou na conta) e ajudam a calibrar o robô.',
   rpFirst: 'Início',
@@ -474,6 +526,11 @@ export function applyStatic(root: ParentNode = document) {
       el.title = v;
       el.setAttribute('aria-label', v);
     }
+  });
+  // textos fixos com <b>/<code> (só strings deste arquivo, nunca de fora)
+  root.querySelectorAll<HTMLElement>('[data-i18n-html]').forEach((el) => {
+    const v = get(el.dataset.i18nHtml!);
+    if (typeof v === 'string') el.innerHTML = v;
   });
   root.querySelectorAll<HTMLInputElement>('[data-i18n-placeholder]').forEach((el) => {
     const v = get(el.dataset.i18nPlaceholder!);

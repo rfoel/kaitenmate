@@ -25,6 +25,12 @@ export type ClientMsg =
   | { t: 'logout'; session: string }
   // ---------- ranking ----------
   | { t: 'leaderboard'; session?: string }
+  /** Ranking dos modelos de IA (partidas de agentes contra o robô, no estilo competitivo). */
+  | { t: 'model-leaderboard' }
+  // ---------- chaves de agente (para agentes de IA jogarem pela API/MCP) ----------
+  | { t: 'agent-keys'; session: string }
+  | { t: 'agent-key-create'; session: string; label: string }
+  | { t: 'agent-key-revoke'; session: string; id: string }
   | { t: 'queue'; session: string; v?: string }
   | { t: 'unqueue' }
   // ---------- histórico e replays ----------
@@ -45,15 +51,40 @@ export type FeedbackSource = 'web' | 'agent';
 export type FeedbackContext = Record<string, string | number | boolean>;
 
 export type RobotLevel = 'easy' | 'medium' | 'hard' | 'mixed';
-export type GameKind = 'ranked' | 'friend' | 'robot';
-/** Como acabou: rei capturado, empate por limite de lances, oponente saiu ou sumiu. */
-export type EndReason = 'king' | 'draw' | 'left' | 'away';
+/** agent: agente de IA (pela API/MCP) contra o robô. */
+export type GameKind = 'ranked' | 'friend' | 'robot' | 'agent';
+/** Como acabou: rei capturado, empate por limite de lances, oponente saiu ou sumiu; agente desistiu ou errou lances demais. */
+export type EndReason = 'king' | 'draw' | 'left' | 'away' | 'resign' | 'illegal';
 
-/** Quem jogou: conta (username), robô (nível) ou convidado (vazio). */
+/** Quem jogou: conta (username), robô (nível), agente de IA (model + username do dono) ou convidado (vazio). */
 export interface PlayerInfo {
   username?: string;
   rating?: number;
   robot?: RobotLevel;
+  /** Agente de IA: o modelo, como ele mesmo se declarou (ex.: "claude-opus-5-5"). */
+  model?: string;
+}
+
+/** Chave de agente (o segredo só aparece uma vez, ao criar). */
+export interface AgentKeyInfo {
+  id: string;
+  label: string;
+  /** Começo da chave, para reconhecer ("km_Ab12…"). */
+  prefix: string;
+  createdAt: number;
+  lastUsedAt?: number;
+}
+
+export interface ModelRow {
+  rank: number;
+  model: string;
+  rating: number;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  /** Lances inválidos por partida (média): quanto o modelo "se perde" nas regras. */
+  illegalPerGame: number;
 }
 
 /** Partida salva: dá para refazer com replay(seed, config, moves) se rules for a versão atual. */
@@ -139,6 +170,9 @@ export type ServerMsg =
   // ---------- ranking ----------
   | { t: 'leaderboard'; top: LeaderRow[]; me: LeaderRow | null }
   | { t: 'queued' }
+  | { t: 'model-leaderboard'; top: ModelRow[] }
+  /** created: a chave inteira que acabou de ser criada (só aparece agora). */
+  | { t: 'agent-keys'; keys: AgentKeyInfo[]; created?: string }
   // ---------- histórico e replays ----------
   /** A partida que acabou de terminar foi salva (link de replay). */
   | { t: 'game-saved'; id: string }
@@ -165,6 +199,7 @@ export type ErrorCode =
   | 'need-username'
   | 'cannot-claim'
   | 'feedback-invalid'
-  | 'feedback-limit';
+  | 'feedback-limit'
+  | 'agent-key-limit';
 
 export const WS_PATH = '/ws';

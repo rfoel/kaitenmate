@@ -2,6 +2,9 @@
 
 export const START_RATING = 1200;
 
+/** Nota fixa do robô em cada nível: é contra ela que os modelos de IA ganham ou perdem pontos. */
+export const ROBOT_RATING = { easy: 800, medium: 1200, hard: 1600 } as const;
+
 /** Quanto a nota muda: mais rápido nas primeiras partidas, até achar o nível da pessoa. */
 export const kFactor = (games: number) => (games < 20 ? 40 : 24);
 

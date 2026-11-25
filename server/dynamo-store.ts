@@ -123,13 +123,13 @@ export class DynamoStore implements Store {
     );
   }
 
-  async topRated(limit: number) {
+  async topRated(limit: number, board = 'LB') {
     const r = await this.db.send(
       new QueryCommand({
         TableName: this.table,
         IndexName: 'Leaderboard',
         KeyConditionExpression: 'lb = :lb',
-        ExpressionAttributeValues: { ':lb': 'LB' },
+        ExpressionAttributeValues: { ':lb': board },
         ScanIndexForward: false,
         Limit: limit,
       }),
@@ -137,11 +137,11 @@ export class DynamoStore implements Store {
     return (r.Items as Item[]) ?? [];
   }
 
-  async countAbove(rating: number) {
+  async countAbove(rating: number, board = 'LB') {
     const r = await this.queryAll({
       IndexName: 'Leaderboard',
       KeyConditionExpression: 'lb = :lb AND rating > :r',
-      ExpressionAttributeValues: { ':lb': 'LB', ':r': rating },
+      ExpressionAttributeValues: { ':lb': board, ':r': rating },
       Select: 'COUNT',
     });
     return r.count;

@@ -15,11 +15,19 @@
 //   robô        ROBOT#<AAAA-MM>     <fim>#<id>  difficulty, winner, plies, rules (estatísticas da IA)
 //   feedback    FEEDBACK#<AAAA-MM>  <quando>#<id>  source, kind, text, contact?, userId?, username?, version, context (JSON)
 //   limite      FBLIMIT#<quem>#<janela>  FBLIMIT  count, expiresAt (quantos feedbacks nessa janela de 10 min)
+//   chave       AKEY#<hash>         AKEY      id, userId, label (chave de agente de IA; o segredo só fica com o dono)
+//   chaves      UAKEYS#<userId>     <id>      hash, label, prefix, createdAt, lastUsedAt? (as chaves de uma conta)
+//   jogo agente AGAME#<id>          AGAME     game (JSON: partida de agente em andamento), version, expiresAt
+//   ativo       AKEYGAME#<id chave> AKEYGAME  gameId (partida valendo nota em andamento dessa chave)
+//   modelo      MODEL#<minúsculo>   MODEL     model, rating, games, wins, losses, draws, illegal, lb = "MLB"
+//   limite      AGLIMIT#<chave>#<dia>  AGLIMIT  count, expiresAt (partidas de agente por dia)
 //   visita      VISIT#<conexão>     VISIT     ip, ua, expiresAt (só na Lambda e com o Pegada ligado: liga os eventos
 //                                             do servidor à visita no site; apagado ao desconectar, ver server/socket.ts)
-// Usuários com lb = "LB" (já jogaram ranqueada) entram no índice Leaderboard (lb + rating).
+// Usuários com lb = "LB" (já jogaram ranqueada) entram no índice Leaderboard (lb + rating); modelos com lb = "MLB".
+// Agentes de IA (API HTTP e MCP): server/agents.ts.
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type {
+  AgentKeyInfo,
   ClientMsg,
   ErrorCode,
   FeedbackContext,
@@ -27,6 +35,7 @@ import type {
   FeedbackSource,
   GameSummary,
   LeaderRow,
+  ModelRow,
   PlayerInfo,
   Profile,
   RobotLevel,
@@ -81,10 +90,10 @@ export interface Store {
   page(pk: string, limit: number, before?: string): Promise<Item[]>;
   /** Apaga todos de uma vez, só se todos existirem (senão não apaga nenhum). */
   takeAll(keys: { pk: string; sk: string }[]): Promise<boolean>;
-  /** Ranking: maiores notas (lb = "LB"). */
-  topRated(limit: number): Promise<Item[]>;
-  /** Quantos no ranking têm nota maior que essa. */
-  countAbove(rating: number): Promise<number>;
+  /** Ranking: maiores notas de uma lista (lb = "LB": pessoas; "MLB": modelos de IA). */
+  topRated(limit: number, board?: string): Promise<Item[]>;
+  /** Quantos na lista têm nota maior que essa. */
+  countAbove(rating: number, board?: string): Promise<number>;
 }
 
 export interface Mailer {
@@ -121,7 +130,13 @@ const K = {
   robotMonth: (at: number) => `ROBOT#${new Date(at).toISOString().slice(0, 7)}`,
   feedbackMonth: (at: number) => `FEEDBACK#${new Date(at).toISOString().slice(0, 7)}`,
   feedbackLimit: (who: string, window: number) => ({ pk: `FBLIMIT#${who}#${window}`, sk: 'FBLIMIT' }),
+  agentKey: (hash: string) => ({ pk: `AKEY#${hash}`, sk: 'AKEY' }),
+  userAgentKeys: (userId: string) => `UAKEYS#${userId}`,
 };
+export { K as KEYS };
+const MAX_AGENT_KEYS = 5;
+/** Chave de agente: "km_" + 32 bytes aleatórios. No servidor fica só o hash. */
+export const AGENT_KEY_RE = /^km_[\w-]{43}$/;
 const HISTORY_PAGE = 20;
 /** sk do histórico: momento do fim (13 dígitos, ordena como texto) + id. */
 const historyKey = (endedAt: number, id: string) => `${String(endedAt).padStart(13, '0')}#${id}`;
@@ -138,9 +153,9 @@ const FEEDBACK_MAX = 4000; // caracteres
 const FEEDBACK_WINDOW = 10 * MIN;
 const FEEDBACK_PER_WINDOW = 5;
 
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 /** expiresAt em segundos (é o que o TTL do DynamoDB usa). */
-const ttl = (now: number, ms: number) => Math.floor((now + ms) / 1000);
+export const ttl = (now: number, ms: number) => Math.floor((now + ms) / 1000);
 const expired = (item: Item | null, now: number) => !item || (typeof item.expiresAt === 'number' && item.expiresAt * 1000 < now);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -595,6 +610,70 @@ export function createApp(b: Backend) {
     return user ? { userId: user.id, username: user.username } : undefined;
   }
 
+  // ---------- chaves de agente ----------
+
+  async function agentKeys(conn: string, session: unknown, created?: string) {
+    const user = await userOf(session);
+    if (!user) return send(conn, { t: 'logged-out' });
+    const items = await store.query(K.userAgentKeys(user.id));
+    const keys: AgentKeyInfo[] = items
+      .map((it) => ({
+        id: it.sk,
+        label: it.label as string,
+        prefix: it.prefix as string,
+        createdAt: it.createdAt as number,
+        lastUsedAt: it.lastUsedAt as number | undefined,
+      }))
+      .sort((a, b) => b.createdAt - a.createdAt);
+    return send(conn, { t: 'agent-keys', keys, created });
+  }
+
+  async function createAgentKey(conn: string, session: unknown, rawLabel: unknown) {
+    const user = await userOf(session);
+    if (!user) return send(conn, { t: 'logged-out' });
+    if (!user.username) return fail(conn, 'need-username');
+    if ((await store.query(K.userAgentKeys(user.id))).length >= MAX_AGENT_KEYS) return fail(conn, 'agent-key-limit');
+    const label = (typeof rawLabel === 'string' ? rawLabel.trim() : '').slice(0, 40) || 'agent';
+    const secret = `km_${randomBytes(32).toString('base64url')}`;
+    const hash = sha256(secret);
+    const id = randomBytes(6).toString('base64url');
+    await store.put({ ...K.agentKey(hash), id, userId: user.id, label });
+    await store.put({ pk: K.userAgentKeys(user.id), sk: id, hash, label, prefix: `${secret.slice(0, 7)}…`, createdAt: now() });
+    track(conn, 'chave_agente_criada');
+    return agentKeys(conn, session, secret);
+  }
+
+  async function revokeAgentKey(conn: string, session: unknown, id: unknown) {
+    const user = await userOf(session);
+    if (!user) return send(conn, { t: 'logged-out' });
+    const item = typeof id === 'string' ? await store.get(K.userAgentKeys(user.id), id) : null;
+    if (item) {
+      await store.remove(K.agentKey(item.hash as string).pk, 'AKEY');
+      await store.remove(item.pk, item.sk);
+    }
+    return agentKeys(conn, session);
+  }
+
+  async function modelLeaderboard(conn: string) {
+    const items = await store.topRated(50, 'MLB');
+    const top: ModelRow[] = [];
+    items.forEach((m, i) => {
+      const prev = top[i - 1];
+      const games = m.games as number;
+      top.push({
+        rank: prev && prev.rating === m.rating ? prev.rank : i + 1,
+        model: m.model as string,
+        rating: m.rating as number,
+        games,
+        wins: m.wins as number,
+        losses: m.losses as number,
+        draws: m.draws as number,
+        illegalPerGame: games ? Math.round(((m.illegal as number) / games) * 10) / 10 : 0,
+      });
+    });
+    return send(conn, { t: 'model-leaderboard', top });
+  }
+
   // ---------- fila ranqueada ----------
 
   async function queue(conn: string, session: unknown) {
@@ -717,6 +796,14 @@ export function createApp(b: Backend) {
         return history(conn, msg);
       case 'feedback':
         return webFeedback(conn, msg);
+      case 'model-leaderboard':
+        return modelLeaderboard(conn);
+      case 'agent-keys':
+        return agentKeys(conn, msg.session);
+      case 'agent-key-create':
+        return createAgentKey(conn, msg.session, msg.label);
+      case 'agent-key-revoke':
+        return revokeAgentKey(conn, msg.session, msg.id);
       case 'ping':
         return;
     }
@@ -726,6 +813,9 @@ export function createApp(b: Backend) {
     handle,
     /** Para outras entradas além do WebSocket (ex.: o MCP dos agentes de IA). */
     saveFeedback,
+    saveGame,
+    getUser,
+    track,
     /** A conexão caiu. */
     drop: (conn: string) => leave(conn, 'drop'),
   };

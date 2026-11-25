@@ -24,9 +24,9 @@ import AiWorker from './ai.worker?worker';
 import { Board3D, SyncMode } from './scene3d';
 import { audio } from './audio';
 import { OnlineClient } from './net/client';
-import type { ErrorCode, FeedbackContext, FeedbackKind, GameSummary, LeaderRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
+import type { AgentKeyInfo, ErrorCode, FeedbackContext, FeedbackKind, GameSummary, LeaderRow, ModelRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
 import { pack, PackedMove, Ply, randomSeed, replay, RULES_VERSION } from './engine/replay';
-import { CLAIM_AFTER_MS } from './net/rating';
+import { CLAIM_AFTER_MS, ROBOT_RATING } from './net/rating';
 import { paperDataURL, skyDataURL } from './textures';
 import { ICON, maki, onigiri, robot } from './icons';
 import { VERSION } from './version';
@@ -52,7 +52,7 @@ document.getElementById('feedback-icon')!.innerHTML = ICON.chat;
 document.getElementById('account-icon')!.innerHTML = ICON.user;
 document.getElementById('chip-ranked')!.innerHTML = ICON.trophy;
 document.getElementById('lb-art')!.innerHTML = ICON.trophyBig;
-for (const id of ['btn-account-close', 'btn-lb-close', 'btn-hist-close', 'btn-fb-close']) document.getElementById(id)!.innerHTML = ICON.close;
+for (const id of ['btn-account-close', 'btn-lb-close', 'btn-hist-close', 'btn-fb-close', 'btn-ag-close']) document.getElementById(id)!.innerHTML = ICON.close;
 document.getElementById('chip-replay')!.innerHTML = ICON.history;
 for (const k of ['rpFirst', 'rpPrev', 'rpPlay', 'rpNext', 'rpLast'] as const) {
   document.getElementById(k.replace('rp', 'rp-').toLowerCase())!.innerHTML = ICON[k];
@@ -775,7 +775,18 @@ function onServer(msg: ServerMsg) {
     case 'feedback-ok':
       onFeedbackSent();
       break;
+    case 'model-leaderboard':
+      modelData = msg.top;
+      renderLeaderboard();
+      break;
+    case 'agent-keys':
+      onAgentKeys(msg);
+      break;
     case 'error':
+      if (msg.code === 'agent-key-limit' || (msg.code === 'need-username' && agentsOpen())) {
+        $('ag-error').textContent = t().errors[msg.code];
+        break;
+      }
       if (msg.code === 'feedback-invalid' || msg.code === 'feedback-limit') {
         onFeedbackError(() => t().errors[msg.code]);
         break;
@@ -852,6 +863,10 @@ function setProfile(p: Profile | null) {
   store.set(PROFILE_KEY, p ? JSON.stringify(p) : null);
   renderChrome();
   if (!$('account').classList.contains('hidden')) renderAccount();
+  if (agentsOpen()) {
+    if (p && session && !agentKeys) net.send({ t: 'agent-keys', session });
+    renderAgents();
+  }
 }
 
 function setSession(s: string | null) {
@@ -1004,6 +1019,92 @@ $('btn-prof-lb').addEventListener('click', () => {
   closeAccount();
   openLeaderboard();
 });
+$('btn-prof-agents').addEventListener('click', () => {
+  closeAccount();
+  openAgents();
+});
+
+// ---- agentes de IA (chaves para a API/MCP) ----
+
+const AGENT_API = import.meta.env.DEV ? 'http://localhost:8787' : 'https://api.kaitenmate.com';
+let agentKeys: AgentKeyInfo[] | null = null;
+/** Chave recém-criada (só aparece uma vez). */
+let newAgentKey: string | null = null;
+const agentsOpen = () => !$('agents').classList.contains('hidden');
+
+function openAgents() {
+  track('agentes_aberto');
+  newAgentKey = null;
+  agentKeys = null;
+  $('ag-error').textContent = '';
+  $('agents').classList.remove('hidden');
+  if (session && profile) net.send({ t: 'agent-keys', session });
+  renderAgents();
+}
+function closeAgents() {
+  newAgentKey = null; // não fica guardada na tela
+  $('agents').classList.add('hidden');
+}
+
+function onAgentKeys(msg: Extract<ServerMsg, { t: 'agent-keys' }>) {
+  agentKeys = msg.keys;
+  if (msg.created) newAgentKey = msg.created;
+  $('ag-error').textContent = '';
+  renderAgents();
+}
+
+function renderAgents() {
+  const tr = t();
+  const key = newAgentKey ?? 'km_...';
+  $('ag-mcp').textContent = `${AGENT_API}/mcp\nAuthorization: Bearer ${key}`;
+  $('ag-cc').textContent = `claude mcp add --transport http kaitenmate ${AGENT_API}/mcp --header "Authorization: Bearer ${key}"`;
+  $('ag-guide').innerHTML = `${escapeHtml(tr.agentsGuide)} <a href="${AGENT_API}/" target="_blank" rel="noopener">${AGENT_API.replace(/^https?:\/\//, '')}</a>`;
+  const signed = !!(session && profile?.username);
+  $('ag-signed-out').hidden = signed;
+  $('ag-signed-in').hidden = !signed;
+  $('ag-new').hidden = !newAgentKey;
+  $('ag-secret').textContent = newAgentKey ?? '';
+  if (!signed) return;
+  $('ag-keys').innerHTML = !agentKeys
+    ? `<li class="ag-empty">${tr.loading}</li>`
+    : agentKeys.length
+      ? agentKeys
+          .map(
+            (k) =>
+              `<li><span class="ag-key-main"><b>${escapeHtml(k.label)}</b><small>${escapeHtml(k.prefix)} · ${fmtDate(k.createdAt)} · ` +
+              `${k.lastUsedAt ? escapeHtml(tr.keyUsed(fmtDate(k.lastUsedAt))) : tr.keyNeverUsed}</small></span>` +
+              `<button class="link-btn" data-revoke="${escapeHtml(k.id)}">${tr.revokeKey}</button></li>`,
+          )
+          .join('')
+      : `<li class="ag-empty">${tr.noKeys}</li>`;
+}
+
+$('btn-ag-close').addEventListener('click', closeAgents);
+$('agents').addEventListener('click', (e) => e.target === e.currentTarget && closeAgents());
+$('btn-ag-signin').addEventListener('click', () => {
+  closeAgents();
+  openAccount();
+});
+$('ag-create').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!session) return;
+  net.send({ t: 'agent-key-create', session, label: $<HTMLInputElement>('in-ag-label').value });
+  $<HTMLInputElement>('in-ag-label').value = '';
+});
+$('ag-keys').addEventListener('click', (e) => {
+  const id = (e.target as HTMLElement).closest<HTMLElement>('[data-revoke]')?.dataset.revoke;
+  if (!id || !session || !confirm(t().revokeConfirm)) return;
+  net.send({ t: 'agent-key-revoke', session, id });
+});
+$('btn-ag-copy').addEventListener('click', async () => {
+  if (!newAgentKey) return;
+  try {
+    await navigator.clipboard.writeText(newAgentKey);
+    toast(t().keyCopied, 'green');
+  } catch {
+    // sem permissão: a chave está na tela para copiar à mão
+  }
+});
 
 // ---- fila ----
 
@@ -1045,17 +1146,48 @@ $('btn-claim').addEventListener('click', () => net.send({ t: 'claim-win' }));
 
 // ---- ranking ----
 
-function openLeaderboard() {
-  track('ranking_aberto');
+let lbBoard: 'people' | 'models' = 'people';
+let modelData: ModelRow[] | null = null;
+
+function openLeaderboard(board: 'people' | 'models' = 'people') {
+  track('ranking_aberto', { lista: board === 'models' ? 'modelos' : 'pessoas' });
+  lbBoard = board;
   lbData = null;
+  modelData = null;
   renderLeaderboard();
   $('leaderboard').classList.remove('hidden');
-  net.send({ t: 'leaderboard', session: session ?? undefined });
+  net.send(board === 'models' ? { t: 'model-leaderboard' } : { t: 'leaderboard', session: session ?? undefined });
 }
+document.querySelectorAll<HTMLButtonElement>('#lb-tabs .tab').forEach((b) => {
+  b.addEventListener('click', () => b.dataset.b !== lbBoard && openLeaderboard(b.dataset.b as 'people' | 'models'));
+});
+$('btn-lb-agents').addEventListener('click', () => {
+  closeLeaderboard();
+  openAgents();
+});
 const closeLeaderboard = () => $('leaderboard').classList.add('hidden');
 
 function renderLeaderboard() {
   const tr = t();
+  document.querySelectorAll<HTMLButtonElement>('#lb-tabs .tab').forEach((b) => b.classList.toggle('active', b.dataset.b === lbBoard));
+  $('lb-models-foot').hidden = lbBoard !== 'models';
+  if (lbBoard === 'models') {
+    $('lb-me').innerHTML = '';
+    $('lb-models-note').textContent = tr.lbModelsNote(ROBOT_RATING.easy, ROBOT_RATING.medium, ROBOT_RATING.hard);
+    $('lb-list').innerHTML = !modelData
+      ? `<li class="lb-empty">${tr.loading}</li>`
+      : modelData.length
+        ? modelData
+            .map(
+              (m) =>
+                `<li class="lb-model"><span class="lb-rank">${m.rank}</span><span class="lb-name">${escapeHtml(m.model)}` +
+                `<small>${escapeHtml(tr.invalidPerGame(m.illegalPerGame))}</small></span>` +
+                `<span class="lb-rec">${m.wins}–${m.losses}${m.draws ? `–${m.draws}` : ''}</span><span class="lb-rating">${m.rating}</span></li>`,
+            )
+            .join('')
+        : `<li class="lb-empty">${tr.lbModelsEmpty}</li>`;
+    return;
+  }
   const row = (r: LeaderRow, me = false) =>
     `<li class="${me ? 'me' : ''}" data-user="${escapeHtml(r.username)}"><span class="lb-rank">${r.rank}</span><span class="lb-name">${escapeHtml(r.username)}</span>` +
     `<span class="lb-rec">${r.wins}–${r.losses}${r.draws ? `–${r.draws}` : ''}</span><span class="lb-rating">${r.rating}</span></li>`;
@@ -1073,7 +1205,7 @@ function renderLeaderboard() {
   $('lb-me').innerHTML = me && !lbData.top.some((r) => r.username === me.username) ? `<ol class="lb-list">${row(me, true)}</ol>` : '';
 }
 
-$('btn-leaderboard').addEventListener('click', openLeaderboard);
+$('btn-leaderboard').addEventListener('click', () => openLeaderboard());
 $('btn-lb-close').addEventListener('click', closeLeaderboard);
 $('leaderboard').addEventListener('click', (e) => e.target === e.currentTarget && closeLeaderboard());
 $('account').addEventListener('click', (e) => e.target === e.currentTarget && closeAccount());
@@ -1087,6 +1219,7 @@ const fmtDate = (at: number) => {
 };
 const playerName = (p: PlayerInfo) => {
   const tr = t();
+  if (p.model) return p.username ? `${p.model} (${p.username})` : p.model;
   return p.username ?? (p.robot ? `${tr.robot} · ${tr.levels[p.robot]}` : tr.guest);
 };
 const withRating = (p: PlayerInfo) => (p.rating ? `${playerName(p)} · ${p.rating}` : playerName(p));
@@ -1194,7 +1327,7 @@ function onGame(msg: Extract<ServerMsg, { t: 'game' }>) {
 
 function startReplay(game: SavedGame) {
   if (mode === 'online' && onlinePhase !== 'idle') leaveRoom();
-  for (const id of ['history', 'leaderboard', 'account', 'rules', 'news']) $(id).classList.add('hidden');
+  for (const id of ['history', 'leaderboard', 'account', 'agents', 'rules', 'news']) $(id).classList.add('hidden');
   const r = game.rules === RULES_VERSION ? replay(game.seed, game.config, game.moves) : null;
   // eu joguei essa partida? então vejo do meu lado
   const mine = (['w', 'b'] as Color[]).find((c) => profile?.username && game.players[c].username === profile.username);
@@ -1423,6 +1556,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (feedbackOpen()) closeFeedback();
   else if (accountOpen()) closeAccount();
+  else if (agentsOpen()) closeAgents();
   else if (!$('history').classList.contains('hidden')) closeHistory();
   else if (!$('leaderboard').classList.contains('hidden')) closeLeaderboard();
   else if (!$('rules').classList.contains('hidden')) closeRules();
@@ -1550,6 +1684,7 @@ function renderTexts() {
   renderHistory();
   renderReplay();
   renderFeedback();
+  renderAgents();
   if (!$('modal').classList.contains('hidden')) fillResult();
 }
 

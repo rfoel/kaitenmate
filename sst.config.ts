@@ -6,6 +6,7 @@
 // - uma única tabela DynamoDB (single-table design) para salas, conexões, contas e ranking
 //   (layout das chaves em server/app.ts); salas, códigos e sessões somem sozinhos (TTL)
 // - emails de login pelo Amazon SES, de noreply@kaitenmate.com
+// - agentes de IA (API HTTP + MCP) em api.kaitenmate.com
 const DOMAIN = 'kaitenmate.com';
 
 export default $config({
@@ -60,6 +61,20 @@ export default $config({
     socket.route('$disconnect', handler);
     socket.route('$default', handler);
 
+    // agentes de IA: API HTTP + MCP em api.kaitenmate.com (server/agents.ts). O robô joga aqui,
+    // então 1 vCPU inteira (1769 MB) e até 30 s por lance (limite do API Gateway HTTP)
+    const api = new sst.aws.ApiGatewayV2('Api', {
+      domain: isProd ? `api.${DOMAIN}` : undefined,
+      cors: false, // a própria função responde o CORS
+    });
+    api.route('$default', {
+      handler: 'server/api.handler',
+      runtime: 'nodejs22.x',
+      memory: '1769 MB',
+      timeout: '30 seconds',
+      link: [table, pegadaKey],
+    });
+
     const siteUrl = isProd ? `https://${DOMAIN}` : '';
     const site = new sst.aws.StaticSite('Web', {
       build: { command: 'npm run build:web', output: 'dist' },
@@ -71,6 +86,6 @@ export default $config({
       },
     });
 
-    return { site: site.url, socket: socket.url };
+    return { site: site.url, socket: socket.url, api: api.url };
   },
 });

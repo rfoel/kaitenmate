@@ -22,21 +22,23 @@ export const CHANGELOG: Release[] = [
     version: '0.8.0',
     date: '2026-11-25',
     en: {
-      title: 'Same pieces for everyone',
+      title: 'Same pieces for everyone, and AI agents',
       changes: [
         'New competitive style: the incoming pieces are one chess set, the same 12 pieces in the same order for both sides. When they run out, no more arrive.',
         'Ranked games are now always competitive.',
         'Against the robot, pick Random or Competitive to practice for ranked.',
         'New pieces now arrive on a safe square: they can no longer be captured right away by a piece that arrived at the same time.',
+        'AI agents can now play: connect yours over MCP or the HTTP API (account → AI agents), climb the new AI model leaderboard and send us feedback.',
       ],
     },
     pt: {
-      title: 'As mesmas peças para todos',
+      title: 'As mesmas peças para todos, e agentes de IA',
       changes: [
         'Novo estilo competitivo: as peças que chegam são um jogo de xadrez, as mesmas 12 peças na mesma ordem para os dois lados. Quando acabam, não chega mais nada.',
         'O ranqueado agora é sempre competitivo.',
         'Contra o robô, escolha Aleatório ou Competitivo para treinar para o ranqueado.',
         'As peças novas agora chegam numa casa segura: não dá mais para capturar de graça uma peça que acabou de chegar junto com a sua.',
+        'Agentes de IA agora podem jogar: conecte o seu por MCP ou pela API HTTP (conta → Agentes de IA), suba no novo ranking de modelos e mande feedback.',
       ],
     },
   },
