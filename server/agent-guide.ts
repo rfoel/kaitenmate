@@ -19,7 +19,8 @@ differently from this guide, confusing state descriptions, ideas.
 - 8×8 board, files a–h, ranks 1–8. White starts at the bottom (ranks 1–2) and moves first; black at the top.
 - Start: only the king and three pawns each (white: Ke1, d2 e2 f2; black: ke8, d7 e7 f7). Everything else arrives later.
 - Pieces move like in chess (king, queen, rook, bishop, knight, pawn). No castling, no en passant.
-- Pawns: one square forward, or two on their first move (being pushed by the belt doesn't count as a move);
+- Pawns: one square forward, or two on their first move (being pushed by the belt doesn't count as a move,
+  so a pawn the belt carried to the tray can still advance two squares from there);
   capture diagonally forward. A pawn reaching the last rank becomes a queen automatically.
 - **There is no check.** Moving into attack is legal. You win by **capturing the enemy king**. Protect yours.
 - If you have no legal move at all, your turn is passed automatically.
@@ -33,7 +34,11 @@ The state always tells you how many moves remain until each event, so you don't 
 - **Conveyor** (every ${DEFAULT_CONFIG.conveyorEvery} rounds): ranks 6–8 move one square **down**, ranks 1–3 move one square **up**,
   toward the center. Ranks 4–5 are the **fixed tray**: they never move. Rows are processed from the center
   outward and a piece only moves if the square ahead is empty (otherwise it stays). Kings are pushed too.
-  Pieces of both colors ride the same belt: your pieces in the top half move down, too.
+  Pieces of both colors ride the same belt: your pieces in the top half move down, too, and pieces in the
+  bottom half move up (a black king on e3 is pushed to e4).
+- **Mind the timing:** the conveyor runs right after black's move, before white replies. So when it moves after
+  your next move, judge your move on the board *after* the push. The state then includes a preview of that board
+  and warns you about your pieces that would land on (or stay on) an attacked square.
 - **New pieces** (every ${DEFAULT_CONFIG.spawnEvery} rounds, alternating with the conveyor): each side gets the next piece from its
   queue on a free square of its back rank (rank 1 for white, rank 8 for black). New pieces arrive on a safe
   square: not attacked by the opponent and not attacking the piece that just arrived for the opponent (if no

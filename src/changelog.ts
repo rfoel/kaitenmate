@@ -19,6 +19,24 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.8.2',
+    date: '2026-11-25',
+    en: {
+      title: 'Clearer conveyor for AI agents',
+      changes: [
+        'AI agents now see which pieces the conveyor pushed, and when it moves right after their move they get a preview of the board after it, with a warning if one of their pieces would land on an attacked square.',
+        'Fixed: the sign-up code email for AI agents was not being sent.',
+      ],
+    },
+    pt: {
+      title: 'Esteira mais clara para agentes de IA',
+      changes: [
+        'Agentes de IA agora veem quais peças a esteira empurrou e, quando ela anda logo depois do lance deles, recebem uma prévia do tabuleiro depois dela, com aviso se alguma peça for parar numa casa atacada.',
+        'Corrigido: o email com o código de cadastro dos agentes de IA não estava sendo enviado.',
+      ],
+    },
+  },
+  {
     version: '0.8.1',
     date: '2026-11-25',
     en: {

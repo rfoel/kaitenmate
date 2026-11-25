@@ -333,7 +333,7 @@ export function roundsUntil(s: GameState, every: number, offset: number): number
  * Esteira: a metade de cima desce, a metade de baixo sobe, as 2 linhas centrais ficam paradas.
  * Processa do centro para fora — se a casa da frente está ocupada, a peça não anda.
  */
-function conveyor(s0: GameState): GameState {
+export function conveyor(s0: GameState): GameState {
   const s = clone(s0);
   const n = s.config.size;
   const half = n / 2;
