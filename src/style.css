@@ -795,3 +795,7 @@ button { font-family: inherit; }
 /* ranking: cada jogador abre as partidas dele */
 .lb-list li[data-user] { cursor: pointer; }
 .lb-list li[data-user]:hover { background: rgba(91, 143, 106, 0.16); }
+
+/* estilo da partida contra o robô (aleatório / competitivo) */
+.style-card .pills { justify-content: stretch; }
+.style-card .pill { flex: 1; }

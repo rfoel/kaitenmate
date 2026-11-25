@@ -1,5 +1,5 @@
 // Mensagens trocadas entre navegador e servidor (WebSocket, JSON).
-import type { Color, Config, GameState, Move, Step } from '../engine/game';
+import type { Color, Config, GameState, GameStyle, Move, Step } from '../engine/game';
 import type { PackedMove } from '../engine/replay';
 
 /** session: token de login (guardado no navegador), enviado nas mensagens que precisam de conta. */
@@ -29,7 +29,8 @@ export type ClientMsg =
   | { t: 'unqueue' }
   // ---------- histórico e replays ----------
   /** Fim de partida contra o robô (que roda no navegador): o servidor refaz os lances antes de salvar. */
-  | { t: 'save-robot-game'; v?: string; session?: string; seed: number; difficulty: RobotLevel; moves: PackedMove[] }
+  /** style: aleatório ou competitivo (ausente = aleatório, como antes). */
+  | { t: 'save-robot-game'; v?: string; session?: string; seed: number; difficulty: RobotLevel; style?: GameStyle; moves: PackedMove[] }
   | { t: 'game'; id: string }
   /** Partidas de um jogador (username) ou as minhas (session). before: para paginar. */
   | { t: 'history'; username?: string; session?: string; before?: string }

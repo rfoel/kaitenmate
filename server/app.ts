@@ -53,7 +53,7 @@ import {
   RoomUser,
 } from '../src/net/rooms';
 import { eloDelta, kFactor, START_RATING, validUsername } from '../src/net/rating';
-import { Color, Config, DEFAULT_CONFIG } from '../src/engine/game';
+import { Color, Config, configFor } from '../src/engine/game';
 import { PackedMove, replay, RULES_VERSION } from '../src/engine/replay';
 import type { Props } from './pegada';
 
@@ -474,7 +474,8 @@ export function createApp(b: Backend) {
    */
   async function saveRobotGame(conn: string, msg: Extract<ClientMsg, { t: 'save-robot-game' }>) {
     if (msg.v !== VERSION) return; // outras regras: não dá para conferir
-    const config: Config = DEFAULT_CONFIG;
+    const style = msg.style === 'competitive' ? 'competitive' : 'random';
+    const config: Config = configFor(style);
     const { seed, moves, difficulty } = msg;
     if (!Number.isInteger(seed) || seed < 0 || seed >= 2 ** 32) return;
     if (!LEVELS.includes(difficulty) || !Array.isArray(moves) || moves.length > config.maxPlies) return;
@@ -499,6 +500,7 @@ export function createApp(b: Backend) {
     );
     track(conn, 'partida_robo_registrada', {
       dificuldade: difficulty,
+      estilo: style,
       resultado: end.winner === 'w' ? 'vitoria' : end.winner === 'draw' ? 'empate' : 'derrota',
       lances: moves.length,
       com_conta: !!user,

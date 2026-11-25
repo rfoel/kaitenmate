@@ -31,6 +31,12 @@ export interface Config {
   weights: Record<SpawnKind, number>;
   /** Limite de lances (plies) antes de declarar empate. */
   maxPlies: number;
+  /**
+   * Modo competitivo: em vez de sortear peças sem fim, as peças que chegam são exatamente estas
+   * (embaralhadas pelo seed), na MESMA ordem para os dois jogadores. Acabou o jogo de peças, não chega mais nada.
+   * Ausente = modo aleatório (usa `weights`).
+   */
+  deck?: Partial<Record<SpawnKind, number>>;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -44,6 +50,17 @@ export const DEFAULT_CONFIG: Config = {
   maxPlies: 300,
 };
 
+/** Um jogo de xadrez completo, tirando o que já começa no tabuleiro (rei + 3 peões): 12 peças. */
+export const COMPETITIVE_CONFIG: Config = {
+  ...DEFAULT_CONFIG,
+  deck: { P: 5, N: 2, B: 2, R: 2, Q: 1 },
+};
+
+/** Estilo de partida: aleatório (peças sorteadas sem fim) ou competitivo (mesmas peças, mesma ordem, acabam). */
+export type GameStyle = 'random' | 'competitive';
+export const configFor = (style: GameStyle): Config => (style === 'competitive' ? COMPETITIVE_CONFIG : DEFAULT_CONFIG);
+export const styleOf = (s: GameState): GameStyle => (s.config.deck ? 'competitive' : 'random');
+
 export type Winner = Color | 'draw' | null;
 
 export interface GameState {
@@ -54,6 +71,8 @@ export interface GameState {
   /** Número de lances já feitos (cada jogador conta 1). */
   ply: number;
   queues: Record<Color, SpawnKind[]>;
+  /** Modo competitivo: peças que ainda vão entrar na fila depois das que estão nela (em ordem). */
+  deck?: Record<Color, SpawnKind[]>;
   nextId: number;
   seed: number;
   winner: Winner;
@@ -101,6 +120,7 @@ export function clone(s: GameState): GameState {
     ...s,
     board: s.board.slice(),
     queues: { w: s.queues.w.slice(), b: s.queues.b.slice() },
+    ...(s.deck && { deck: { w: s.deck.w.slice(), b: s.deck.b.slice() } }),
     captures: { w: s.captures.w.slice(), b: s.captures.b.slice() },
   };
 }
@@ -132,11 +152,28 @@ export function newGame(seed = (Math.random() * 2 ** 32) >>> 0, config: Config =
     put(n - 2, mid + dc, 'P', 'w');
     put(1, mid + dc, 'P', 'b');
   }
+  if (config.deck) {
+    // um embaralhamento só, copiado para os dois: mesma ordem para brancas e pretas
+    const all: SpawnKind[] = [];
+    for (const [k, count] of Object.entries(config.deck) as [SpawnKind, number][]) for (let i = 0; i < count; i++) all.push(k);
+    for (let i = all.length - 1; i > 0; i--) {
+      const j = Math.floor(rand(s) * (i + 1));
+      [all[i], all[j]] = [all[j], all[i]];
+    }
+    s.queues = { w: all.slice(0, config.queueSize), b: all.slice(0, config.queueSize) };
+    s.deck = { w: all.slice(config.queueSize), b: all.slice(config.queueSize) };
+    return s;
+  }
   for (let i = 0; i < config.queueSize; i++) {
     s.queues.w.push(randomKind(s));
     s.queues.b.push(randomKind(s));
   }
   return s;
+}
+
+/** Modo competitivo: quantas peças ainda vão chegar para `color` (fila + resto do jogo). null no modo aleatório. */
+export function piecesLeft(s: GameState, color: Color): number | null {
+  return s.deck ? s.queues[color].length + s.deck[color].length : null;
 }
 
 // ---------- movimentos ----------
@@ -315,6 +352,7 @@ function shiftRow(s: GameState, r: number, dir: number) {
 
 /** Cada jogador recebe a próxima peça da fila numa casa livre da sua última linha. */
 function spawn(s0: GameState): { state: GameState; spawned: number[] } {
+  if (s0.deck) return spawnDeck(s0);
   const s = clone(s0);
   const n = s.config.size;
   const spawned: number[] = [];
@@ -328,6 +366,34 @@ function spawn(s0: GameState): { state: GameState; spawned: number[] } {
     s.queues[color].push(randomKind(s));
     const id = s.nextId++;
     s.board[sq] = { id, kind, color };
+    spawned.push(id);
+  }
+  return { state: s, spawned };
+}
+
+/**
+ * Modo competitivo: um sorteio só de coluna para os dois (justo dos dois lados). Cada um recebe a peça
+ * na coluna sorteada ou na livre mais perto dela (empate: a da esquerda). Fila vazia = não chega mais nada.
+ */
+function spawnDeck(s0: GameState): { state: GameState; spawned: number[] } {
+  const s = clone(s0);
+  const n = s.config.size;
+  const spawned: number[] = [];
+  const want = Math.floor(rand(s) * n);
+  for (const color of ['w', 'b'] as Color[]) {
+    if (!s.queues[color].length) continue;
+    const r = color === 'w' ? n - 1 : 0;
+    let best = -1;
+    for (let c = 0; c < n; c++) {
+      if (s.board[r * n + c]) continue;
+      if (best < 0 || Math.abs(c - want) < Math.abs(best - want)) best = c;
+    }
+    if (best < 0) continue; // fileira cheia: a peça espera na fila
+    const kind = s.queues[color].shift()!;
+    const more = s.deck![color].shift();
+    if (more) s.queues[color].push(more);
+    const id = s.nextId++;
+    s.board[r * n + best] = { id, kind, color };
     spawned.push(id);
   }
   return { state: s, spawned };

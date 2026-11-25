@@ -4,7 +4,7 @@
 // Cada jogador tem um *token* secreto do seu lugar (guardado no navegador). A conexão pode
 // cair e voltar (refresh, internet, limite de 2h do API Gateway): com o token, a pessoa
 // reassume o mesmo lugar e recebe o estado atual. Só "Sair da sala" libera o lugar.
-import { Color, Config, endOfTurnSteps, GameState, makeMove, Move, newGame, opponent, Step } from '../engine/game';
+import { Color, COMPETITIVE_CONFIG, Config, DEFAULT_CONFIG, endOfTurnSteps, GameState, makeMove, Move, newGame, opponent, Step } from '../engine/game';
 import { isLegal, pack, PackedMove, randomSeed } from '../engine/replay';
 import type { EndReason, Seat, ServerMsg } from './protocol';
 import { CLAIM_AFTER_MS } from './rating';
@@ -98,7 +98,12 @@ export function colorOf(room: Room, conn: string): Color | null {
  * Estado como o jogador vê: sem o seed. Com ele (e o código do jogo, que é público) daria para calcular
  * todas as peças que ainda vão chegar e onde vão cair. Só o servidor sorteia, então o navegador não precisa.
  */
-export const forClient = (state: GameState): GameState => ({ ...state, seed: 0 });
+export const forClient = (state: GameState): GameState => ({
+  ...state,
+  seed: 0,
+  // competitivo: quais peças ainda vêm é público (um jogo de xadrez), a ordem não
+  ...(state.deck && { deck: { w: state.deck.w.slice().sort(), b: state.deck.b.slice().sort() } }),
+});
 const stepsForClient = (steps: Step[]): Step[] => steps.map((st) => ({ ...st, state: forClient(st.state) }));
 
 const tell = (room: Room, c: Color, msg: ServerMsg): Outgoing[] => {
@@ -136,7 +141,7 @@ export function createRankedRoom(
 
 function start(room: Room): Result {
   const seed = randomSeed();
-  const next: Room = { ...room, state: newGame(seed), seed0: seed, moves: [], rematch: [] };
+  const next: Room = { ...room, state: newGame(seed, room.ranked ? COMPETITIVE_CONFIG : DEFAULT_CONFIG), seed0: seed, moves: [], rematch: [] };
   return { room: next, out: COLORS.flatMap((c) => tell(next, c, startMsg(next, c))) };
 }
 

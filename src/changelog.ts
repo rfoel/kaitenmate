@@ -19,6 +19,26 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.8.0',
+    date: '2026-11-25',
+    en: {
+      title: 'Same pieces for everyone',
+      changes: [
+        'New competitive style: the incoming pieces are one chess set, the same 12 pieces in the same order for both sides. When they run out, no more arrive.',
+        'Ranked games are now always competitive.',
+        'Against the robot, pick Random or Competitive to practice for ranked.',
+      ],
+    },
+    pt: {
+      title: 'As mesmas peças para todos',
+      changes: [
+        'Novo estilo competitivo: as peças que chegam são um jogo de xadrez, as mesmas 12 peças na mesma ordem para os dois lados. Quando acabam, não chega mais nada.',
+        'O ranqueado agora é sempre competitivo.',
+        'Contra o robô, escolha Aleatório ou Competitivo para treinar para o ranqueado.',
+      ],
+    },
+  },
+  {
     version: '0.7.1',
     date: '2026-11-24',
     en: {

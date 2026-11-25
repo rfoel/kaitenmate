@@ -2,6 +2,14 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.8.0 — 2026-11-25
+
+**Same pieces for everyone**
+
+- New competitive style: the incoming pieces are one chess set, the same 12 pieces in the same order for both sides. When they run out, no more arrive.
+- Ranked games are now always competitive.
+- Against the robot, pick Random or Competitive to practice for ranked.
+
 ## 0.7.1 — 2026-11-24
 
 **Cleaner lines**

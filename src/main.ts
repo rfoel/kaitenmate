@@ -1,9 +1,11 @@
 import {
   allMoves,
   Color,
+  configFor,
   endOfTurnSteps,
   findKing,
   GameState,
+  GameStyle,
   isAttacked,
   Kind,
   makeMove,
@@ -11,9 +13,11 @@ import {
   movesFrom,
   newGame,
   opponent,
+  piecesLeft,
   round,
   roundsUntil,
   Step,
+  styleOf,
 } from './engine/game';
 import type { Difficulty } from './engine/ai';
 import AiWorker from './ai.worker?worker';
@@ -74,6 +78,8 @@ let busy = false;
 let thinking = false;
 let gameToken = 0;
 let difficulty: Difficulty = (localStorage.getItem('difficulty') as Difficulty) || 'medium';
+/** Estilo das partidas contra o robô (o ranqueado é sempre competitivo). */
+let robotStyle: GameStyle = localStorage.getItem('kaitenmate:style') === 'competitive' ? 'competitive' : 'random';
 let prevQueues: Record<string, string> = {};
 
 let onlinePhase: OnlinePhase = 'idle';
@@ -161,7 +167,7 @@ function uploadRobotGame() {
   if (mode !== 'ai' || !log || log.sent || !state.winner) return;
   log.sent = true;
   const level: RobotLevel = log.levels.length === 1 ? log.levels[0] : log.levels.length ? 'mixed' : difficulty;
-  net.send({ t: 'save-robot-game', v: VERSION, session: session ?? undefined, seed: log.seed, difficulty: level, moves: log.moves });
+  net.send({ t: 'save-robot-game', v: VERSION, session: session ?? undefined, seed: log.seed, difficulty: level, style: styleOf(state), moves: log.moves });
 }
 
 /** Fila de animações vindas do servidor (para não atropelar uma na outra). */
@@ -181,6 +187,20 @@ document.querySelectorAll<HTMLButtonElement>('#difficulty .pill').forEach((b) =>
     if (difficulty !== b.dataset.d) track('dificuldade_alterada', { dificuldade: b.dataset.d });
     difficulty = b.dataset.d as Difficulty;
     localStorage.setItem('difficulty', difficulty);
+    renderChrome();
+  });
+});
+
+document.querySelectorAll<HTMLButtonElement>('#style .pill').forEach((b) => {
+  b.addEventListener('click', () => {
+    const style = b.dataset.s as GameStyle;
+    if (mode !== 'ai' || style === styleOf(state)) return;
+    // trocar o estilo começa outra partida
+    if (state.ply > 0 && !state.winner && !confirm(t().styleConfirm)) return;
+    robotStyle = style;
+    localStorage.setItem('kaitenmate:style', style);
+    track('estilo_alterado', { estilo: style });
+    startLocalGame();
     renderChrome();
   });
 });
@@ -270,6 +290,11 @@ function renderChrome() {
   document.querySelectorAll<HTMLButtonElement>('#mode .tab').forEach((b) => {
     b.classList.toggle('active', b.dataset.m === mode);
   });
+  const style = styleOf(state);
+  document.querySelectorAll<HTMLButtonElement>('#style .pill').forEach((b) => {
+    b.classList.toggle('active', b.dataset.s === style);
+  });
+  $('style-hint').textContent = style === 'competitive' ? t().styleCompetitiveHint : t().styleRandomHint;
   $('btn-music').classList.toggle('off', !audio.musicOn);
   $('btn-sfx').classList.toggle('off', !audio.sfxOn);
 
@@ -277,6 +302,7 @@ function renderChrome() {
   $('mode').hidden = !!replaying;
   $('replay-card').hidden = !replaying;
   $('difficulty').hidden = online;
+  $('style-card').hidden = online || !!replaying;
   $('online-card').hidden = !online;
   $('btn-new').hidden = online;
   $('btn-leave').hidden = !online || onlinePhase === 'idle' || onlinePhase === 'queue';
@@ -398,7 +424,19 @@ function renderEvent(kind: 'conveyor' | 'spawn', s: GameState, every: number, of
     pip.classList.toggle('soon', left === 1 && i === total - 1);
   });
   const tr = t();
-  $(`txt-${kind}`).textContent = tr.eventIn(kind === 'conveyor' ? tr.conveyorEvent : tr.spawnEvent, left);
+  let text = tr.eventIn(kind === 'conveyor' ? tr.conveyorEvent : tr.spawnEvent, left);
+  if (kind === 'spawn') {
+    // competitivo: as peças acabam
+    const mine = piecesLeft(s, myColor);
+    const theirs = piecesLeft(s, opponent(myColor));
+    if (mine !== null && theirs !== null) {
+      if (!mine && !theirs) {
+        text = tr.noMorePieces;
+        [...box.children].forEach((pip) => pip.classList.remove('on', 'soon'));
+      } else text += ` · ${tr.piecesLeft(mine, theirs)}`;
+    }
+  }
+  $(`txt-${kind}`).textContent = text;
 }
 
 function toast(text: string, color: 'green' | 'gold') {
@@ -545,7 +583,7 @@ function resetBoard(s: GameState, color: Color) {
 function startLocalGame() {
   const seed = randomSeed();
   robotLog = { seed, moves: [], levels: [] };
-  resetBoard(newGame(seed), 'w');
+  resetBoard(newGame(seed, configFor(robotStyle)), 'w');
   saveLocal();
 }
 
@@ -1250,7 +1288,7 @@ function renderReplay() {
 function renderReplayChrome() {
   const g = replaying!.game;
   const opp = opponent(myColor);
-  for (const id of ['difficulty', 'online-card', 'btn-new', 'btn-leave']) $(id).hidden = true;
+  for (const id of ['difficulty', 'style-card', 'online-card', 'btn-new', 'btn-leave']) $(id).hidden = true;
   $('name-me').textContent = withRating(g.players[myColor]);
   $('name-opp').textContent = withRating(g.players[opp]);
   $('stat-opp-label').textContent = t().opponentPieces;
