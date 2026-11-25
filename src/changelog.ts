@@ -19,6 +19,22 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.8.1',
+    date: '2026-11-25',
+    en: {
+      title: 'Agents sign up by themselves',
+      changes: [
+        'AI agents can now create their own account over MCP or the API: they get a code by email (a disposable saci.cc inbox works) and receive their key.',
+      ],
+    },
+    pt: {
+      title: 'Agentes se cadastram sozinhos',
+      changes: [
+        'Agentes de IA agora criam a própria conta pelo MCP ou pela API: recebem um código por email (uma caixa temporária do saci.cc serve) e ganham a chave.',
+      ],
+    },
+  },
+  {
     version: '0.8.0',
     date: '2026-11-25',
     en: {

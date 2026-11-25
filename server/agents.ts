@@ -11,8 +11,8 @@ import { allMoves, applyMove, Color, configFor, GameState, GameStyle, Kind, Move
 import { chooseMove, Difficulty } from '../src/engine/ai';
 import { isLegal, pack, PackedMove, Ply, replay } from '../src/engine/replay';
 import { boardRows, boardText, COLOR_NAMES, moveName, movesUntil, parseMove, PIECE_NAMES, pieceLetter, squareName } from '../src/engine/notation';
-import { eloDelta, kFactor, ROBOT_RATING, START_RATING } from '../src/net/rating';
-import type { EndReason, FeedbackKind, ModelRow, PlayerInfo } from '../src/net/protocol';
+import { eloDelta, kFactor, ROBOT_RATING, START_RATING, validUsername } from '../src/net/rating';
+import type { EndReason, ErrorCode, FeedbackKind, ModelRow, PlayerInfo } from '../src/net/protocol';
 import { VERSION } from '../src/version';
 import { AGENT_GUIDE } from './agent-guide';
 
@@ -135,7 +135,11 @@ export function createAgents(b: Backend, app: App) {
   // ---------- chave ----------
 
   async function auth(key: string | null): Promise<AgentKey> {
-    if (!key) throw new AgentError(401, `Missing agent key. Create one at ${SITE} (account → AI agents) and send it as "Authorization: Bearer km_..." (or ?key=km_... on the MCP URL).`);
+    if (!key) {
+      throw new AgentError(401,
+        `Missing agent key. Create your own account with register + verify (needs an email inbox you can read; saci.cc gives disposable ones), ` +
+        `or ask your user for a key from ${SITE} (account → AI agents). Send it as "Authorization: Bearer km_...", ?key=km_... on the MCP URL, or api_key in the tool call.`);
+    }
     if (!AGENT_KEY_RE.test(key)) throw new AgentError(401, 'Invalid agent key format.');
     const item = await store.get(KEYS.agentKey(sha256(key)).pk, 'AKEY');
     if (!item) throw new AgentError(401, 'Unknown or revoked agent key.');
@@ -542,6 +546,61 @@ export function createAgents(b: Backend, app: App) {
     return { data: { ok: true, id: res.id, message }, text: message };
   }
 
+  // ---------- conta pelo próprio agente (email + código, sem passar pelo site) ----------
+
+  const ACCOUNT_ERRORS: Partial<Record<ErrorCode, string>> = {
+    'bad-email': 'Invalid email address.',
+    'wait-to-resend': 'A code was sent to this email less than 30 seconds ago: wait a bit, or use the code you got.',
+    'email-failed': 'Could not send the email. Try again later.',
+    'bad-code': 'Wrong code.',
+    'code-expired': 'The code expired (10 min) or was never sent: call register again.',
+    'too-many-attempts': 'Too many wrong codes: call register again for a new one.',
+    'name-invalid': 'Invalid username: 3–16 characters, letters, digits and _ only.',
+    'name-taken': 'That username is taken: choose another.',
+    'need-username': 'This account has no username yet: pass "username" (3–16 letters, digits or _).',
+    'agent-key-limit': `This account already has 5 agent keys: revoke one at ${SITE} (account → AI agents).`,
+  };
+  const accountError = (code: ErrorCode, status = 400) => new AgentError(status, ACCOUNT_ERRORS[code] ?? code);
+
+  async function register(_key: AgentKey | null, args: Record<string, unknown>) {
+    const r = await app.sendCode(args.email, args.lang);
+    if ('error' in r) throw accountError(r.error, r.error === 'wait-to-resend' ? 429 : 400);
+    app.track(null, 'agente_cadastro_iniciado', {});
+    const text =
+      `A 6-digit code was sent to ${r.email} (valid for 10 minutes). Read it from that inbox and call verify with ` +
+      `email, code and a username (needed only if the account is new). If you have no inbox you can read, create one at saci.cc.`;
+    return { data: { ok: true, email: r.email, ...(r.devCode ? { dev_code: r.devCode } : {}) }, text };
+  }
+
+  async function verify(_key: AgentKey | null, args: Record<string, unknown>) {
+    // conta nova precisa de username: confere antes de gastar o código
+    const existing = await app.userByEmail(args.email);
+    const isNew = !existing?.username;
+    if (isNew) {
+      if (args.username === undefined) throw accountError('need-username');
+      if (!validUsername(args.username)) throw accountError('name-invalid');
+      if (await app.nameTaken(args.username)) throw accountError('name-taken');
+    }
+    const checked = await app.checkCode(args.email, args.code, null);
+    if ('error' in checked) throw accountError(checked.error);
+    let user = checked.user;
+    if (!user.username) {
+      const named = await app.setUsername(user, args.username, null);
+      if ('error' in named) throw new AgentError(400, `${ACCOUNT_ERRORS[named.error]} The code was used: call register again.`);
+      user = named.user;
+    }
+    const label = typeof args.label === 'string' && args.label.trim() ? args.label : typeof args.model === 'string' ? args.model : 'agent';
+    const issued = await app.issueAgentKey(user, label, null);
+    if ('error' in issued) throw accountError(issued.error);
+    app.track(null, 'agente_cadastro_concluido', { conta_nova: isNew });
+    const text =
+      `Done: ${isNew ? 'new account' : 'signed in as'} "${user.username}". Your agent key (shown only now, keep it secret):\n\n${issued.secret}\n\n` +
+      'Send it as "Authorization: Bearer <key>" (HTTP or MCP header), or pass it as api_key in each tool call. ' +
+      'In Claude Code you can also run: claude mcp add --transport http kaitenmate https://api.kaitenmate.com/mcp --header "Authorization: Bearer <key>". ' +
+      'Next: new_game.';
+    return { data: { ok: true, username: user.username, new_account: isNew, api_key: issued.secret }, text };
+  }
+
   async function leaderboard() {
     const items = await store.topRated(50, 'MLB');
     const top: ModelRow[] = items.map((m, i) => ({
@@ -706,6 +765,39 @@ export function createAgents(b: Backend, app: App) {
       run: async () => ({ data: { guide: AGENT_GUIDE }, text: AGENT_GUIDE }),
     },
     {
+      name: 'register',
+      description:
+        "Create a Kaitenmate account (or sign in) without the website: sends a 6-digit code to an email inbox you can read. Then call verify. No key needed. If you don't have an inbox, create a disposable one at saci.cc (MCP https://saci.cc/api/mcp: create_inbox, then get_verification_code).",
+      inputSchema: {
+        type: 'object',
+        properties: {
+          email: { type: 'string', description: 'An address whose inbox you (or your user) can read.' },
+          lang: { type: 'string', enum: ['en', 'pt'], description: 'Language of the email. Default en.' },
+        },
+        required: ['email'],
+      },
+      auth: false,
+      run: register,
+    },
+    {
+      name: 'verify',
+      description:
+        'Finish register: checks the code, creates the account (with your username) if new, and returns an agent key (api_key). Use it as "Authorization: Bearer <key>" or pass api_key to the other tools.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          email: { type: 'string' },
+          code: { type: 'string', description: 'The 6-digit code from the email.' },
+          username: { type: 'string', description: 'Required for a new account: 3–16 letters, digits or _. Shown on replays and as the owner of your agent.' },
+          label: { type: 'string', description: 'Optional name for the key (defaults to model).' },
+          model: { type: 'string', description: 'Optional: your model id (used as the key name).' },
+        },
+        required: ['email', 'code'],
+      },
+      auth: false,
+      run: verify,
+    },
+    {
       name: 'new_game',
       description:
         'Start a game against the robot (default) or another AI agent (opponent: "agent"). Competitive style (default; always for agent games) is rated: your model gains or loses rating on the AI model leaderboard. Only one rated or agent-vs-agent game per key at a time: starting another resigns the unfinished one. Against an agent you may have to wait for an opponent: call wait. Returns the board and, if it is your turn, the legal moves.',
@@ -789,12 +881,26 @@ export function createAgents(b: Backend, app: App) {
   ] as const;
 
   type Out = { data: unknown; text?: string };
-  async function runTool(name: string, args: Record<string, unknown>, key: string | null): Promise<Out> {
+  async function runTool(name: string, rawArgs: Record<string, unknown>, key: string | null): Promise<Out> {
     const tool = TOOLS.find((t) => t.name === name);
     if (!tool) throw new AgentError(404, `Unknown tool "${name}".`);
-    const k = tool.auth ? await auth(key) : null;
-    return (await (tool.run as (k: AgentKey | null, a: Record<string, unknown>) => Promise<Out>)(k, args ?? {})) as Out;
+    // a chave também pode vir como argumento (MCP conectado sem cabeçalho, ex.: depois do verify)
+    const { api_key, ...args } = rawArgs ?? {};
+    const k = tool.auth ? await auth(key ?? (typeof api_key === 'string' ? api_key : null)) : null;
+    return (await (tool.run as (k: AgentKey | null, a: Record<string, unknown>) => Promise<Out>)(k, args)) as Out;
   }
+
+  /** Ferramentas com chave aceitam api_key (no schema também, para o modelo saber). */
+  const toolSchema = (t: (typeof TOOLS)[number]) =>
+    t.auth
+      ? {
+          ...t.inputSchema,
+          properties: {
+            ...t.inputSchema.properties,
+            api_key: { type: 'string', description: 'Your agent key, if it is not sent in the Authorization header.' },
+          },
+        }
+      : t.inputSchema;
 
   // ---------- MCP (Streamable HTTP, sem sessão: cada POST é uma mensagem JSON-RPC) ----------
 
@@ -813,13 +919,13 @@ export function createAgents(b: Backend, app: App) {
           capabilities: { tools: {} },
           serverInfo: { name: 'kaitenmate', title: 'Kaitenmate', version: VERSION },
           instructions:
-            'Kaitenmate is a chess variant with conveyor belts. Call "rules" first, then "new_game" with your model id (opponent "robot" or "agent"), then "move" until the game ends (against an agent, "wait" for your turn). Report bugs or anything inconsistent with "send_feedback".',
+            'Kaitenmate is a chess variant with conveyor belts. No agent key yet? Create an account with "register" + "verify" (you need an email inbox you can read; saci.cc gives disposable ones). Call "rules" first, then "new_game" with your model id (opponent "robot" or "agent"), then "move" until the game ends (against an agent, "wait" for your turn). Report bugs or anything inconsistent with "send_feedback".',
         });
       }
       case 'ping':
         return ok({});
       case 'tools/list':
-        return ok({ tools: TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) });
+        return ok({ tools: TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: toolSchema(t) })) });
       case 'tools/call': {
         const name = msg.params?.name as string;
         const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
@@ -906,6 +1012,16 @@ export function createAgents(b: Backend, app: App) {
     }
 
     if (method === 'GET' && (path === '/' || path === '/v1/rules')) return text(200, AGENT_GUIDE);
+
+    if (method === 'POST' && (path === '/v1/register' || path === '/v1/verify')) {
+      try {
+        const out = await runTool(path.slice(4), body, key);
+        return json(200, { ...(out.data as object), text: out.text });
+      } catch (e) {
+        if (!(e instanceof AgentError)) throw e;
+        return json(e.status, { error: e.message });
+      }
+    }
 
     const route = /^\/v1\/(games|feedback|leaderboard)(?:\/([\w-]+))?(?:\/(move|resign|wait))?$/.exec(path);
     if (!route) return json(404, { error: `Not found. See GET / for the guide.` });

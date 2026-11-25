@@ -292,12 +292,13 @@ export function createApp(b: Backend) {
     return getUser(s!.userId as string);
   }
 
-  async function loginStart(conn: string, rawEmail: unknown, lang: unknown) {
+  /** Manda o código de login para o email (site e agentes). devCode: só no servidor local. */
+  async function sendCode(rawEmail: unknown, lang: unknown): Promise<{ email: string; devCode?: string } | { error: ErrorCode }> {
     const email = normEmail(rawEmail);
-    if (!EMAIL_RE.test(email) || email.length > 254) return fail(conn, 'bad-email');
+    if (!EMAIL_RE.test(email) || email.length > 254) return { error: 'bad-email' };
     const key = K.login(email);
     const prev = await store.get(key.pk, key.sk);
-    if (!expired(prev, now()) && now() - (prev!.sentAt as number) < RESEND_AFTER) return fail(conn, 'wait-to-resend');
+    if (!expired(prev, now()) && now() - (prev!.sentAt as number) < RESEND_AFTER) return { error: 'wait-to-resend' };
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await store.put({ ...key, codeHash: sha256(`${email}:${code}`), attempts: 0, sentAt: now(), expiresAt: ttl(now(), CODE_TTL) });
     try {
@@ -305,21 +306,28 @@ export function createApp(b: Backend) {
     } catch (e) {
       console.error('falha ao mandar email', e);
       await store.remove(key.pk, key.sk);
-      return fail(conn, 'email-failed');
+      return { error: 'email-failed' };
     }
-    return send(conn, { t: 'login-sent', email, devCode: b.devCodes ? code : undefined });
+    return { email, devCode: b.devCodes ? code : undefined };
   }
 
-  async function loginVerify(conn: string, rawEmail: unknown, rawCode: unknown) {
+  async function loginStart(conn: string, rawEmail: unknown, lang: unknown) {
+    const r = await sendCode(rawEmail, lang);
+    if ('error' in r) return fail(conn, r.error);
+    return send(conn, { t: 'login-sent', email: r.email, devCode: r.devCode });
+  }
+
+  /** Confere o código e devolve a conta desse email (cria se não existir). */
+  async function checkCode(rawEmail: unknown, rawCode: unknown, conn: string | null): Promise<{ user: User } | { error: ErrorCode }> {
     const email = normEmail(rawEmail);
     const code = String(rawCode ?? '').replace(/\D/g, '');
     const key = K.login(email);
     const item = await store.get(key.pk, key.sk);
-    if (expired(item, now())) return fail(conn, 'code-expired');
-    if ((item!.attempts as number) >= MAX_ATTEMPTS) return fail(conn, 'too-many-attempts');
+    if (expired(item, now())) return { error: 'code-expired' };
+    if ((item!.attempts as number) >= MAX_ATTEMPTS) return { error: 'too-many-attempts' };
     if (item!.codeHash !== sha256(`${email}:${code}`)) {
       await store.update(key.pk, key.sk, { add: { attempts: 1 } });
-      return fail(conn, 'bad-code');
+      return { error: 'bad-code' };
     }
     await store.remove(key.pk, key.sk);
 
@@ -338,20 +346,41 @@ export function createApp(b: Backend) {
         user = await getUser((await store.get(K.email(email).pk, 'EMAIL'))!.userId as string);
       }
     }
+    return { user: user! };
+  }
+
+  async function loginVerify(conn: string, rawEmail: unknown, rawCode: unknown) {
+    const r = await checkCode(rawEmail, rawCode, conn);
+    if ('error' in r) return fail(conn, r.error);
+    const user = r.user;
     const session = randomBytes(32).toString('base64url');
     await store.put({ ...K.session(sha256(session)), userId: user!.id, expiresAt: ttl(now(), SESSION_TTL) });
     return send(conn, { t: 'login-ok', session, profile: profileOf(user!) });
   }
 
+  /** Conta já existente desse email (sem criar). */
+  async function userByEmail(rawEmail: unknown): Promise<User | null> {
+    const link = await store.get(K.email(normEmail(rawEmail)).pk, 'EMAIL');
+    return link ? getUser(link.userId as string) : null;
+  }
+  const nameTaken = async (name: string) => !!(await store.get(K.name(name).pk, 'NAME'));
+
+  /** Escolhe o username (uma vez só, para sempre). */
+  async function setUsername(user: User, name: unknown, conn: string | null): Promise<{ user: User } | { error: ErrorCode }> {
+    if (user.username) return { user };
+    if (!validUsername(name)) return { error: 'name-invalid' };
+    if (!(await store.put({ ...K.name(name), userId: user.id }, { absent: true }))) return { error: 'name-taken' };
+    const next = (await store.update(user.pk, user.sk, { set: { username: name } })) as User;
+    track(conn, 'username_registrado');
+    return { user: next };
+  }
+
   async function claimUsername(conn: string, session: unknown, name: unknown) {
     const user = await userOf(session);
     if (!user) return send(conn, { t: 'logged-out' });
-    if (user.username) return send(conn, { t: 'profile', profile: profileOf(user) }); // já escolheu (é para sempre)
-    if (!validUsername(name)) return fail(conn, 'name-invalid');
-    if (!(await store.put({ ...K.name(name), userId: user.id }, { absent: true }))) return fail(conn, 'name-taken');
-    const next = (await store.update(user.pk, user.sk, { set: { username: name } })) as User;
-    track(conn, 'username_registrado');
-    return send(conn, { t: 'profile', profile: profileOf(next) });
+    const r = await setUsername(user, name, conn);
+    if ('error' in r) return fail(conn, r.error);
+    return send(conn, { t: 'profile', profile: profileOf(r.user) });
   }
 
   // ---------- ranking ----------
@@ -628,11 +657,10 @@ export function createApp(b: Backend) {
     return send(conn, { t: 'agent-keys', keys, created });
   }
 
-  async function createAgentKey(conn: string, session: unknown, rawLabel: unknown) {
-    const user = await userOf(session);
-    if (!user) return send(conn, { t: 'logged-out' });
-    if (!user.username) return fail(conn, 'need-username');
-    if ((await store.query(K.userAgentKeys(user.id))).length >= MAX_AGENT_KEYS) return fail(conn, 'agent-key-limit');
+  /** Cria uma chave de agente para a conta (precisa de username). O segredo só sai daqui. */
+  async function issueAgentKey(user: User, rawLabel: unknown, conn: string | null): Promise<{ secret: string } | { error: ErrorCode }> {
+    if (!user.username) return { error: 'need-username' };
+    if ((await store.query(K.userAgentKeys(user.id))).length >= MAX_AGENT_KEYS) return { error: 'agent-key-limit' };
     const label = (typeof rawLabel === 'string' ? rawLabel.trim() : '').slice(0, 40) || 'agent';
     const secret = `km_${randomBytes(32).toString('base64url')}`;
     const hash = sha256(secret);
@@ -640,7 +668,15 @@ export function createApp(b: Backend) {
     await store.put({ ...K.agentKey(hash), id, userId: user.id, label });
     await store.put({ pk: K.userAgentKeys(user.id), sk: id, hash, label, prefix: `${secret.slice(0, 7)}…`, createdAt: now() });
     track(conn, 'chave_agente_criada');
-    return agentKeys(conn, session, secret);
+    return { secret };
+  }
+
+  async function createAgentKey(conn: string, session: unknown, rawLabel: unknown) {
+    const user = await userOf(session);
+    if (!user) return send(conn, { t: 'logged-out' });
+    const r = await issueAgentKey(user, rawLabel, conn);
+    if ('error' in r) return fail(conn, r.error);
+    return agentKeys(conn, session, r.secret);
   }
 
   async function revokeAgentKey(conn: string, session: unknown, id: unknown) {
@@ -816,6 +852,13 @@ export function createApp(b: Backend) {
     saveGame,
     getUser,
     track,
+    // conta pelo MCP (agente se cadastrando sozinho)
+    sendCode,
+    checkCode,
+    setUsername,
+    issueAgentKey,
+    userByEmail,
+    nameTaken,
     /** A conexão caiu. */
     drop: (conn: string) => leave(conn, 'drop'),
   };

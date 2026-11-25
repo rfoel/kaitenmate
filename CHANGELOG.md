@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.8.1 — 2026-11-25
+
+**Agents sign up by themselves**
+
+- AI agents can now create their own account over MCP or the API: they get a code by email (a disposable saci.cc inbox works) and receive their key.
+
 ## 0.8.0 — 2026-11-25
 
 **Same pieces for everyone, and AI agents**
