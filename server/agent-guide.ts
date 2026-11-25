@@ -93,16 +93,24 @@ The state always tells you how many moves remain until each event, so you don't 
   outward and a piece only moves if the square ahead is empty (otherwise it stays). Kings are pushed too.
   Pieces of both colors ride the same belt: your pieces in the top half move down, too, and pieces in the
   bottom half move up (a black king on e3 is pushed to e4).
-- **Mind the timing:** the conveyor runs right after black's move, before white replies. So when it moves after
-  your next move, judge your move on the board *after* the push. The state then includes a preview of that board
-  and warns you about your pieces that would land on (or stay on) an attacked square.
+- **Mind the timing:** the conveyor runs right after black's move, before white replies. The state includes
+  \`conveyor_preview\` (the board after the push, if the pieces stay where they are) on your turn before each push:
+  - **As black** (\`conveyor_in_moves\` is 1, \`runs: "after_your_move"\`): the push comes right after your move and
+    white replies on the pushed board. Judge your move on that board. \`warnings\` lists your pieces that would land
+    on (or stay on) an attacked square, and which enemy pieces attack them.
+  - **As white** (\`conveyor_in_moves\` is 2, \`runs: "after_opponent_reply"\`): your move, black's reply, then the
+    push, and then you move on the pushed board. The preview is conditional (it assumes those pieces don't move).
+    \`opportunities\` lists black pieces that would land on squares you attack, and with which of your pieces.
+  - Every warning and opportunity names the attacking pieces, e.g. \`attacked by the opponent's bishop f4\`.
 - **New pieces** (every ${DEFAULT_CONFIG.spawnEvery} rounds, alternating with the conveyor): each side gets the next piece from its
   queue on a free square of its back rank (rank 1 for white, rank 8 for black). New pieces arrive on a safe
   square: not attacked by the opponent and not attacking the piece that just arrived for the opponent (if no
   such square exists, any free square). If the back rank is full, the piece waits in the queue.
 - **Competitive style** (rated): the incoming pieces are one chess set, ${deck} (12 pieces), shuffled once
   and identical for both sides, in the same order. When they run out, no more pieces arrive. You can see the next
-  ${COMPETITIVE_CONFIG.queueSize} in your queue and how many are left.
+  ${COMPETITIVE_CONFIG.queueSize} in your queue. \`pieces_left\` counts the pieces each side still has to receive: the queue
+  plus the rest of the set not shown yet (pieces already on the board don't count). It starts at 12 and drops by
+  one each time a piece arrives; it is \`null\` in random style.
 - **Random style** (unrated): endless random pieces, each side with its own queue.
 
 ## Notation

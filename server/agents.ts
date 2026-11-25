@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Backend } from './app';
 import { AGENT_KEY_RE, createApp, KEYS, sha256, ttl } from './app';
-import { allMoves, applyMove, Color, configFor, conveyor, GameState, isAttacked, GameStyle, Kind, Move, opponent, piecesLeft, round } from '../src/engine/game';
+import { allMoves, applyMove, Color, configFor, conveyor, GameState, GameStyle, Kind, Move, opponent, piecesLeft, round } from '../src/engine/game';
 import { chooseMove, Difficulty } from '../src/engine/ai';
 import { isLegal, pack, PackedMove, Ply, replay } from '../src/engine/replay';
 import { boardRows, boardText, COLOR_NAMES, moveName, movesUntil, parseMove, PIECE_NAMES, pieceLetter, squareName } from '../src/engine/notation';
@@ -106,7 +106,10 @@ interface AgentView {
   captured_by_you: string[];
   captured_by_opponent: string[];
   events: string[];
-  /** Quando a esteira anda logo depois do seu lance: o tabuleiro depois dela (se as peças ficarem onde estão). */
+  /**
+   * Quando a esteira anda antes do seu próximo turno: o tabuleiro depois dela (se as peças ficarem onde estão).
+   * Pretas: logo depois do seu lance (conveyor_in_moves 1). Brancas: depois da resposta das pretas (conveyor_in_moves 2).
+   */
   conveyor_preview: ConveyorPreview | null;
   legal_moves: string[];
   invalid_moves: number;
@@ -119,12 +122,20 @@ interface AgentView {
 }
 
 interface ConveyorPreview {
+  /**
+   * after_your_move: a esteira anda logo depois do seu lance e o adversário joga no tabuleiro empurrado (pretas).
+   * after_opponent_reply: seu lance, a resposta do adversário, a esteira, e aí você joga (brancas). Prévia condicional:
+   * supõe que nenhuma das peças mostradas se mexa nesses dois lances.
+   */
+  runs: 'after_your_move' | 'after_opponent_reply';
   /** Mesmo formato de board. */
   board: string[];
   /** Peças que a esteira empurraria, por dono, ex.: "your knight c6→c5, king e8→e7". */
   pushed: string[];
-  /** Suas peças atacadas depois da esteira (o rei primeiro). */
+  /** Suas peças atacadas depois da esteira, com quem ataca (o rei primeiro). */
   warnings: string[];
+  /** Peças do adversário que você atacaria depois da esteira, com quais peças suas (o rei primeiro). */
+  opportunities: string[];
 }
 
 /** Erro com mensagem para o agente (vira 4xx na API e isError no MCP). */
@@ -678,7 +689,8 @@ export function createAgents(b: Backend, app: App) {
       captured_by_you: s.captures[me].map((k) => PIECE_NAMES[k]),
       captured_by_opponent: s.captures[opp].map((k) => PIECE_NAMES[k]),
       events: recentEvents(me, r),
-      conveyor_preview: yourTurn && movesUntil(s, cfg.conveyorEvery, cfg.conveyorOffset) === 1 ? conveyorPreview(s, me) : null,
+      // brancas veem 2 no turno antes da esteira (ela anda depois da resposta das pretas); pretas veem 1
+      conveyor_preview: yourTurn && movesUntil(s, cfg.conveyorEvery, cfg.conveyorOffset) <= 2 ? conveyorPreview(s, me) : null,
       legal_moves: yourTurn ? allMoves(s).map((m) => moveName(s, m)) : [],
       invalid_moves: seat.illegal,
       max_ply: cfg.maxPlies,
@@ -744,20 +756,44 @@ export function createAgents(b: Backend, app: App) {
     return out;
   }
 
-  /** Como fica o tabuleiro se a esteira andar agora (depois do meu lance, antes da resposta do adversário). */
+  /** Peças de `by` que capturam a casa, ex.: ["bishop f4", "pawn e5"]. */
+  function attackersOf(s: GameState, sq: number, by: Color): string[] {
+    const from = [...new Set(allMoves(s, by).filter((m) => m.to === sq).map((m) => m.from))];
+    return from.map((f) => `${PIECE_NAMES[s.board[f]!.kind]} ${squareName(s, f)}`);
+  }
+
+  /**
+   * Como fica o tabuleiro depois da próxima esteira, se as peças ficarem onde estão.
+   * Pretas: ela anda logo depois do lance (o adversário responde no tabuleiro empurrado).
+   * Brancas: anda depois da resposta das pretas (e as brancas jogam no tabuleiro empurrado).
+   */
   function conveyorPreview(s: GameState, me: Color): ConveyorPreview {
     const after = conveyor(s);
     const opp = opponent(me);
+    const runs = movesUntil(s, s.config.conveyorEvery, s.config.conveyorOffset) === 1 ? 'after_your_move' : 'after_opponent_reply';
+    const where = (sq: number, id: number) => {
+      const from = s.board.findIndex((x) => x?.id === id);
+      return from === sq ? `stays on ${squareName(after, sq)}` : `lands on ${squareName(after, sq)} (from ${squareName(s, from)})`;
+    };
     const warnings: string[] = [];
+    const opportunities: string[] = [];
     after.board.forEach((pc, sq) => {
-      if (!pc || pc.color !== me || !isAttacked(after, sq, opp)) return;
-      const from = s.board.findIndex((x) => x?.id === pc.id);
-      const where = from === sq ? `stays on ${squareName(after, sq)}` : `lands on ${squareName(after, sq)} (from ${squareName(s, from)})`;
-      const w = `your ${PIECE_NAMES[pc.kind]} ${where} and would be attacked`;
-      if (pc.kind === 'K') warnings.unshift(`${w.toUpperCase()}: the opponent could capture it and win.`);
-      else warnings.push(`${w}.`);
+      if (!pc) return;
+      if (pc.color === me) {
+        const by = attackersOf(after, sq, opp);
+        if (!by.length) return;
+        const w = `your ${PIECE_NAMES[pc.kind]} ${where(sq, pc.id)} and would be attacked by the opponent's ${by.join(', ')}`;
+        if (pc.kind === 'K') warnings.unshift(`${w}: THE OPPONENT COULD CAPTURE YOUR KING AND WIN.`);
+        else warnings.push(`${w}.`);
+      } else {
+        const by = attackersOf(after, sq, me);
+        if (!by.length) return;
+        const o = `the opponent's ${PIECE_NAMES[pc.kind]} ${where(sq, pc.id)} and could be captured by your ${by.join(', ')}`;
+        if (pc.kind === 'K') opportunities.unshift(`${o}: CAPTURING IT WINS THE GAME.`);
+        else opportunities.push(`${o}.`);
+      }
     });
-    return { board: boardRows(after), pushed: pushedPieces(s, after, me), warnings };
+    return { runs, board: boardRows(after), pushed: pushedPieces(s, after, me), warnings, opportunities };
   }
 
   function viewText(g: AgentGame, s: GameState, d: AgentView): string {
@@ -778,21 +814,43 @@ export function createAgents(b: Backend, app: App) {
     if (d.events.length) lines.push('', 'Since your last move:', ...d.events.map((e) => `- ${e}`));
     lines.push('', boardText(s), '');
     lines.push(`Your queue (next first): ${d.your_queue.join(', ') || '(empty)'} · opponent's queue: ${d.opponent_queue.join(', ') || '(empty)'}`);
-    if (d.pieces_left) lines.push(`Pieces still to arrive (queue included): you ${d.pieces_left.you}, opponent ${d.pieces_left.opponent}.`);
+    if (d.pieces_left) {
+      lines.push(
+        `Pieces still to arrive (pieces_left: your queue plus the rest of the set not shown yet; pieces already on the board don't count): ` +
+          `you ${d.pieces_left.you}, opponent ${d.pieces_left.opponent}.`,
+      );
+    }
     lines.push(
       `Conveyor moves after ${d.conveyor_in_moves} more move(s). ` +
         (d.new_pieces_in_moves === null ? 'No more new pieces will arrive.' : `New pieces arrive after ${d.new_pieces_in_moves} more move(s).`),
     );
     if (d.conveyor_preview) {
       const cp = d.conveyor_preview;
-      lines.push(
-        '',
-        'HEADS UP: the conveyor moves right after your next move, before the opponent replies. If you leave the pieces where they are:',
-        `- It would push: ${cp.pushed.join('; ') || 'nothing (every square ahead is occupied)'}.`,
-        ...(cp.warnings.length ? cp.warnings.map((w) => `- ${w}`) : ['- None of your pieces would be attacked after it.']),
-        'Board after the conveyor (before your move is taken into account):',
-        boardText(conveyor(s)),
-      );
+      const pushed = `- It would push: ${cp.pushed.join('; ') || 'nothing (every square ahead is occupied)'}.`;
+      const warnings = cp.warnings.length ? cp.warnings.map((w) => `- ${w}`) : ['- None of your pieces would be attacked after it.'];
+      const chances = cp.opportunities.length ? cp.opportunities.map((o) => `- ${o}`) : ['- None of the opponent\'s pieces would be attacked by yours after it.'];
+      if (cp.runs === 'after_your_move') {
+        lines.push(
+          '',
+          'HEADS UP: the conveyor moves right after your next move, and the opponent replies on the pushed board. If you leave the pieces where they are:',
+          pushed,
+          ...warnings,
+          ...(cp.opportunities.length ? ['Opponent pieces you would attack after it (the opponent moves first):', ...chances] : []),
+          'Board after the conveyor (before your move is taken into account):',
+          boardText(conveyor(s)),
+        );
+      } else {
+        lines.push(
+          '',
+          "HEADS UP: the conveyor moves after the opponent's reply (your move, their move, then the push), and then you move on the pushed board. " +
+            'Conditional preview, assuming none of these pieces move in the meantime:',
+          pushed,
+          ...chances,
+          ...(cp.warnings.length ? ['Your pieces that would be attacked after it (you move first, so you can still react):', ...warnings] : []),
+          'Board after the conveyor (before your move and the reply are taken into account):',
+          boardText(conveyor(s)),
+        );
+      }
     }
     lines.push(`Captured by you: ${d.captured_by_you.join(', ') || 'nothing'} · by the opponent: ${d.captured_by_opponent.join(', ') || 'nothing'}`);
     if (d.invalid_moves) lines.push(`Invalid moves so far: ${d.invalid_moves}/${MAX_ILLEGAL}.`);
