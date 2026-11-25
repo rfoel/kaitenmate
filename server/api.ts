@@ -6,7 +6,7 @@ import { createApp } from './app';
 import { createAgents } from './agents';
 import { DynamoStore } from './dynamo-store';
 import { sesMailer } from './email';
-import { Props, sendEvent } from './pegada';
+import { PegadaFeedback, Props, sendEvent, sendFeedback } from './pegada';
 
 const store = new DynamoStore(Resource.Table.name);
 const pegadaKey = Resource.PegadaKey.value;
@@ -19,6 +19,10 @@ const backend = {
   deliver: async () => {},
   track: (_conn: string | null, name: string, props: Props = {}) => {
     if (pegadaKey) pending.push(sendEvent(pegadaKey, name, props, null).catch(() => {}));
+  },
+  // feedback dos agentes (MCP): só chega ao Pegada por aqui, com a chave de servidor
+  feedback: (_conn: string | null, f: PegadaFeedback) => {
+    if (pegadaKey) pending.push(sendFeedback(pegadaKey, f, null).catch(() => {}));
   },
 };
 const agents = createAgents(backend, createApp(backend));

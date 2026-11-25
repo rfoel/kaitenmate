@@ -12,7 +12,7 @@ import type { Outgoing } from '../src/net/rooms';
 import { createApp } from './app';
 import { DynamoStore } from './dynamo-store';
 import { sesMailer } from './email';
-import { Props, sendEvent } from './pegada';
+import { PegadaFeedback, Props, sendEvent, sendFeedback, Visitor } from './pegada';
 
 const api = new ApiGatewayManagementApiClient({ endpoint: Resource.Socket.managementEndpoint });
 
@@ -38,15 +38,19 @@ const VISIT_TTL_S = 3 * 60 * 60;
 /** Envios desta requisição: aguardados no fim, depois de responder aos jogadores. */
 const pending: Promise<unknown>[] = [];
 
+async function visitorOf(conn: string | null): Promise<Visitor | null> {
+  const visit = conn ? await store.get(visitKey(conn).pk, 'VISIT') : null;
+  return visit ? { ip: visit.ip as string, userAgent: visit.ua as string } : null;
+}
+
 function track(conn: string | null, name: string, props: Props = {}) {
   if (!pegadaKey) return;
-  pending.push(
-    (async () => {
-      const visit = conn ? await store.get(visitKey(conn).pk, 'VISIT') : null;
-      const visitor = visit ? { ip: visit.ip as string, userAgent: visit.ua as string } : null;
-      await sendEvent(pegadaKey, name, props, visitor);
-    })().catch(() => {}),
-  );
+  pending.push((async () => sendEvent(pegadaKey, name, props, await visitorOf(conn)))().catch(() => {}));
+}
+
+function feedback(conn: string | null, f: PegadaFeedback) {
+  if (!pegadaKey) return;
+  pending.push((async () => sendFeedback(pegadaKey, f, await visitorOf(conn)))().catch(() => {}));
 }
 
 async function flush() {
@@ -59,6 +63,7 @@ const app = createApp({
   mailer: sesMailer(`Kaitenmate <noreply@${Resource.Email.sender}>`),
   deliver,
   track,
+  feedback,
 });
 
 export async function handler(event: APIGatewayProxyWebsocketEventV2) {

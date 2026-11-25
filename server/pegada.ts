@@ -12,30 +12,6 @@ export interface Visitor {
 const URL = 'https://pegada.dev/api/track';
 const FEEDBACK_URL = 'https://pegada.dev/api/f';
 const TIMEOUT_MS = 1500;
-/** Id público do site no Pegada (também vai no index.html): não é segredo. */
-export const PEGADA_SITE = 'cagfzjwn';
-const PAGE_URL = 'https://kaitenmate.com/';
-const KIND_PT: Record<string, string> = { bug: 'problema', idea: 'ideia', other: 'outro' };
-
-/** Feedback para a caixa de entrada do Pegada. Falha é ignorada: o feedback já foi salvo no nosso banco. */
-export async function sendFeedback(f: { kind: string; message: string; email?: string }) {
-  try {
-    await fetch(FEEDBACK_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        site: PEGADA_SITE,
-        url: PAGE_URL,
-        kind: KIND_PT[f.kind] ?? 'outro',
-        message: f.message,
-        ...(f.email ? { contact: f.email } : {}),
-      }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch {
-    // ignorado: o Pegada é um destino a mais, não o único
-  }
-}
 
 export async function sendEvent(key: string, name: string, props: Props, visitor: Visitor | null) {
   const clean: Record<string, string | number | boolean> = {};
@@ -49,5 +25,34 @@ export async function sendEvent(key: string, name: string, props: Props, visitor
     });
   } catch {
     // ignorado: analytics é opcional
+  }
+}
+
+/** Feedback como o Pegada recebe (tipos em português, contexto em texto livre). */
+export interface PegadaFeedback {
+  kind: 'problema' | 'ideia' | 'outro';
+  message: string;
+  /** Até 1000 caracteres: de onde veio, quem mandou, versão, partida. */
+  context: string;
+  /** Página ou link relacionado (até 300). */
+  where: string;
+  contact?: string;
+}
+
+/**
+ * Cópia do feedback na caixa de entrada do Pegada, com a chave de servidor (sem ela o /api/f só aceita
+ * o navegador no domínio do site). O original já está no nosso banco: falha aqui é ignorada.
+ */
+export async function sendFeedback(key: string, f: PegadaFeedback, visitor: Visitor | null) {
+  try {
+    const res = await fetch(FEEDBACK_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...f, ...(visitor ?? {}) }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) console.warn(`Pegada recusou o feedback: ${res.status} ${await res.text().catch(() => '')}`);
+  } catch (e) {
+    console.warn('Feedback não chegou ao Pegada', e);
   }
 }

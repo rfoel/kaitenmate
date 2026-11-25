@@ -65,7 +65,7 @@ import {
 import { eloDelta, kFactor, START_RATING, validUsername } from '../src/net/rating';
 import { Color, Config, configFor } from '../src/engine/game';
 import { PackedMove, replay, RULES_VERSION } from '../src/engine/replay';
-import { type Props, sendFeedback } from './pegada';
+import type { PegadaFeedback, Props } from './pegada';
 
 // ---------- o que cada servidor precisa entregar ----------
 
@@ -113,6 +113,8 @@ export interface Backend {
    * quem implementa junta os envios e aguarda no fim da requisição.
    */
   track?: (conn: string | null, name: string, props?: Props) => void;
+  /** Cópia do feedback na caixa de entrada do Pegada. Mesmo esquema do track: não espera o envio. */
+  feedback?: (conn: string | null, f: PegadaFeedback) => void;
 }
 
 // ---------- chaves ----------
@@ -187,6 +189,22 @@ export interface FeedbackInput {
   version?: unknown;
   /** Para o limite de envios: conexão, conta ou agente. */
   limitKey: string;
+  /** Conexão WebSocket de quem mandou (site), para o Pegada ligar à visita. */
+  conn?: string;
+}
+
+const PEGADA_KIND = { bug: 'problema', idea: 'ideia', other: 'outro' } as const;
+
+/** O feedback no formato da caixa de entrada do Pegada: contexto em uma linha, link do replay quando houver. */
+function toPegada(f: FeedbackInput, kind: FeedbackKind, text: string, contact: string, ctx: FeedbackContext, version: string): PegadaFeedback {
+  const account = f.user?.username ? `@${f.user.username}` : f.user ? 'conta sem username' : 'convidado';
+  const who = f.agent ? `agente ${f.agent} (${account})` : account;
+  const { ua: _ua, ...rest } = ctx; // o navegador inteiro só ocupa espaço; fica no nosso banco
+  const extra = Object.entries(rest).map(([k, v]) => `${k}=${v}`);
+  const context = [f.source === 'agent' ? 'MCP' : 'site', who, `v${version}`, ...extra].join(' · ').slice(0, 1000);
+  const game = (rest.replay ?? rest.lastGame) as string | undefined;
+  const where = game ? `https://kaitenmate.com/?replay=${encodeURIComponent(game)}` : 'https://kaitenmate.com/';
+  return { kind: PEGADA_KIND[kind], message: text, context, where, ...(contact ? { contact } : {}) };
 }
 
 const FEEDBACK_KINDS: FeedbackKind[] = ['bug', 'idea', 'other'];
@@ -598,6 +616,8 @@ export function createApp(b: Backend) {
     if ((counted.count as number) > FEEDBACK_PER_WINDOW) return { ok: false, error: 'limit' };
     const contact = typeof f.contact === 'string' ? f.contact.trim().slice(0, 254) : '';
     const id = randomBytes(6).toString('base64url');
+    const context = cleanContext(f.context);
+    const version = typeof f.version === 'string' ? f.version.slice(0, 20) : VERSION;
     await store.put({
       pk: K.feedbackMonth(at),
       sk: historyKey(at, id),
@@ -608,12 +628,15 @@ export function createApp(b: Backend) {
       ...(contact ? { contact } : {}),
       ...(f.user ? { userId: f.user.id, username: f.user.username } : {}),
       ...(f.agent ? { agent: String(f.agent).slice(0, 100) } : {}),
-      version: typeof f.version === 'string' ? f.version.slice(0, 20) : VERSION,
-      context: JSON.stringify(cleanContext(f.context)),
+      version,
+      context: JSON.stringify(context),
       at,
     });
-    // também na caixa de entrada do Pegada, para concentrar tudo do produto lá
-    await sendFeedback({ kind, message: text, email: contact || undefined });
+    try {
+      b.feedback?.(f.conn ?? null, toPegada(f, kind, text, contact, context, version));
+    } catch {
+      // o Pegada é cópia: nunca atrapalha o envio
+    }
     return { ok: true, id };
   }
 
@@ -628,6 +651,7 @@ export function createApp(b: Backend) {
       user: user ? { id: user.id, username: user.username } : null,
       version: msg.v,
       limitKey: user ? `USER#${user.id}` : `CONN#${conn}`,
+      conn,
     });
     if (res.ok) {
       track(conn, 'feedback_recebido', { tipo: FEEDBACK_KINDS.includes(msg.kind) ? msg.kind : 'other', com_conta: !!user });
