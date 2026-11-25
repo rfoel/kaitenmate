@@ -34,8 +34,7 @@ import { CHANGELOG, Release } from './changelog';
 import { applyStatic, getLang, Lang, LANGS, setLang, t } from './i18n';
 import { track } from './analytics';
 
-// céu pintado ao fundo e papel de aquarela por cima de tudo
-document.body.style.backgroundImage = `url(${skyDataURL()})`;
+// céu pintado ao fundo (ver applyTheme) e papel de aquarela por cima de tudo
 document.getElementById('paper')!.style.backgroundImage = `url(${paperDataURL()})`;
 
 // ícones desenhados (sem emoji)
@@ -176,6 +175,32 @@ let playback: Promise<void> = Promise.resolve();
 const worker = new AiWorker();
 const board = new Board3D($('stage'), onSquare);
 board.onSound = (name) => audio.play(name);
+
+// ---------- tema claro/escuro ----------
+// "auto" segue o aparelho (prefers-color-scheme); o botão do topo alterna auto → claro → escuro.
+type ThemePref = 'auto' | 'light' | 'dark';
+const THEME_KEY = 'kaitenmate:theme';
+const THEME_ORDER: ThemePref[] = ['auto', 'light', 'dark'];
+let themePref: ThemePref = THEME_ORDER.find((x) => x === localStorage.getItem(THEME_KEY)) ?? 'auto';
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+const skies: Partial<Record<'light' | 'dark', string>> = {};
+function applyTheme() {
+  const dark = themePref === 'dark' || (themePref === 'auto' && darkQuery.matches);
+  const name = dark ? 'dark' : 'light';
+  document.documentElement.dataset.theme = name;
+  document.body.style.backgroundImage = `url(${(skies[name] ??= skyDataURL(dark))})`;
+  board.setTheme(dark);
+}
+darkQuery.addEventListener('change', applyTheme);
+applyTheme();
+$('btn-theme').addEventListener('click', () => {
+  themePref = THEME_ORDER[(THEME_ORDER.indexOf(themePref) + 1) % THEME_ORDER.length];
+  if (themePref === 'auto') localStorage.removeItem(THEME_KEY);
+  else localStorage.setItem(THEME_KEY, themePref);
+  track('tema_trocado', { tema: themePref });
+  applyTheme();
+  renderChrome();
+});
 const net = new OnlineClient(onServer, onDisconnect);
 
 // ---------- controles ----------
@@ -297,6 +322,8 @@ function renderChrome() {
   $('style-hint').textContent = style === 'competitive' ? t().styleCompetitiveHint : t().styleRandomHint;
   $('btn-music').classList.toggle('off', !audio.musicOn);
   $('btn-sfx').classList.toggle('off', !audio.sfxOn);
+  $('btn-theme').innerHTML = themePref === 'auto' ? ICON.themeAuto : themePref === 'light' ? ICON.sun : ICON.moon;
+  $('btn-theme').title = themePref === 'auto' ? t().themeAuto : themePref === 'light' ? t().themeLight : t().themeDark;
 
   const online = mode === 'online';
   $('mode').hidden = !!replaying;

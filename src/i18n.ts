@@ -25,6 +25,9 @@ const en = {
   hard: 'Hard',
   music: 'Music',
   sfx: 'Sound effects',
+  themeAuto: 'Theme: automatic (follows your device)',
+  themeLight: 'Theme: light',
+  themeDark: 'Theme: dark',
   resetCamera: 'Reset camera',
   camHint: 'drag to rotate · scroll to zoom',
 
@@ -263,6 +266,9 @@ const pt: Strings = {
   hard: 'Difícil',
   music: 'Música',
   sfx: 'Efeitos sonoros',
+  themeAuto: 'Tema: automático (segue o aparelho)',
+  themeLight: 'Tema: claro',
+  themeDark: 'Tema: escuro',
   resetCamera: 'Voltar a câmera',
   camHint: 'arraste para girar · role para zoom',
 

@@ -33,6 +33,22 @@ const PAL = {
   last: 0xffc96b,
 };
 
+/**
+ * Tema escuro: mesma luz do dia, só a paleta muda. Cada cor de cenário tem sua versão noturna
+ * (madeira escura, casas cor de ardósia, laca mais funda); peças e objetos pequenos ficam iguais.
+ */
+const NIGHT: Partial<Record<number, number>> = {
+  [PAL.table]: 0x2b2535, // tampo: madeira escura arroxeada
+  [PAL.counter]: 0x4a3529, // bloco: nogueira
+  [PAL.lacquer]: 0x93281e, // laca vermelha mais funda
+  [PAL.midLight]: 0x8a8299, // casas fixas claras: ardósia lilás
+  [PAL.midDark]: 0x141017,
+  [PAL.conveyLight]: 0x7d7590, // casas da esteira
+  [PAL.conveyDark]: 0x1e1a24,
+  [PAL.rubber]: 0x2a2630,
+  [PAL.roller]: 0x6c6e7c,
+};
+
 // ---------- materiais ----------
 // Estilo anime (cel shading): a luz do sol vira duas cores chapadas — lado iluminado e lado
 // à sombra — com corte nítido, em vez do degradê realista; o brilho especular quase some.
@@ -55,8 +71,11 @@ const PAL = {
 const FOV = 17;
 const FOV_K = Math.tan(THREE.MathUtils.degToRad(15)) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 
-const toon = (color: number, roughness = 0.7) =>
-  new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
+const toon = (color: number, roughness = 0.7) => {
+  const m = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
+  m.userData.base = color; // cor do tema claro (o tema escuro troca pela de NIGHT)
+  return m;
+};
 
 // ---------- cel shading (peças): duas cores chapadas — luz e sombra — com corte nítido ----------
 function cel(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
@@ -320,6 +339,22 @@ const BELT_Y = -0.06; // centro das placas (o topo fica em y = 0)
 const TABLE_Y = -1.6; // tampo da mesa
 const PLINTH_TOP = BELT_Y - 2 * BELT_R - 0.09; // topo do bloco de madeira (logo abaixo da volta de baixo da esteira)
 
+/**
+ * Posição do sol pela hora local: nasce de um lado da mesa (6h), passa alto pelo lado das brancas ao meio-dia
+ * e se põe do outro lado (18h). À noite (no tema claro forçado) fica parado no ponto do pôr do sol.
+ * De manhã cedo lembra a luz fixa de antes: baixa e de lado, cada objeto meio claro, meio na sombra.
+ */
+function sunPosition(d: Date): THREE.Vector3 {
+  // em dev, ?hora=8.5 simula o horário (para conferir as sombras sem esperar o relógio)
+  const fake = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('hora') ?? NaN) : NaN;
+  const h = Number.isFinite(fake) ? fake : d.getHours() + d.getMinutes() / 60;
+  const t = THREE.MathUtils.clamp((h - 6) / 12, 0, 1); // 0 = nascer, 1 = pôr
+  const el = THREE.MathUtils.degToRad(24 + 40 * Math.sin(Math.PI * t)); // 24° no horizonte, 64° ao meio-dia
+  const az = THREE.MathUtils.degToRad(165 - 150 * t); // de x− (manhã) para x+ (tarde), passando por z+ (lado das brancas)
+  const R = 12.5;
+  return new THREE.Vector3(R * Math.cos(el) * Math.cos(az), R * Math.sin(el), R * Math.cos(el) * Math.sin(az));
+}
+
 /** Material de casa: cor chapada, sem textura (estilo anime). */
 function paintedTile(color: number) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.8 });
@@ -427,6 +462,12 @@ export class Board3D {
   onSound?: (name: 'land' | 'drop' | 'capture' | 'plate') => void;
   /** Pilhas de pratinhos no balcão: peças que cada cor capturou (a "conta" do kaiten). */
   private stacks: Record<Color, THREE.Object3D[]> = { w: [], b: [] };
+  private hemi!: THREE.HemisphereLight;
+  private sun!: THREE.DirectionalLight;
+  /** Cores das casas da esteira no tema atual (as placas são repintadas a cada quadro). */
+  private beltColors = { light: new THREE.Color(PAL.conveyLight), dark: new THREE.Color(PAL.conveyDark) };
+  private dark = false;
+  private sunCheckedAt = -Infinity; // última vez (relógio da cena, s) que o sol foi reposicionado
 
   constructor(private container: HTMLElement, private onClick: (sq: number) => void) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -476,9 +517,9 @@ export class Board3D {
   // ---------- montagem ----------
 
   private buildLights() {
-    this.scene.add(new THREE.HemisphereLight(0xc8d2f4, 0xdcc0cc, 1.25)); // sombra puxada pro lilás, como em fundo pintado
-    const sun = new THREE.DirectionalLight(0xffd9a8, 2.2);
-    sun.position.set(-8, 9.5, 2); // baixo e de lado: cada objeto fica meio claro, meio na sombra
+    this.hemi = new THREE.HemisphereLight(0xc8d2f4, 0xdcc0cc, 1.25); // sombra puxada pro lilás, como em fundo pintado
+    this.scene.add(this.hemi);
+    const sun = (this.sun = new THREE.DirectionalLight(0xffd9a8, 2.2));
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera;
@@ -489,6 +530,45 @@ export class Board3D {
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.02;
     this.scene.add(sun);
+    this.applyLight();
+  }
+
+  /** Tema escuro: a mesma cena com a paleta da noite (a luz quase não muda, só fica com tom de luar). */
+  setTheme(dark: boolean) {
+    if (dark === this.dark) return;
+    this.dark = dark;
+    this.applyLight();
+    this.scene.traverse((o) => {
+      const mats = (o as THREE.Mesh).material;
+      if (!mats) return;
+      for (const m of Array.isArray(mats) ? mats : [mats]) {
+        const base = m.userData.base as number | undefined;
+        if (base === undefined || !(m instanceof THREE.MeshStandardMaterial)) continue;
+        m.color.setHex(dark ? (NIGHT[base] ?? base) : base);
+      }
+    });
+    this.beltColors.light.setHex(dark ? NIGHT[PAL.conveyLight]! : PAL.conveyLight);
+    this.beltColors.dark.setHex(dark ? NIGHT[PAL.conveyDark]! : PAL.conveyDark);
+    for (const b of this.belts) this.placeBelt(b);
+  }
+
+  private applyLight() {
+    if (this.dark) {
+      // luar: mesma força do sol, só mais frio; parado na posição clássica (baixa e de lado)
+      this.hemi.color.set(0xb4bde8);
+      this.hemi.groundColor.set(0xb8a8c8);
+      this.hemi.intensity = 1.25;
+      this.sun.color.set(0xdfe2ff);
+      this.sun.intensity = 2.2;
+      this.sun.position.set(-8, 9.5, 2);
+    } else {
+      this.hemi.color.set(0xc8d2f4);
+      this.hemi.groundColor.set(0xdcc0cc);
+      this.hemi.intensity = 1.25;
+      this.sun.color.set(0xffd9a8);
+      this.sun.intensity = 2.2;
+      this.sun.position.copy(sunPosition(new Date()));
+    }
   }
 
   private buildBoard() {
@@ -538,7 +618,11 @@ export class Board3D {
       }
     }
     // casas fixas do meio: cor chapada, como o resto
-    const ceramic = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
+    const ceramic = (color: number) => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
+      m.userData.base = color;
+      return m;
+    };
     const ivory = ceramic(PAL.midLight), black = ceramic(PAL.midDark);
     const tileGeom = new RoundedBoxGeometry(0.95, 0.24, 0.95, 3, 0.06);
     for (const r of [N / 2 - 1, N / 2]) {
@@ -659,7 +743,7 @@ export class Board3D {
   }
 
   private placeBelt(b: Belt) {
-    const light = new THREE.Color(PAL.conveyLight), dark = new THREE.Color(PAL.conveyDark);
+    const { light, dark } = this.beltColors;
     b.slats.forEach((parts, i) => {
       const s = i + 0.5 + b.offset;
       const cache = new Map<number, [number, number, number, number, number]>();
@@ -1163,6 +1247,11 @@ export class Board3D {
   private frame() {
     const now = performance.now();
     const time = this.clock.getElapsedTime();
+    // o sol acompanha a hora: reposiciona a cada minuto (a mudança é lenta demais para notar)
+    if (!this.dark && time - this.sunCheckedAt > 60) {
+      this.sunCheckedAt = time;
+      this.sun.position.copy(sunPosition(new Date()));
+    }
 
     // os done() rodam depois do filter: eles podem criar animações novas (ex.: o puff da captura),
     // que se perderiam se fossem empurradas na lista antiga enquanto o filter monta a nova

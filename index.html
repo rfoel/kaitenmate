@@ -6,6 +6,14 @@
     <title>Kaitenmate — chess on a sushi conveyor belt</title>
     <meta name="description" content="Chess where each half of the board is a sushi conveyor belt: pieces get pushed toward the center, new pieces arrive from the queue and every capture becomes a plate on your bill. Play against the robot or online with a friend." />
     <meta name="theme-color" content="#d2553a" />
+    <script>
+      // tema antes do primeiro desenho (sem piscar claro ao abrir no escuro); a lógica completa fica em src/main.ts
+      try {
+        var tp = localStorage.getItem('kaitenmate:theme') || 'auto';
+        document.documentElement.dataset.theme =
+          tp === 'dark' || (tp === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+      } catch (e) {}
+    </script>
     <meta name="color-scheme" content="light" />
     <link rel="canonical" href="%SITE_URL%/" />
 
@@ -74,6 +82,7 @@
           </label>
           <button class="icon-btn" id="btn-music" data-i18n-title="music"></button>
           <button class="icon-btn" id="btn-sfx" data-i18n-title="sfx"></button>
+          <button class="icon-btn" id="btn-theme"></button>
         </div>
       </header>
 

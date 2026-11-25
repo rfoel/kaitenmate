@@ -137,17 +137,43 @@ export function paperDataURL(): string {
   return c.toDataURL();
 }
 
-/** Céu de fim de tarde com nuvens fofas pintadas. */
-export function skyDataURL(): string {
+/** Céu de fim de tarde com nuvens fofas pintadas (ou, no tema escuro, céu de noite com estrelas e lua). */
+export function skyDataURL(dark = false): string {
   const W = 1600, H = 1000;
   const [c, ctx] = canvas(W, H);
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#8ec5e8');
-  g.addColorStop(0.55, '#cfe6f0');
-  g.addColorStop(0.8, '#fbe3c8');
-  g.addColorStop(1, '#f7cfa8');
+  const stops = dark ? ['#121831', '#222446', '#392c4e', '#4a3450'] : ['#8ec5e8', '#cfe6f0', '#fbe3c8', '#f7cfa8'];
+  g.addColorStop(0, stops[0]);
+  g.addColorStop(0.55, stops[1]);
+  g.addColorStop(0.8, stops[2]);
+  g.addColorStop(1, stops[3]);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
+  if (dark) {
+    // estrelas (mais no alto), lua cheia com halo e nuvens finas iluminadas por baixo
+    for (let i = 0; i < 260; i++) {
+      const y = Math.pow(Math.random(), 1.6) * H * 0.75, x = Math.random() * W, r = Math.random() < 0.08 ? 1.8 : 0.5 + Math.random();
+      ctx.fillStyle = `rgba(255,248,230,${0.35 + Math.random() * 0.6})`;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const mx = W * 0.78, my = H * 0.2, mr = 46;
+    blotch(ctx, mx, my, mr * 4, 'rgba(255,236,200,0.16)');
+    const mg = ctx.createRadialGradient(mx - mr * 0.3, my - mr * 0.3, mr * 0.2, mx, my, mr);
+    mg.addColorStop(0, '#fffaf0');
+    mg.addColorStop(1, '#f3e3c4');
+    ctx.fillStyle = mg;
+    ctx.beginPath();
+    ctx.arc(mx, my, mr, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 5; i++) {
+      const cx = Math.random() * W, cy = 260 + Math.random() * 380;
+      for (let j = 0; j < 8; j++) blotch(ctx, cx + (Math.random() - 0.5) * 300, cy + (Math.random() - 0.5) * 40, 60 + Math.random() * 60, 'rgba(120,110,170,0.12)');
+    }
+    grain(ctx, W, H, 0.05, 0.05);
+    return c.toDataURL('image/jpeg', 0.9);
+  }
   // nuvens: aglomerados de círculos com sombra azulada embaixo
   const cloud = (cx: number, cy: number, scale: number) => {
     const puffs = 9 + Math.floor(Math.random() * 6);
