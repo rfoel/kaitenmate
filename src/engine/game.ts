@@ -37,6 +37,12 @@ export interface Config {
    * Ausente = modo aleatório (usa `weights`).
    */
   deck?: Partial<Record<SpawnKind, number>>;
+  /**
+   * Peça nova chega numa casa segura: que o adversário não ataca e de onde ela não ataca a peça nova dele.
+   * Sem isso, a peça das pretas podia chegar já atacada e as brancas (que jogam logo depois) capturavam de graça.
+   * Ausente nas partidas salvas antes dessa regra (o replay delas continua igual).
+   */
+  safeSpawn?: boolean;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -48,6 +54,7 @@ export const DEFAULT_CONFIG: Config = {
   queueSize: 3,
   weights: { P: 34, N: 18, B: 18, R: 18, Q: 7 },
   maxPlies: 300,
+  safeSpawn: true,
 };
 
 /** Um jogo de xadrez completo, tirando o que já começa no tabuleiro (rei + 3 peões): 12 peças. */
@@ -358,11 +365,13 @@ function spawn(s0: GameState): { state: GameState; spawned: number[] } {
   const spawned: number[] = [];
   for (const color of ['w', 'b'] as Color[]) {
     const r = color === 'w' ? n - 1 : 0;
-    const free: number[] = [];
+    let free: number[] = [];
     for (let c = 0; c < n; c++) if (!s.board[r * n + c]) free.push(r * n + c);
     if (!free.length) continue; // fileira cheia: a peça espera na fila
+    const kind = s.queues[color][0];
+    if (s.config.safeSpawn) free = safeOrAll(s, color, kind, free, spawned);
     const sq = free[Math.floor(rand(s) * free.length)];
-    const kind = s.queues[color].shift()!;
+    s.queues[color].shift();
     s.queues[color].push(randomKind(s));
     const id = s.nextId++;
     s.board[sq] = { id, kind, color };
@@ -383,18 +392,36 @@ function spawnDeck(s0: GameState): { state: GameState; spawned: number[] } {
   for (const color of ['w', 'b'] as Color[]) {
     if (!s.queues[color].length) continue;
     const r = color === 'w' ? n - 1 : 0;
-    let best = -1;
-    for (let c = 0; c < n; c++) {
-      if (s.board[r * n + c]) continue;
-      if (best < 0 || Math.abs(c - want) < Math.abs(best - want)) best = c;
-    }
-    if (best < 0) continue; // fileira cheia: a peça espera na fila
-    const kind = s.queues[color].shift()!;
+    let free: number[] = [];
+    for (let c = 0; c < n; c++) if (!s.board[r * n + c]) free.push(r * n + c);
+    if (!free.length) continue; // fileira cheia: a peça espera na fila
+    const kind = s.queues[color][0];
+    if (s.config.safeSpawn) free = safeOrAll(s, color, kind, free, spawned);
+    let best = free[0];
+    for (const sq of free) if (Math.abs(col(s, sq) - want) < Math.abs(col(s, best) - want)) best = sq;
+    s.queues[color].shift();
     const more = s.deck![color].shift();
     if (more) s.queues[color].push(more);
     const id = s.nextId++;
-    s.board[r * n + best] = { id, kind, color };
+    s.board[best] = { id, kind, color };
     spawned.push(id);
   }
   return { state: s, spawned };
+}
+
+/**
+ * Casas (entre `free`) onde a peça nova de `color` chega em segurança: o adversário não a ataca e ela não
+ * ataca uma peça que acabou de chegar para ele (`fresh`). Se nenhuma servir, todas valem.
+ */
+function safeOrAll(s: GameState, color: Color, kind: SpawnKind, free: number[], fresh: number[]): number[] {
+  const opp = opponent(color);
+  const safe = free.filter((sq) => {
+    s.board[sq] = { id: -1, kind, color };
+    const ok =
+      !isAttacked(s, sq, opp) &&
+      !movesFrom(s, sq).some((m) => fresh.includes(s.board[m.to]?.id ?? 0));
+    s.board[sq] = null;
+    return ok;
+  });
+  return safe.length ? safe : free;
 }

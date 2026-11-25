@@ -79,7 +79,7 @@ const en = {
   howToPlay: 'How to play',
   rules: [
     { title: 'The conveyor', html: 'Each half of the board is a <b>conveyor belt</b> that pushes pieces toward the <b>fixed tray</b> in the middle (red border). If the square ahead is taken, the piece stays put.' },
-    { title: 'New pieces', html: 'Every few rounds, each side gets the <b>next piece in its queue</b> on its back row.' },
+    { title: 'New pieces', html: 'Every few rounds, each side gets the <b>next piece in its queue</b> on a safe square of its back row.' },
     { title: 'Competitive', html: 'In <b>competitive</b> style (and in ranked) the incoming pieces are <b>one chess set</b>: the same 12 pieces, in the same order, for both sides. When they run out, no more arrive.' },
     { title: 'No check', html: "There's no check: <b>capture the enemy king</b> to win. And keep yours safe!" },
     { title: 'Pawns', html: 'On its first move a pawn can advance <b>two squares</b> (being pushed by the conveyor doesn\'t count). A pawn that reaches the far end becomes a queen.' },
@@ -289,7 +289,7 @@ const pt: Strings = {
   howToPlay: 'Como jogar',
   rules: [
     { title: 'A esteira', html: 'Cada metade do tabuleiro é uma <b>esteira</b> que empurra as peças para a <b>bandeja fixa</b> do meio (borda vermelha). Se a casa da frente estiver ocupada, a peça não anda.' },
-    { title: 'Novas peças', html: 'A cada poucas rodadas, cada lado recebe a <b>próxima peça da fila</b> na sua última fileira.' },
+    { title: 'Novas peças', html: 'A cada poucas rodadas, cada lado recebe a <b>próxima peça da fila</b> numa casa segura da sua última fileira.' },
     { title: 'Competitivo', html: 'No estilo <b>competitivo</b> (e no ranqueado) as peças que chegam são <b>um jogo de xadrez</b>: as mesmas 12 peças, na mesma ordem, para os dois lados. Quando acabam, não chega mais nada.' },
     { title: 'Sem xeque', html: 'Não existe xeque: <b>capture o rei</b> adversário para vencer. E proteja o seu!' },
     { title: 'Peões', html: 'No primeiro lance, o peão pode andar <b>duas casas</b> (ser empurrado pela esteira não conta). Peão que chega ao fim do tabuleiro vira dama.' },

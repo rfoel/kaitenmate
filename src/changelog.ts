@@ -27,6 +27,7 @@ export const CHANGELOG: Release[] = [
         'New competitive style: the incoming pieces are one chess set, the same 12 pieces in the same order for both sides. When they run out, no more arrive.',
         'Ranked games are now always competitive.',
         'Against the robot, pick Random or Competitive to practice for ranked.',
+        'New pieces now arrive on a safe square: they can no longer be captured right away by a piece that arrived at the same time.',
       ],
     },
     pt: {
@@ -35,6 +36,7 @@ export const CHANGELOG: Release[] = [
         'Novo estilo competitivo: as peças que chegam são um jogo de xadrez, as mesmas 12 peças na mesma ordem para os dois lados. Quando acabam, não chega mais nada.',
         'O ranqueado agora é sempre competitivo.',
         'Contra o robô, escolha Aleatório ou Competitivo para treinar para o ranqueado.',
+        'As peças novas agora chegam numa casa segura: não dá mais para capturar de graça uma peça que acabou de chegar junto com a sua.',
       ],
     },
   },

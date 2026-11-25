@@ -9,6 +9,7 @@ _Generated from `src/changelog.ts` — do not edit by hand._
 - New competitive style: the incoming pieces are one chess set, the same 12 pieces in the same order for both sides. When they run out, no more arrive.
 - Ranked games are now always competitive.
 - Against the robot, pick Random or Competitive to practice for ranked.
+- New pieces now arrive on a safe square: they can no longer be captured right away by a piece that arrived at the same time.
 
 ## 0.7.1 — 2026-11-24
 
