@@ -6,6 +6,10 @@
 
 declare module "sst" {
   export interface Resource {
+    "Api": {
+      "type": "sst.aws.ApiGatewayV2"
+      "url": string
+    }
     "Email": {
       "configSet": string
       "sender": string
