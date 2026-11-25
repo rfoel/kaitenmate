@@ -887,6 +887,7 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .card-head .card-title { margin-bottom: 0; }
 .game-meta { font-size: 13px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.game-meta.link { cursor: pointer; color: var(--coral); text-decoration: underline; text-underline-offset: 3px; }
 .game-card .event-row + .event-row { margin-top: 12px; }
 .game-card .event-row .card-title { font-size: 16px; margin-bottom: 8px; }
 .game-card .event-row .card-sub { margin-top: 6px; }

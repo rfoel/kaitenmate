@@ -287,6 +287,35 @@ $('btn-again').addEventListener('click', () => {
     b.setAttribute('disabled', '');
   }
 });
+$('btn-copy-replay').addEventListener('click', async () => {
+  if (!lastSavedId) return;
+  track('link_replay_copiado');
+  const url = `${location.origin}${location.pathname}?replay=${encodeURIComponent(lastSavedId)}`;
+  const b = $('btn-copy-replay');
+  try {
+    await navigator.clipboard.writeText(url);
+    b.textContent = t().linkCopied;
+  } catch {
+    b.textContent = url;
+  }
+  setTimeout(() => (b.textContent = t().copyReplayLink), 2000);
+});
+$('btn-level').addEventListener('click', () => {
+  track('mudar_dificuldade_clicado');
+  hideModal();
+  if (hudHidden) setHud(false);
+  $('newgame-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+$('btn-view-board').addEventListener('click', () => {
+  track('ver_tabuleiro_clicado');
+  hideModal();
+});
+// depois de fechar o modal, o cartão da partida traz de volta o resultado
+$('game-meta').addEventListener('click', () => {
+  if (!state.winner || replaying) return;
+  $('modal').classList.remove('hidden');
+  fillResult();
+});
 $('btn-create').addEventListener('click', () => {
   setOnlineError('');
   net.send({ t: 'create', v: VERSION, session: session ?? undefined });
@@ -354,7 +383,10 @@ function renderChrome() {
     const tr = t();
     const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
     const st = styleOf(state) === 'competitive' ? tr.styleCompetitive : tr.styleRandom;
-    $('game-meta').textContent = mode === 'ai' && !replaying ? `${cap(tr.levels[gameLevel])} · ${st}` : st;
+    const meta = $('game-meta');
+    const finished = !!state.winner && !replaying;
+    meta.textContent = finished ? tr.viewResult : mode === 'ai' && !replaying ? `${cap(tr.levels[gameLevel])} · ${st}` : st;
+    meta.classList.toggle('link', finished);
   }
   $('btn-music').classList.toggle('off', !audio.musicOn);
   $('btn-sfx').classList.toggle('off', !audio.sfxOn);
@@ -823,6 +855,7 @@ function onServer(msg: ServerMsg) {
       // pode chegar antes do modal de resultado aparecer (ele abre com um atraso)
       lastSavedId = msg.id;
       $('btn-replay').hidden = false;
+      $('btn-copy-replay').hidden = false;
       break;
     case 'game':
       onGame(msg);
@@ -1813,6 +1846,8 @@ function fillResult() {
   $('modal-rating').textContent = rated ? tr.ratingChange(rated.before, rated.after) : '';
   $('modal-rating').className = `modal-rating ${rated ? (rated.after >= rated.before ? 'up' : 'down') : ''}`;
   $('btn-replay').hidden = !lastSavedId;
+  $('btn-copy-replay').hidden = !lastSavedId;
+  $('btn-level').hidden = mode !== 'ai';
   const again = $('btn-again');
   if (again.hasAttribute('disabled')) again.textContent = tr.waitingRematch;
   else again.textContent = mode === 'ai' ? tr.playAgain : rankedSeats ? tr.findNew : tr.rematch;
