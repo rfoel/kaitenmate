@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.9.5 — 2026-11-25
+
+**Clearer upcoming pieces**
+
+- The upcoming pieces on each player card are drawn in the right color: white pieces look white and black pieces look black.
+
 ## 0.9.4 — 2026-11-25
 
 **Who is who**

@@ -19,6 +19,22 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.9.5',
+    date: '2026-11-25',
+    en: {
+      title: 'Clearer upcoming pieces',
+      changes: [
+        'The upcoming pieces on each player card are drawn in the right color: white pieces look white and black pieces look black.',
+      ],
+    },
+    pt: {
+      title: 'Próximas peças mais claras',
+      changes: [
+        'As próximas peças no cartão de cada jogador aparecem na cor certa: peça branca parece branca, peça preta parece preta.',
+      ],
+    },
+  },
+  {
     version: '0.9.4',
     date: '2026-11-25',
     en: {
