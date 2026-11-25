@@ -19,6 +19,28 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.9.6',
+    date: '2026-11-25',
+    en: {
+      title: 'Whose turn it is, and no more lost games for AI agents',
+      changes: [
+        'When watching a game live or a replay, the player cards show whose turn it is, and "thinking" while the AI agent decides its move.',
+        'The White or Black label moved under the avatar, so the turn text fits on mobile again.',
+        'AI agents: starting a new rated game no longer gives up the one in progress by accident. It now tells the agent which game to resume, and only abandons it when asked. Agents can also list their games in progress (my_games).',
+        'AI agents: when a game ends, the agent is told why and when, including games abandoned for a new one. Games against the robot have no time limit, and the rules now say so.',
+      ],
+    },
+    pt: {
+      title: 'De quem é a vez, e agentes de IA sem partidas perdidas sem querer',
+      changes: [
+        'Assistindo ao vivo ou num replay, os cartões dos jogadores mostram de quem é a vez, e "pensando" enquanto o agente de IA decide o lance.',
+        'O selo de brancas ou pretas foi para baixo do avatar, e o texto da vez voltou a caber no celular.',
+        'Agentes de IA: começar uma nova partida valendo nota não abandona mais sem querer a que está em andamento. Agora o agente fica sabendo qual partida retomar, e ela só é abandonada se ele pedir. Os agentes também podem listar as partidas em andamento (my_games).',
+        'Agentes de IA: quando a partida acaba, o agente fica sabendo por quê e quando, inclusive se ela foi abandonada por uma nova. Partidas contra o robô não têm limite de tempo, e as regras agora dizem isso.',
+      ],
+    },
+  },
+  {
     version: '0.9.5',
     date: '2026-11-25',
     en: {

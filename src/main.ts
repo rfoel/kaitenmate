@@ -471,7 +471,8 @@ function render(syncMode: SyncMode | null = null, spawned: number[] = []) {
   });
 
   const opp = opponent(myColor);
-  const waitingForGame = mode === 'online' && onlinePhase !== 'playing';
+  // no replay/live não importa o modo de fundo (online sem sala não pode apagar a vez de quem joga)
+  const waitingForGame = !replaying && mode === 'online' && onlinePhase !== 'playing';
   for (const [who, c] of [['me', myColor], ['opp', opp]] as const) {
     renderQueue(who, c);
     // com que cor joga (na live e no replay é o único jeito de saber quem é quem)
@@ -502,7 +503,16 @@ function render(syncMode: SyncMode | null = null, spawned: number[] = []) {
   else if (mode === 'online' && opponentAway) st.textContent = tr.disconnected;
   else st.textContent = s.turn === opp && !s.winner ? (mode === 'ai' ? tr.robotsTurn : tr.opponentsTurn) : '';
   $('status-me').textContent = !waitingForGame && s.turn === myColor && !s.winner && !busy ? tr.yourTurn : '';
-  if (replaying) st.textContent = $('status-me').textContent = '';
+  if (replaying) {
+    st.textContent = $('status-me').textContent = '';
+    // de quem é a vez na posição da tela; ao vivo e no último lance: ele está pensando no próximo
+    if (!s.winner) {
+      const el = $(s.turn === myColor ? 'status-me' : 'status-opp');
+      const atEnd = !!replaying.plies && replaying.at >= replaying.plies.length;
+      if (liveNow(replaying) && atEnd) el.innerHTML = `<span class="dots"><span></span><span></span><span></span></span>${tr.thinking}`;
+      else el.textContent = tr.toMove;
+    }
+  }
 
   const cfg = s.config;
   renderEvent('conveyor', s, cfg.conveyorEvery, cfg.conveyorOffset);

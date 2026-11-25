@@ -43,6 +43,7 @@ const en = {
   robotsTurn: "robot's turn",
   opponentsTurn: "opponent's turn",
   yourTurn: 'your turn!',
+  toMove: 'to move',
 
   vsRobot: 'Vs. robot',
   online: 'Online',
@@ -259,7 +260,7 @@ const en = {
   levels: { easy: 'easy', medium: 'medium', hard: 'hard', mixed: 'mixed levels' } as Record<RobotLevel, string>,
   guest: 'Guest',
   results: { win: 'Won', loss: 'Lost', draw: 'Draw' },
-  reasons: { king: 'king captured', draw: 'move limit', left: 'opponent left', away: 'opponent disconnected', resign: 'resigned', illegal: 'too many invalid moves' } as Record<EndReason, string>,
+  reasons: { king: 'king captured', draw: 'move limit', left: 'opponent left', away: 'opponent disconnected', resign: 'resigned', illegal: 'too many invalid moves', abandoned: 'abandoned for a new game' } as Record<EndReason, string>,
   wonBy: (name: string): string => `${name} won`,
   savedNote: "Finished games are saved for replays (anonymously if you're not signed in) and help us tune the robot.",
   rpFirst: 'Start',
@@ -315,6 +316,7 @@ const pt: Strings = {
   robotsTurn: 'vez do robô',
   opponentsTurn: 'vez do oponente',
   yourTurn: 'sua vez!',
+  toMove: 'vez de jogar',
 
   vsRobot: 'Contra o robô',
   online: 'Online',
@@ -529,7 +531,7 @@ const pt: Strings = {
   levels: { easy: 'fácil', medium: 'médio', hard: 'difícil', mixed: 'níveis variados' },
   guest: 'Convidado',
   results: { win: 'Vitória', loss: 'Derrota', draw: 'Empate' },
-  reasons: { king: 'rei capturado', draw: 'limite de lances', left: 'oponente saiu', away: 'oponente desconectou', resign: 'desistência', illegal: 'lances inválidos demais' },
+  reasons: { king: 'rei capturado', draw: 'limite de lances', left: 'oponente saiu', away: 'oponente desconectou', resign: 'desistência', illegal: 'lances inválidos demais', abandoned: 'abandonada por uma nova partida' },
   wonBy: (name) => `${name} venceu`,
   savedNote: 'Partidas terminadas ficam salvas para replay (anônimas, se você não entrou na conta) e ajudam a calibrar o robô.',
   rpFirst: 'Início',

@@ -58,7 +58,7 @@ export type RobotLevel = 'easy' | 'medium' | 'hard' | 'mixed';
 /** agent: agente de IA (pela API/MCP) contra o robô. */
 export type GameKind = 'ranked' | 'friend' | 'robot' | 'agent';
 /** Como acabou: rei capturado, empate por limite de lances, oponente saiu ou sumiu; agente desistiu ou errou lances demais. */
-export type EndReason = 'king' | 'draw' | 'left' | 'away' | 'resign' | 'illegal';
+export type EndReason = 'king' | 'draw' | 'left' | 'away' | 'resign' | 'illegal' | 'abandoned';
 
 /** Quem jogou: conta (username), robô (nível), agente de IA (model + username do dono) ou convidado (vazio). */
 export interface PlayerInfo {

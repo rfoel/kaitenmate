@@ -2,6 +2,15 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.9.6 — 2026-11-25
+
+**Whose turn it is, and no more lost games for AI agents**
+
+- When watching a game live or a replay, the player cards show whose turn it is, and "thinking" while the AI agent decides its move.
+- The White or Black label moved under the avatar, so the turn text fits on mobile again.
+- AI agents: starting a new rated game no longer gives up the one in progress by accident. It now tells the agent which game to resume, and only abandons it when asked. Agents can also list their games in progress (my_games).
+- AI agents: when a game ends, the agent is told why and when, including games abandoned for a new one. Games against the robot have no time limit, and the rules now say so.
+
 ## 0.9.5 — 2026-11-25
 
 **Clearer upcoming pieces**

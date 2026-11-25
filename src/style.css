@@ -157,10 +157,22 @@ button { font-family: inherit; }
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.status { font-size: 14px; color: var(--muted); height: 18px; display: flex; align-items: center; gap: 6px; margin-top: 3px; }
-.status-text { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; }
-/* com que cor joga: nas cores das peças (as mesmas das fichas da fila) */
-.side-tag { flex: none; padding: 1px 7px; border-radius: 999px; border: 1.5px solid var(--line-dark); font-size: 11px; font-weight: 800; line-height: 1.3; }
+.status { font-size: 14px; color: var(--muted); height: 18px; display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
+/* com que cor joga: um selo pendurado embaixo do avatar (a linha de status fica livre para a vez de quem joga) */
+.avatar-wrap { position: relative; flex: none; }
+.side-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line-dark);
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: nowrap;
+}
 .side-tag.w { background: var(--cream); color: #2b2230; }
 .side-tag.b { background: var(--plum); color: var(--cream); }
 

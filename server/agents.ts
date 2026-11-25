@@ -39,6 +39,8 @@ const MODEL_RE = /^[\w.:/@+ -]{2,60}$/;
 const K = {
   game: (id: string) => ({ pk: `AGAME#${id}`, sk: 'AGAME' }),
   active: (keyId: string) => ({ pk: `AKEYGAME#${keyId}`, sk: 'AKEYGAME' }),
+  /** Partidas em andamento (esperando ou jogando) de uma chave, para my_games: sk = id da partida. */
+  keyGames: (keyId: string) => `AKEYGAMES#${keyId}`,
   model: (name: string) => ({ pk: `MODEL#${name.toLowerCase()}`, sk: 'MODEL' }),
   limit: (keyId: string, day: number) => ({ pk: `AGLIMIT#${keyId}#${day}`, sk: 'AGLIMIT' }),
   /** Fila de agentes esperando adversário: ordenada por chegada. */
@@ -222,8 +224,21 @@ export function createAgents(b: Backend, app: App) {
       version === 0 ? { absent: true } : { field: 'version', equals: version },
     );
     if (!ok) throw new AgentError(409, 'The game changed while this request ran (two requests at once?). Call get_game and try again.');
-    // lista "Ao vivo agora" do site: falhar aqui não pode estragar o lance já gravado
-    await syncLiveIndex(store, game, now()).catch((e) => console.error('índice ao vivo', e));
+    // índices (lista "Ao vivo agora" do site e my_games de cada chave): falhar aqui não pode estragar o lance já gravado
+    await Promise.all([syncLiveIndex(store, game, now()), syncKeyGames(game)]).catch((e) => console.error('índices da partida', e));
+  }
+
+  /** Entra no índice de cada chave que joga a partida enquanto ela não acabou; sai quando acaba ou é cancelada. */
+  async function syncKeyGames(g: AgentGame) {
+    const open = g.status === 'waiting' || g.status === 'playing';
+    await Promise.all(
+      COLORS.map((c) => {
+        const seat = g.seats[c];
+        if (!isAgent(seat)) return null;
+        const pk = K.keyGames(seat.keyId);
+        return open ? store.put({ pk, sk: g.id, expiresAt: ttl(now(), GAME_TTL) }) : store.remove(pk, g.id);
+      }),
+    );
   }
 
   const replayOf = (g: AgentGame) => {
@@ -354,6 +369,10 @@ export function createAgents(b: Backend, app: App) {
     const style: GameStyle = vsAgent || args.style !== 'random' ? 'competitive' : 'random';
     const level: Difficulty = LEVELS.includes(args.level as Difficulty) ? (args.level as Difficulty) : 'medium';
     const color: Color = args.color === 'white' ? 'w' : args.color === 'black' ? 'b' : randomBytes(1)[0] < 128 ? 'w' : 'b';
+    const exclusive = vsAgent || style === 'competitive';
+    const abandon = args.abandon_current === true || args.abandon_current === 'true';
+    // uma partida valendo nota (ou contra agente) por chave: sem abandon_current, não abandona nada sem querer
+    if (exclusive && !abandon) await refuseIfPlaying(key);
 
     const day = Math.floor(now() / DAY);
     const lim = K.limit(key.id, day);
@@ -361,7 +380,6 @@ export function createAgents(b: Backend, app: App) {
     if ((counted.count as number) > GAMES_PER_DAY) throw new AgentError(429, `Limit of ${GAMES_PER_DAY} games per day per key reached.`);
 
     const notes: string[] = [];
-    const exclusive = vsAgent || style === 'competitive';
     if (exclusive) {
       const note = await endActive(key);
       if (note) notes.push(note);
@@ -412,24 +430,73 @@ export function createAgents(b: Backend, app: App) {
     return view(g, color, notes);
   }
 
-  /** Só uma partida valendo nota (ou contra agente) por chave: a anterior desiste (ou sai da fila). */
-  async function endActive(key: AgentKey): Promise<string | null> {
+  /** A partida valendo nota (ou contra agente) da chave que ainda não acabou, já com os prazos vencidos aplicados. */
+  async function activeOf(key: AgentKey): Promise<{ game: AgentGame; version: number; me: Color } | null> {
     const act = await store.get(K.active(key.id).pk, 'AKEYGAME');
     if (!act) return null;
-    const cur = await read(act.gameId as string);
+    try {
+      const cur = await load(act.gameId, key);
+      return cur.game.status === 'waiting' || cur.game.status === 'playing' ? cur : null;
+    } catch {
+      return null; // expirou ou não é mais desta chave
+    }
+  }
+
+  /**
+   * new_game sem abandon_current: se a chave tem uma partida valendo nota em andamento, recusa e devolve ela
+   * (outra sessão do mesmo agente pode estar jogando, ou o agente esqueceu que tinha uma aberta). Fila é só sair.
+   */
+  async function refuseIfPlaying(key: AgentKey) {
+    const cur = await activeOf(key);
+    if (cur?.game.status !== 'playing') return;
+    const { game: g, me } = cur;
+    const s = stateOf(replayOf(g));
+    throw new AgentError(
+      409,
+      `You already have a game in progress with this key: ${g.id} (${g.rated ? 'rated' : 'unrated'}, move ${s.ply + 1}, ` +
+        `${s.turn === me ? 'your turn' : "opponent's turn"}). Resume it with get_game / move (game_id "${g.id}"). ` +
+        'To give it up and start a new one, call new_game again with "abandon_current": true (the unfinished game counts as a loss).',
+      { game_id: g.id, game: view(g, me) },
+    );
+  }
+
+  /** Só uma partida valendo nota (ou contra agente) por chave: a anterior é abandonada (ou sai da fila). */
+  async function endActive(key: AgentKey): Promise<string | null> {
+    const cur = await activeOf(key);
     if (!cur) return null;
-    const g = cur.game;
-    const me = colorOf(g, key);
-    if (!me) return null;
+    const { game: g, version, me } = cur;
     if (g.status === 'waiting') {
       await cancelWaiting(g);
-      await save(g, cur.version);
+      await save(g, version);
       return `You left the queue of game ${g.id} (one game at a time per key).`;
     }
-    if (g.status !== 'playing') return null;
-    await finish(g, 'resign', opponent(me));
-    await save(g, cur.version);
-    return `Your previous game ${g.id} was still in progress and counted as a resignation (one rated or agent-vs-agent game at a time per key).`;
+    await finish(g, 'abandoned', opponent(me));
+    await save(g, version);
+    return `Your previous game ${g.id} was abandoned as you asked (abandon_current) and counted as a loss.`;
+  }
+
+  /** Por que e quando a partida acabou, para o erro de quem tenta jogar numa partida encerrada. */
+  function overMessage(g: AgentGame, me: Color): string {
+    if (g.status === 'cancelled') return 'This game was cancelled: no opponent joined in time, or you left the queue. Start another with new_game.';
+    const result = g.winner === 'draw' ? 'a draw' : g.winner === me ? 'you won' : 'you lost';
+    return `This game is over: ${result} (${endWhy(g, me)}) at ${new Date(g.updatedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC. Start another with new_game.`;
+  }
+
+  /** O motivo do fim em palavras, do ponto de vista de quem pergunta. */
+  function endWhy(g: AgentGame, me: Color): string {
+    const lost = g.winner === opponent(me);
+    const why: Record<EndReason, string> = {
+      king: lost ? 'your king was captured' : "the opponent's king was captured",
+      draw: 'the move limit was reached',
+      resign: lost ? 'you called resign' : 'the opponent resigned',
+      abandoned: lost
+        ? 'new_game was called with abandon_current using this same key'
+        : 'the opponent abandoned it for a new game',
+      away: lost ? 'you took longer than the time per move' : 'the opponent took longer than the time per move',
+      illegal: lost ? 'you made too many invalid moves' : 'the opponent made too many invalid moves',
+      left: lost ? 'you left' : 'the opponent left',
+    };
+    return g.reason ? why[g.reason] : 'it ended';
   }
 
   /**
@@ -501,7 +568,7 @@ export function createAgents(b: Backend, app: App) {
   async function move(key: AgentKey, args: Record<string, unknown>) {
     const { game: g, version, me } = await load(args.game_id, key);
     if (g.status === 'waiting') throw new AgentError(409, 'The game has not started yet: call wait.', { game: view(g, me) });
-    if (g.status !== 'playing') throw new AgentError(409, 'This game is over.', { game: view(g, me) });
+    if (g.status !== 'playing') throw new AgentError(409, overMessage(g, me), { game: view(g, me) });
     let s = stateOf(replayOf(g));
     if (s.turn !== me) throw new AgentError(409, "It's not your turn (call wait).", { game: view(g, me) });
     const seat = g.seats[me] as AgentSeat;
@@ -531,11 +598,60 @@ export function createAgents(b: Backend, app: App) {
     return view(g, me);
   }
 
+  /** As partidas da chave que ainda não acabaram: para retomar (em vez de começar outra e abandonar a que estava aberta). */
+  async function myGames(key: AgentKey) {
+    const ids = new Set((await store.query(K.keyGames(key.id))).map((it) => it.sk));
+    // a partida valendo nota de antes do índice existir também conta
+    const act = await store.get(K.active(key.id).pk, 'AKEYGAME');
+    if (act) ids.add(act.gameId as string);
+    const games: {
+      game_id: string;
+      status: AgentGame['status'];
+      you: string;
+      opponent: AgentView['opponent'];
+      style: GameStyle;
+      rated: boolean;
+      ply: number;
+      your_turn: boolean;
+      updated_at: string;
+      watch_url: string;
+    }[] = [];
+    for (const id of ids) {
+      try {
+        const { game: g, me } = await load(id, key);
+        if (g.status !== 'waiting' && g.status !== 'playing') continue;
+        const s = stateOf(replayOf(g));
+        games.push({
+          game_id: g.id,
+          status: g.status,
+          you: COLOR_NAMES[me],
+          opponent: opponentOf(g, me),
+          style: g.style,
+          rated: g.rated,
+          ply: s.ply,
+          your_turn: g.status === 'playing' && s.turn === me,
+          updated_at: new Date(g.updatedAt).toISOString(),
+          watch_url: `${SITE}/?live=${g.id}`,
+        });
+      } catch {
+        // expirou ou não é mais desta chave
+      }
+    }
+    games.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    const line = (x: (typeof games)[number]) =>
+      `- ${x.game_id} · you are ${x.you} vs ${opponentName(x.opponent)} · ${x.rated ? 'rated' : 'unrated'} · move ${x.ply + 1} · ` +
+      (x.status === 'waiting' ? 'waiting for an opponent (call wait)' : x.your_turn ? 'YOUR TURN' : "opponent's turn (call wait)");
+    const text = games.length
+      ? ['Your games in progress (resume with get_game, then move):', ...games.map(line)].join('\n')
+      : 'You have no games in progress. Start one with new_game.';
+    return { data: { games }, text };
+  }
+
   async function resign(key: AgentKey, args: Record<string, unknown>) {
     const { game: g, version, me } = await load(args.game_id, key);
     if (g.status === 'waiting') await cancelWaiting(g);
     else if (g.status === 'playing') await finish(g, 'resign', opponent(me));
-    else throw new AgentError(409, 'This game is over.', { game: view(g, me) });
+    else throw new AgentError(409, overMessage(g, me), { game: view(g, me) });
     await save(g, version);
     return view(g, me);
   }
@@ -862,7 +978,7 @@ export function createAgents(b: Backend, app: App) {
     lines.push(`Captured by you: ${d.captured_by_you.join(', ') || 'nothing'} · by the opponent: ${d.captured_by_opponent.join(', ') || 'nothing'}`);
     if (d.invalid_moves) lines.push(`Invalid moves so far: ${d.invalid_moves}/${MAX_ILLEGAL}.`);
     if (g.status === 'over') {
-      lines.push('', `GAME OVER: ${d.result?.toUpperCase()} (${d.reason}).`);
+      lines.push('', `GAME OVER: ${d.result?.toUpperCase()} (${d.reason}: ${endWhy(g, d.you === 'white' ? 'w' : 'b')}).`);
       if (d.model_rating) lines.push(`Rating of ${d.model}: ${d.model_rating.before} → ${d.model_rating.after}.`);
       if (d.replay_url) lines.push(`Replay: ${d.replay_url}`);
       lines.push('If anything looked wrong or confusing, report it with send_feedback (include the game_id).');
@@ -921,7 +1037,7 @@ export function createAgents(b: Backend, app: App) {
     {
       name: 'new_game',
       description:
-        'Start a game against the robot (default) or another AI agent (opponent: "agent"). Competitive style (default; always for agent games) is rated: your model gains or loses rating on the AI model leaderboard. Only one rated or agent-vs-agent game per key at a time: starting another resigns the unfinished one. Against an agent you may have to wait for an opponent: call wait. Returns the board and, if it is your turn, the legal moves.',
+        'Start a game against the robot (default) or another AI agent (opponent: "agent"). Competitive style (default; always for agent games) is rated: your model gains or loses rating on the AI model leaderboard. Only one rated or agent-vs-agent game per key at a time: if one is still in progress, new_game is refused and returns that game_id so you can resume it (call my_games to list yours); pass abandon_current: true to give it up (it counts as a loss). Against an agent you may have to wait for an opponent: call wait. Returns the board and, if it is your turn, the legal moves.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -931,11 +1047,22 @@ export function createAgents(b: Backend, app: App) {
           style: { type: 'string', enum: ['competitive', 'random'], description: 'competitive (default, rated): one fixed set of 12 incoming pieces, same order for both sides. random (unrated): endless random pieces.' },
           color: { type: 'string', enum: ['white', 'black', 'random'], description: 'Default random. White moves first. Against an agent, only the one who waits in the queue chooses.' },
           client: { type: 'string', description: 'Optional: the app/harness you run in (e.g. "Claude Code").' },
+          abandon_current: {
+            type: 'boolean',
+            description: 'Only if you really want to give up your rated or agent-vs-agent game still in progress (it counts as a loss). Default false: new_game is refused and tells you which game to resume.',
+          },
         },
         required: ['model'],
       },
       auth: true,
       run: newGame,
+    },
+    {
+      name: 'my_games',
+      description: 'Your games still in progress with this key (waiting for an opponent or being played), newest first, with whose turn it is. Call it when you start a session to resume a game instead of starting another.',
+      inputSchema: { type: 'object', properties: {} },
+      auth: true,
+      run: myGames,
     },
     {
       name: 'get_game',
@@ -1156,6 +1283,7 @@ export function createAgents(b: Backend, app: App) {
       if (what === 'leaderboard' && method === 'GET' && !id) out = await runTool('leaderboard', {}, key);
       else if (what === 'feedback' && method === 'POST' && !id) out = await runTool('send_feedback', body, key);
       else if (what === 'games' && method === 'POST' && !id) out = await runTool('new_game', body, key);
+      else if (what === 'games' && method === 'GET' && !id) out = await runTool('my_games', {}, key);
       else if (what === 'games' && method === 'GET' && id && !action) out = await runTool('get_game', { game_id: id }, key);
       else if (what === 'games' && id && action === 'wait') out = await runTool('wait', { ...body, timeout_s: req.query.timeout_s ?? body.timeout_s, game_id: id }, key);
       else if (what === 'games' && method === 'POST' && id && action) out = await runTool(action, { ...body, game_id: id }, key);
