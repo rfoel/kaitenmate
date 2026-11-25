@@ -246,7 +246,13 @@ $('btn-camera').addEventListener('click', () => board.resetCamera());
 function updateInsets() {
   const desktop = matchMedia('(min-width: 901px)').matches;
   const side = document.querySelector<HTMLElement>('.side')!;
-  board.setInsets(desktop ? { top: 150, right: side.offsetWidth, bottom: 100 } : { top: 70, right: 0, bottom: 90 });
+  board.setFlat(!desktop); // no celular: visão de cima, peças deitadas, sem girar
+  if (desktop) return board.setInsets({ top: 150, right: side.offsetWidth, bottom: 100 });
+  // no celular os cartões dos jogadores ficam por cima do palco: enquadra o tabuleiro entre eles
+  const stage = $('stage').getBoundingClientRect();
+  const top = $('card-opp').getBoundingClientRect().bottom - stage.top + 6;
+  const bottom = stage.bottom - $('card-me').getBoundingClientRect().top + 6;
+  board.setInsets({ top: Math.max(0, top), right: 0, bottom: Math.max(0, bottom) });
 }
 window.addEventListener('resize', updateInsets);
 updateInsets();

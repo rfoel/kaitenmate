@@ -266,9 +266,8 @@ function buildPiece(kind: Kind, color: Color): THREE.Group {
   plate.add(rim);
   root.add(plate);
   const body = new THREE.Group();
-  body.scale.setScalar(0.85); // menor que o prato: a peça fica "servida" nele, com borda sobrando
-  body.position.y = 0.05; // em cima do prato
   root.add(body);
+  root.userData.body = body;
   partsCache.get(kind)!.forEach((p) => {
     const mat = p.eye ? MATS.eye : p.gold ? (color === 'w' ? MATS.accentW : MATS.accentB) : MATS[color];
     const g = part(p.geom, mat);
@@ -279,8 +278,30 @@ function buildPiece(kind: Kind, color: Color): THREE.Group {
   });
   // cavalos ficam de perfil para a câmera: brancos olham para a direita, pretos para a esquerda
   if (color === 'b') body.rotation.y = Math.PI;
-
+  const box = new THREE.Box3().setFromObject(body);
+  root.userData.size = { h: box.max.y, r: Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z) };
   return root;
+}
+
+const STAND_SCALE = 0.85; // menor que o prato: a peça fica "servida" nele, com borda sobrando
+/**
+ * Em pé (visão 3D) ou deitada de perfil sobre o prato (visão de cima, no celular):
+ * vista de cima, uma peça em pé vira só um círculo; deitada, mostra a silhueta.
+ * side: de que lado está a câmera — a cabeça da peça aponta para o alto da tela.
+ */
+function layPiece(root: THREE.Object3D, flat: boolean, side: 1 | -1) {
+  const body = root.userData.body as THREE.Group;
+  const { h, r } = root.userData.size as { h: number; r: number };
+  if (!flat) {
+    body.rotation.x = 0;
+    body.scale.setScalar(STAND_SCALE);
+    body.position.set(0, 0.05, 0); // em cima do prato
+    return;
+  }
+  const k = Math.min(STAND_SCALE, 0.8 / h); // cabe inteira no prato (0,88 de diâmetro)
+  body.scale.setScalar(k);
+  body.rotation.x = -side * (Math.PI / 2);
+  body.position.set(0, PLATE_H + r * k * 0.8, side * (h * k) / 2);
 }
 
 // ---------- utilidades ----------
@@ -397,6 +418,7 @@ export class Board3D {
   private insets = { top: 0, right: 0, bottom: 0 };
   private downAt: { x: number; y: number } | null = null;
   private side: 1 | -1 = 1; // 1 = câmera do lado das brancas, -1 = das pretas
+  private flat = false; // visão de cima com peças deitadas (celular)
   private shakeUntil = 0;
   /** Avisos para o áudio sincronizar com as animações. */
   onSound?: (name: 'land' | 'drop' | 'capture' | 'plate') => void;
@@ -791,9 +813,14 @@ export class Board3D {
     // enquadra o tabuleiro no espaço livre (descontando barra de cima, painel lateral e cartões)
     const { top, right, bottom } = this.insets;
     const freeW = Math.max(200, w - right), freeH = Math.max(200, h - top - bottom);
-    const radius = 6.5;
     const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    this.fitDist = Math.max(radius / (tanV * (freeH / h)), radius / (tanV * (freeW / h))) * 0.88;
+    if (this.flat) {
+      // de cima, só o tabuleiro precisa caber: meia largura ≈ 4,3 (com moldura), meia altura ≈ 5 (com os tambores)
+      this.fitDist = Math.max(5.1 / (tanV * (freeH / h)), 4.35 / (tanV * (freeW / h)));
+    } else {
+      const radius = 6.5;
+      this.fitDist = Math.max(radius / (tanV * (freeH / h)), radius / (tanV * (freeW / h))) * 0.88;
+    }
     // desloca a imagem para o centro do espaço livre
     this.camera.setViewOffset(w, h, right / 2, (bottom - top) / 2, w, h);
     this.camera.updateProjectionMatrix();
@@ -809,6 +836,13 @@ export class Board3D {
   resetCamera() {
     this.placedCamera = true;
     this.userMoved = false;
+    if (this.flat) {
+      // quase a pino: a inclinação mínima só define qual lado fica embaixo na tela
+      this.controls.target.set(0, 0, 0);
+      this.camera.position.set(0, 1, 0.04 * this.side).normalize().multiplyScalar(this.fitDist);
+      this.controls.update();
+      return;
+    }
     const dir = new THREE.Vector3(0, 1, this.side).normalize();
     this.controls.target.set(0, -0.6, 0.3 * this.side);
     this.camera.position.copy(dir.multiplyScalar(this.fitDist)).add(new THREE.Vector3(0, 0, 0.3 * this.side));
@@ -865,6 +899,7 @@ export class Board3D {
       if (obj && obj.kind !== p.kind) {
         // promoção: troca o modelo com um "pop"
         const g = buildPiece(p.kind, p.color);
+        layPiece(g, this.flat, this.side);
         g.position.copy(obj.group.position);
         this.scene.remove(obj.group);
         obj.group = g;
@@ -875,6 +910,7 @@ export class Board3D {
 
       if (!obj) {
         const g = buildPiece(p.kind, p.color);
+        layPiece(g, this.flat, this.side);
         obj = { group: g, kind: p.kind, color: p.color, sq };
         this.pieces.set(p.id, obj);
         this.scene.add(g);
@@ -1001,7 +1037,18 @@ export class Board3D {
   /** Coloca a câmera do lado de quem está jogando. */
   setPerspective(color: Color) {
     this.side = color === 'w' ? 1 : -1;
+    for (const p of this.pieces.values()) layPiece(p.group, this.flat, this.side);
     this.resetCamera();
+  }
+
+  /** Visão de cima com peças deitadas (celular) ou visão 3D giratória (computador). */
+  setFlat(flat: boolean) {
+    if (flat === this.flat) return;
+    this.flat = flat;
+    this.controls.enableRotate = this.controls.enableZoom = !flat;
+    for (const p of this.pieces.values()) layPiece(p.group, flat, this.side);
+    this.userMoved = false;
+    this.resize();
   }
 
   // ---------- animações ----------

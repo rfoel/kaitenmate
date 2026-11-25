@@ -313,8 +313,7 @@ button { font-family: inherit; }
   .topbar { padding: 10px 14px; }
   .logo { font-size: 20px; }
   .topbar { flex-wrap: wrap; row-gap: 8px; }
-  .cam-hint { display: none; }
-  .cam-btn { bottom: 104px; right: 12px; }
+  .cam-hint, .icon-btn.cam-btn { display: none; } /* de cima, sem girar: não há câmera para voltar */
   .top-right { flex: 1; justify-content: flex-end; }
 }
 
