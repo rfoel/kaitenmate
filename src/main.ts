@@ -28,6 +28,7 @@ import { ICON, maki, onigiri, robot } from './icons';
 import { VERSION } from './version';
 import { CHANGELOG, Release } from './changelog';
 import { applyStatic, getLang, Lang, LANGS, setLang, t } from './i18n';
+import { track } from './analytics';
 
 // céu pintado ao fundo e papel de aquarela por cima de tudo
 document.body.style.backgroundImage = `url(${skyDataURL()})`;
@@ -90,6 +91,7 @@ let wonBy: 'left' | 'away' | null = null; // vitória sem último lance
 let canClaim = false; // o oponente sumiu há tempo suficiente para pegar a vitória
 let claimTimer: number | undefined;
 let lastSavedId: string | null = null; // partida que acabou de terminar (botão "ver replay")
+let endTracked = -1; // gameToken da última partida cujo fim já foi contado no analytics
 
 // conta (a sessão é um token guardado no navegador; o perfil fica em cache para aparecer na hora)
 const SESSION_KEY = 'kaitenmate:session';
@@ -176,6 +178,7 @@ document.addEventListener('pointerdown', () => audio.unlock());
 
 document.querySelectorAll<HTMLButtonElement>('#difficulty .pill').forEach((b) => {
   b.addEventListener('click', () => {
+    if (difficulty !== b.dataset.d) track('dificuldade_alterada', { dificuldade: b.dataset.d });
     difficulty = b.dataset.d as Difficulty;
     localStorage.setItem('difficulty', difficulty);
     renderChrome();
@@ -198,6 +201,7 @@ $('btn-sfx').addEventListener('click', () => {
 
 $('btn-new').addEventListener('click', startLocalGame);
 $('btn-again').addEventListener('click', () => {
+  track('jogar_de_novo_clicado', { modo: gameMode() });
   if (mode === 'ai') startLocalGame();
   else if (rankedSeats) {
     leaveRoom();
@@ -212,12 +216,14 @@ $('btn-again').addEventListener('click', () => {
 $('btn-create').addEventListener('click', () => {
   setOnlineError('');
   net.send({ t: 'create', v: VERSION, session: session ?? undefined });
+  track('sala_criada');
 });
 $('btn-join').addEventListener('click', joinFromInput);
 $<HTMLInputElement>('input-code').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') joinFromInput();
 });
 $('btn-copy').addEventListener('click', async () => {
+  track('link_sala_copiado');
   const url = `${location.origin}${location.pathname}?room=${roomCode}`;
   try {
     await navigator.clipboard.writeText(url);
@@ -472,6 +478,7 @@ async function afterTurn() {
   saveLocal();
   if (state.winner) {
     uploadRobotGame();
+    trackEnd();
     showResult();
     return;
   }
@@ -491,6 +498,7 @@ async function afterTurn() {
 // ---------- modo contra o robô ----------
 
 async function playLocal(m: Move | null) {
+  if (robotLog && !robotLog.moves.length) track('partida_iniciada', { modo: 'robo', dificuldade: difficulty });
   robotLog?.moves.push(pack(m));
   const after = makeMove(state, m);
   if (await animateTurn(after, endOfTurnSteps(after))) afterTurn();
@@ -542,6 +550,7 @@ function restoreGame() {
     if (saved) {
       robotLog = saved.log;
       resetBoard(saved.state, 'w');
+      if (saved.state.winner) endTracked = gameToken; // já foi contada antes de recarregar
       afterTurn(); // se era a vez do robô, ele joga
     } else startLocalGame();
   } else resetBoard(newGame(), 'w');
@@ -628,9 +637,13 @@ function onServer(msg: ServerMsg) {
       resetBoard(msg.state, msg.color);
       renderChrome();
       if (msg.resumed) {
+        if (msg.state.winner) endTracked = gameToken; // já foi contada antes de cair
         toast(t().toastBack, 'green');
         afterTurn(); // mostra o resultado se já acabou, ou passa a vez se não houver lances
-      } else toast(msg.color === 'w' ? t().toastYouStart : t().toastOpponentStarts, 'green');
+      } else {
+        toast(msg.color === 'w' ? t().toastYouStart : t().toastOpponentStarts, 'green');
+        track('partida_iniciada', { modo: gameMode() });
+      }
       break;
     case 'turn': {
       const token = gameToken;
@@ -872,10 +885,12 @@ function onAccount(msg: Extract<ServerMsg, { t: 'login-sent' | 'login-ok' | 'pro
       code.value = msg.devCode ?? ''; // servidor local de desenvolvimento: já vem preenchido
       renderAccount();
       if (again) toast(t().codeResent, 'green');
+      track(again ? 'codigo_login_reenviado' : 'codigo_login_enviado');
       setTimeout(() => code.focus(), 50);
       break;
     }
     case 'login-ok':
+      track('login_concluido', { conta_nova: !msg.profile.username });
       setSession(msg.session);
       setProfile(msg.profile);
       if (msg.profile.username) welcome();
@@ -889,6 +904,7 @@ function onAccount(msg: Extract<ServerMsg, { t: 'login-sent' | 'login-ok' | 'pro
     case 'profile': {
       const claimed = !profile?.username && !!msg.profile.username;
       setProfile(msg.profile);
+      if (claimed) track('cadastro_concluido');
       if (claimed && accountOpen() && accStep === 'name') welcome();
       break;
     }
@@ -933,6 +949,7 @@ $('acc-name').addEventListener('submit', (e) => {
 });
 $('btn-signout').addEventListener('click', () => {
   if (session) net.send({ t: 'logout', session });
+  track('logout');
   closeAccount();
 });
 $('btn-prof-games').addEventListener('click', () => {
@@ -948,6 +965,7 @@ $('btn-prof-lb').addEventListener('click', () => {
 
 function playRanked() {
   if (!session || !profile?.username) {
+    track('ranqueada_pediu_conta');
     pendingQueue = true;
     openAccount();
     return;
@@ -956,11 +974,13 @@ function playRanked() {
   onlinePhase = 'queue';
   renderChrome();
   net.send({ t: 'queue', session, v: VERSION });
+  track('fila_ranqueada_entrou');
 }
 
 $('btn-queue').addEventListener('click', playRanked);
 $('btn-unqueue').addEventListener('click', () => {
   net.send({ t: 'unqueue' });
+  track('fila_ranqueada_saiu');
   onlinePhase = 'idle';
   renderChrome();
 });
@@ -982,6 +1002,7 @@ $('btn-claim').addEventListener('click', () => net.send({ t: 'claim-win' }));
 // ---- ranking ----
 
 function openLeaderboard() {
+  track('ranking_aberto');
   lbData = null;
   renderLeaderboard();
   $('leaderboard').classList.remove('hidden');
@@ -1031,6 +1052,7 @@ const withRating = (p: PlayerInfo) => (p.rating ? `${playerName(p)} · ${p.ratin
 let histData: { username: string | null; mine: boolean; games: GameSummary[]; next: string | null; loading: boolean } | null = null;
 
 function openHistory(username: string | null) {
+  track('historico_aberto', { proprio: username === null });
   histData = { username, mine: !username, games: [], next: null, loading: true };
   renderHistory();
   $('history').classList.remove('hidden');
@@ -1133,6 +1155,7 @@ function startReplay(game: SavedGame) {
   // eu joguei essa partida? então vejo do meu lado
   const mine = (['w', 'b'] as Color[]).find((c) => profile?.username && game.players[c].username === profile.username);
   replaying = { game, plies: r?.plies ?? null, start: r?.start ?? null, at: 0, playing: false };
+  track('replay_aberto', { propria: !!mine, regras_antigas: !r });
   resetBoard(r ? r.start : newGame(game.seed, game.config), mine ?? 'w');
   history.replaceState(null, '', `?replay=${encodeURIComponent(game.id)}`);
   renderChrome();
@@ -1250,6 +1273,7 @@ $('rp-slider').addEventListener('input', (e) => {
 $('rp-exit').addEventListener('click', exitReplay);
 $('rp-copy').addEventListener('click', async () => {
   if (!replaying) return;
+  track('link_replay_copiado');
   const url = `${location.origin}${location.pathname}?replay=${encodeURIComponent(replaying.game.id)}`;
   try {
     await navigator.clipboard.writeText(url);
@@ -1334,6 +1358,7 @@ function renderRules() {
 }
 
 function openRules() {
+  track('regras_abertas');
   $('rules').classList.remove('hidden');
   $('btn-rules-ok').focus();
 }
@@ -1417,6 +1442,7 @@ function feedbackContext(): FeedbackContext {
 
 function onFeedbackSent() {
   fbSending = false;
+  track('feedback_enviado', { tipo: fbKind });
   $<HTMLTextAreaElement>('fb-text').value = '';
   closeFeedback();
   toast(t().feedbackThanks, 'green');
@@ -1463,6 +1489,7 @@ langSelect.innerHTML = LANGS.map((l) => `<option value="${l.id}">${l.label}</opt
 langSelect.value = getLang();
 langSelect.addEventListener('change', () => {
   setLang(langSelect.value as Lang);
+  track('idioma_alterado', { idioma: langSelect.value });
   renderTexts();
 });
 
@@ -1483,6 +1510,23 @@ function renderTexts() {
 }
 
 // ---------- fim de jogo ----------
+
+/** Modo da partida atual, para o analytics. */
+const gameMode = () => (mode === 'ai' ? 'robo' : rankedSeats ? 'ranqueada' : 'amigo');
+
+/** Conta o fim da partida uma vez só (não reconta ao recarregar ou reconectar). */
+function trackEnd() {
+  if (replaying || endTracked === gameToken) return;
+  endTracked = gameToken;
+  const w = state.winner;
+  track('partida_concluida', {
+    modo: gameMode(),
+    resultado: w === myColor ? 'vitoria' : w === 'draw' ? 'empate' : 'derrota',
+    motivo: w === 'draw' ? undefined : mode === 'online' && wonBy ? (wonBy === 'left' ? 'oponente_saiu' : 'oponente_sumiu') : 'rei_capturado',
+    rodadas: round(state),
+    dificuldade: mode === 'ai' ? difficulty : undefined,
+  });
+}
 
 function hideModal() {
   $('modal').classList.add('hidden');

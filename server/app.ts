@@ -15,6 +15,8 @@
 //   robô        ROBOT#<AAAA-MM>     <fim>#<id>  difficulty, winner, plies, rules (estatísticas da IA)
 //   feedback    FEEDBACK#<AAAA-MM>  <quando>#<id>  source, kind, text, contact?, userId?, username?, version, context (JSON)
 //   limite      FBLIMIT#<quem>#<janela>  FBLIMIT  count, expiresAt (quantos feedbacks nessa janela de 10 min)
+//   visita      VISIT#<conexão>     VISIT     ip, ua, expiresAt (só na Lambda e com o Pegada ligado: liga os eventos
+//                                             do servidor à visita no site; apagado ao desconectar, ver server/socket.ts)
 // Usuários com lb = "LB" (já jogaram ranqueada) entram no índice Leaderboard (lb + rating).
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type {
@@ -53,6 +55,7 @@ import {
 import { eloDelta, kFactor, START_RATING, validUsername } from '../src/net/rating';
 import { Color, Config, DEFAULT_CONFIG } from '../src/engine/game';
 import { PackedMove, replay, RULES_VERSION } from '../src/engine/replay';
+import type { Props } from './pegada';
 
 // ---------- o que cada servidor precisa entregar ----------
 
@@ -95,6 +98,11 @@ export interface Backend {
   /** Só no servidor local de desenvolvimento: devolve o código de login na resposta. */
   devCodes?: boolean;
   now?: () => number;
+  /**
+   * Evento de analytics (Pegada). conn = de qual jogador (null = sem visitante). Não espera o envio:
+   * quem implementa junta os envios e aguarda no fim da requisição.
+   */
+  track?: (conn: string | null, name: string, props?: Props) => void;
 }
 
 // ---------- chaves ----------
@@ -194,6 +202,13 @@ export function createApp(b: Backend) {
   const now = b.now ?? Date.now;
   const send = (conn: string, msg: ServerMsg) => deliver([{ to: conn, msg }]);
   const fail = (conn: string, code: ErrorCode) => send(conn, { t: 'error', code });
+  const track = (conn: string | null, name: string, props: Props = {}) => {
+    try {
+      b.track?.(conn, name, props);
+    } catch {
+      // analytics nunca atrapalha o jogo
+    }
+  };
 
   // ---------- salas (com controle de versão: dois jogadores podem gravar ao mesmo tempo) ----------
 
@@ -302,6 +317,7 @@ export function createApp(b: Backend) {
       if (await store.put({ ...K.email(email), userId: id }, { absent: true })) {
         user = { ...K.user(id), id, email, username: null, rating: START_RATING, games: 0, wins: 0, losses: 0, draws: 0, createdAt: now() };
         await store.put(user);
+        track(conn, 'conta_criada');
       } else {
         // outra aba criou a conta ao mesmo tempo
         user = await getUser((await store.get(K.email(email).pk, 'EMAIL'))!.userId as string);
@@ -319,6 +335,7 @@ export function createApp(b: Backend) {
     if (!validUsername(name)) return fail(conn, 'name-invalid');
     if (!(await store.put({ ...K.name(name), userId: user.id }, { absent: true }))) return fail(conn, 'name-taken');
     const next = (await store.update(user.pk, user.sk, { set: { username: name } })) as User;
+    track(conn, 'username_registrado');
     return send(conn, { t: 'profile', profile: profileOf(next) });
   }
 
@@ -436,6 +453,15 @@ export function createApp(b: Backend) {
     for (const c of ['w', 'b'] as Color[]) {
       const to = room?.players[c];
       if (to) out.push({ to, msg: { t: 'game-saved', id } });
+      // um evento por jogador (quem já saiu da sala vai sem visitante)
+      track(to ?? null, 'partida_online_registrada', {
+        tipo: f.kind === 'ranked' ? 'ranqueada' : 'amigo',
+        resultado: f.winner === c ? 'vitoria' : f.winner === 'draw' ? 'empate' : 'derrota',
+        motivo: f.reason,
+        lances: f.moves.length,
+        com_conta: !!f.users[c]?.userId,
+        variacao: ratings ? ratings[c].after - ratings[c].before : undefined,
+      });
     }
     await deliver(out);
   }
@@ -471,6 +497,12 @@ export function createApp(b: Backend) {
       { w: user?.id },
       id,
     );
+    track(conn, 'partida_robo_registrada', {
+      dificuldade: difficulty,
+      resultado: end.winner === 'w' ? 'vitoria' : end.winner === 'draw' ? 'empate' : 'derrota',
+      lances: moves.length,
+      com_conta: !!user,
+    });
     return send(conn, { t: 'game-saved', id });
   }
 
@@ -548,7 +580,10 @@ export function createApp(b: Backend) {
       version: msg.v,
       limitKey: user ? `USER#${user.id}` : `CONN#${conn}`,
     });
-    if (res.ok) return send(conn, { t: 'feedback-ok' });
+    if (res.ok) {
+      track(conn, 'feedback_recebido', { tipo: FEEDBACK_KINDS.includes(msg.kind) ? msg.kind : 'other', com_conta: !!user });
+      return send(conn, { t: 'feedback-ok' });
+    }
     return fail(conn, res.error === 'limit' ? 'feedback-limit' : 'feedback-invalid');
   }
 
@@ -600,6 +635,9 @@ export function createApp(b: Backend) {
       const res = await newRoom((code) => createRankedRoom(code, { w: flip ? mine : theirs, b: flip ? theirs : mine }));
       if (!res?.room) return fail(conn, 'create-failed');
       await Promise.all([setRoomOf(mine.conn, res.room.code), setRoomOf(theirs.conn, res.room.code)]);
+      // quanto tempo cada um esperou na fila
+      track(theirs.conn, 'ranqueada_pareada', { espera_s: Math.round((now() - (target.at as number)) / 1000) });
+      track(conn, 'ranqueada_pareada', { espera_s: 0 });
       return deliver(res.out);
     }
     return send(conn, { t: 'queued' });

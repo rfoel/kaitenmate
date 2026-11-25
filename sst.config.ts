@@ -36,6 +36,10 @@ export default $config({
     // o domínio é verificado no SES uma vez (produção); outros stages reaproveitam a mesma identidade
     const email = isProd ? new sst.aws.Email('Email', { sender: DOMAIN }) : sst.aws.Email.get('Email', DOMAIN);
 
+    // chave de servidor do Pegada (analytics): `npx sst secret set PegadaKey <chave> --stage production`
+    // vazio (padrão) = eventos do servidor desligados
+    const pegadaKey = new sst.Secret('PegadaKey', '');
+
     const socket = new sst.aws.ApiGatewayWebSocket('Socket', {
       domain: isProd ? `ws.${DOMAIN}` : undefined,
     });
@@ -43,7 +47,7 @@ export default $config({
       handler: 'server/socket.handler',
       runtime: 'nodejs22.x' as const,
       memory: '512 MB' as const,
-      link: [table, socket, email],
+      link: [table, socket, email, pegadaKey],
       // permissão para responder aos jogadores conectados
       permissions: [
         {

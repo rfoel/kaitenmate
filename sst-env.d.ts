@@ -11,6 +11,10 @@ declare module "sst" {
       "sender": string
       "type": "sst.aws.Email"
     }
+    "PegadaKey": {
+      "type": "sst.sst.Secret"
+      "value": string
+    }
     "Socket": {
       "managementEndpoint": string
       "type": "sst.aws.ApiGatewayWebSocket"
