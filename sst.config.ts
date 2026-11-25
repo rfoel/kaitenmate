@@ -72,7 +72,7 @@ export default $config({
       runtime: 'nodejs22.x',
       memory: '1769 MB',
       timeout: '30 seconds',
-      link: [table, pegadaKey],
+      link: [table, email, pegadaKey],
     });
 
     const siteUrl = isProd ? `https://${DOMAIN}` : '';

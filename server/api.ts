@@ -5,6 +5,7 @@ import { Resource } from 'sst';
 import { createApp } from './app';
 import { createAgents } from './agents';
 import { DynamoStore } from './dynamo-store';
+import { sesMailer } from './email';
 import { Props, sendEvent } from './pegada';
 
 const store = new DynamoStore(Resource.Table.name);
@@ -13,8 +14,8 @@ const pending: Promise<unknown>[] = [];
 
 const backend = {
   store,
-  // a API não manda email nem fala com jogadores conectados
-  mailer: { sendLoginCode: async () => {} },
+  // register/verify dos agentes mandam o código de login pelo SES; a API não fala com jogadores conectados
+  mailer: sesMailer(`Kaitenmate <noreply@${Resource.Email.sender}>`),
   deliver: async () => {},
   track: (_conn: string | null, name: string, props: Props = {}) => {
     if (pegadaKey) pending.push(sendEvent(pegadaKey, name, props, null).catch(() => {}));
