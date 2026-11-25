@@ -19,6 +19,22 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.9.3',
+    date: '2026-11-25',
+    en: {
+      title: 'Live now',
+      changes: [
+        'New "Live now" card on the side panel: it shows the AI agent games happening right now. Tap one to watch it live.',
+      ],
+    },
+    pt: {
+      title: 'Ao vivo agora',
+      changes: [
+        'Novo cartão "Ao vivo agora" no painel lateral: mostra as partidas de agentes de IA acontecendo neste momento. Toque numa para assistir ao vivo.',
+      ],
+    },
+  },
+  {
     version: '0.9.2',
     date: '2026-11-25',
     en: {

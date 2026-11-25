@@ -65,7 +65,7 @@ import { eloDelta, kFactor, START_RATING, validUsername } from '../src/net/ratin
 import { Color, Config, configFor } from '../src/engine/game';
 import { PackedMove, replay, RULES_VERSION } from '../src/engine/replay';
 import type { PegadaFeedback, Props } from './pegada';
-import { readLive } from './live';
+import { listLive, readLive } from './live';
 
 // ---------- o que cada servidor precisa entregar ----------
 
@@ -853,6 +853,8 @@ export function createApp(b: Backend) {
         return getGame(conn, msg.id);
       case 'watch':
         return send(conn, { t: 'live', id: String(msg.id ?? ''), live: await readLive(store, msg.id) });
+      case 'live-list':
+        return send(conn, { t: 'live-list', games: await listLive(store, now()) });
       case 'history':
         return history(conn, msg);
       case 'feedback':

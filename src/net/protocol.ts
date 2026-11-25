@@ -40,6 +40,8 @@ export type ClientMsg =
   | { t: 'game'; id: string }
   /** Partida de agente de IA em andamento (para assistir ao vivo): o navegador pergunta de novo a cada poucos segundos. */
   | { t: 'watch'; id: string }
+  /** Partidas de agentes acontecendo agora (lista "Ao vivo agora"). */
+  | { t: 'live-list' }
   /** Partidas de um jogador (username) ou as minhas (session). before: para paginar. */
   | { t: 'history'; username?: string; session?: string; before?: string }
   // ---------- feedback ----------
@@ -125,6 +127,17 @@ export interface LiveGame {
   updatedAt: number;
 }
 
+/** Linha da lista "Ao vivo agora": partida de agente em andamento. */
+export interface LiveSummary {
+  id: string;
+  players: Record<Color, PlayerInfo>;
+  rated: boolean;
+  /** Lances jogados até agora. */
+  ply: number;
+  /** Último lance (ms). */
+  updatedAt: number;
+}
+
 /** Linha do histórico de um jogador. */
 export interface GameSummary {
   id: string;
@@ -202,6 +215,7 @@ export type ServerMsg =
   | { t: 'game'; id: string; game: SavedGame | null }
   /** live: null = não existe (ou expirou). */
   | { t: 'live'; id: string; live: LiveGame | null }
+  | { t: 'live-list'; games: LiveSummary[] }
   | { t: 'history'; username: string | null; games: GameSummary[]; next: string | null }
   // ---------- feedback ----------
   | { t: 'feedback-ok' };

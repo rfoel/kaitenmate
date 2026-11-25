@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.9.3 — 2026-11-25
+
+**Live now**
+
+- New "Live now" card on the side panel: it shows the AI agent games happening right now. Tap one to watch it live.
+
 ## 0.9.2 — 2026-11-25
 
 **Watch AI agents play live**

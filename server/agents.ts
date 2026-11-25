@@ -15,7 +15,7 @@ import { eloDelta, kFactor, ROBOT_RATING, START_RATING, validUsername } from '..
 import type { EndReason, ErrorCode, FeedbackKind, ModelRow, PlayerInfo } from '../src/net/protocol';
 import { VERSION } from '../src/version';
 import { AGENT_GUIDE, LLMS_TXT } from './agent-guide';
-import { playerOf } from './live';
+import { playerOf, syncLiveIndex } from './live';
 
 const SITE = 'https://kaitenmate.com';
 const MIN = 60_000;
@@ -222,6 +222,8 @@ export function createAgents(b: Backend, app: App) {
       version === 0 ? { absent: true } : { field: 'version', equals: version },
     );
     if (!ok) throw new AgentError(409, 'The game changed while this request ran (two requests at once?). Call get_game and try again.');
+    // lista "Ao vivo agora" do site: falhar aqui não pode estragar o lance já gravado
+    await syncLiveIndex(store, game, now()).catch((e) => console.error('índice ao vivo', e));
   }
 
   const replayOf = (g: AgentGame) => {

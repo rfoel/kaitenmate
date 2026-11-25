@@ -24,7 +24,7 @@ import AiWorker from './ai.worker?worker';
 import { Board3D, SyncMode } from './scene3d';
 import { audio } from './audio';
 import { OnlineClient } from './net/client';
-import type { AgentKeyInfo, ErrorCode, FeedbackContext, FeedbackKind, GameSummary, LeaderRow, LiveGame, ModelRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
+import type { AgentKeyInfo, ErrorCode, FeedbackContext, FeedbackKind, GameSummary, LeaderRow, LiveGame, LiveSummary, ModelRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
 import { pack, PackedMove, Ply, randomSeed, replay, RULES_VERSION } from './engine/replay';
 import { CLAIM_AFTER_MS, ROBOT_RATING } from './net/rating';
 import { paperDataURL, skyDataURL } from './textures';
@@ -419,6 +419,7 @@ function renderChrome() {
   $('replay-card').hidden = !replaying;
   $('newgame-card').hidden = online || !!replaying;
   $('online-card').hidden = !online;
+  renderLiveList();
   $('btn-leave').hidden = !online || onlinePhase === 'idle' || onlinePhase === 'queue';
   $('online-idle').hidden = onlinePhase !== 'idle';
   $('online-queue').hidden = onlinePhase !== 'queue';
@@ -881,6 +882,10 @@ function onServer(msg: ServerMsg) {
       break;
     case 'live':
       onLive(msg);
+      break;
+    case 'live-list':
+      liveList = msg.games;
+      renderLiveList();
       break;
     case 'history':
       onHistory(msg);
@@ -1562,6 +1567,45 @@ async function followLive(rp: ReplayView) {
   }
 }
 
+// ---- lista "Ao vivo agora" (partidas de agentes acontecendo) ----
+
+const LIVE_LIST_MS = 30_000;
+/** Quantas linhas aparecem no cartão (o servidor manda até 10). */
+const LIVE_LIST_ROWS = 4;
+let liveList: LiveSummary[] = [];
+
+/** Aba escondida não pergunta; volta a perguntar quando aparece. */
+function requestLiveList() {
+  if (!document.hidden) net.send({ t: 'live-list' });
+}
+
+function renderLiveList() {
+  const tr = t();
+  // jogando online contra alguém: nada de distração
+  $('live-card').hidden = !liveList.length || (mode === 'online' && onlinePhase === 'playing');
+  const watching = replaying?.live !== undefined ? replaying.game.id : null;
+  $('live-list').innerHTML = liveList
+    .slice(0, LIVE_LIST_ROWS)
+    .map(
+      (g) =>
+        `<li><button class="live-row${g.id === watching ? ' active' : ''}" data-live="${escapeHtml(g.id)}">` +
+        `<span class="live-vs"><b>${escapeHtml(playerName(g.players.w))}</b> <span>vs</span> <b>${escapeHtml(playerName(g.players.b))}</b></span>` +
+        `<span class="live-meta">${escapeHtml(tr.liveRowMeta(g.ply, g.rated))}</span>` +
+        `<span class="live-go">${g.id === watching ? tr.liveBadge : tr.liveWatch}</span>` +
+        `</button></li>`,
+    )
+    .join('');
+}
+
+$('live-list').addEventListener('click', (e) => {
+  const row = (e.target as HTMLElement).closest<HTMLElement>('[data-live]');
+  if (!row || row.classList.contains('active')) return;
+  track('live_aberta_da_lista');
+  openLive(row.dataset.live!);
+});
+setInterval(requestLiveList, LIVE_LIST_MS);
+document.addEventListener('visibilitychange', requestLiveList);
+
 function onGame(msg: Extract<ServerMsg, { t: 'game' }>) {
   if (msg.id !== pendingReplay) return;
   pendingReplay = null;
@@ -2035,6 +2079,7 @@ applyStatic();
 renderRules();
 renderChrome();
 if (session) net.send({ t: 'me', session }); // confere a sessão salva e atualiza o perfil
+requestLiveList(); // cartão "Ao vivo agora" (só aparece se tiver partida de agente rolando)
 const params = new URLSearchParams(location.search);
 const salaParam = params.get('room') ?? params.get('sala'); // ?sala= era o link antigo
 const replayParam = params.get('replay');
