@@ -330,7 +330,7 @@ export function createApp(b: Backend) {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await store.put({ ...key, codeHash: sha256(`${email}:${code}`), attempts: 0, sentAt: now(), expiresAt: ttl(now(), CODE_TTL) });
     try {
-      await b.mailer.sendLoginCode(email, code, lang === 'pt' ? 'pt' : 'en');
+      await b.mailer.sendLoginCode(email, code, lang === 'pt' || lang === 'ja' ? lang : 'en');
     } catch (e) {
       console.error('falha ao mandar email', e);
       await store.remove(key.pk, key.sk);

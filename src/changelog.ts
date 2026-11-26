@@ -1,6 +1,6 @@
 // Novidades de cada versão — fonte única: aparece no jogo ("Novidades"), gera o CHANGELOG.md
 // e as notas dos Releases do GitHub (scripts/changelog.ts, em inglês). Escrito para jogadores,
-// em cada idioma do jogo (src/i18n.ts).
+// em inglês e português (o japonês é opcional: sem ele, o jogo mostra o inglês).
 //
 // Mudou algo para quem joga: adicione no TOPO uma entrada com version NEXT e date '' no mesmo
 // commit (feat: ou fix:). No push para a main, o semantic-release calcula o número pelos commits,
@@ -14,7 +14,7 @@ export interface ReleaseNotes {
   changes: string[];
 }
 
-export interface Release extends Record<Lang, ReleaseNotes> {
+export interface Release extends Record<Exclude<Lang, 'ja'>, ReleaseNotes>, Partial<Record<'ja', ReleaseNotes>> {
   version: string;
   date: string; // AAAA-MM-DD
   /** Post do blog que conta a história da versão (pasta em blog/posts/): vira um "Leia mais" nas Novidades. */
@@ -26,6 +26,22 @@ export const NEXT = 'next';
 
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
+  {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'Kaitenmate in Japanese',
+      changes: ['The game is now in Japanese too: pick 日本語 under Settings → Language. The sign-in email comes in Japanese as well.'],
+    },
+    pt: {
+      title: 'Kaitenmate em japonês',
+      changes: ['O jogo agora também fala japonês: escolha 日本語 em Ajustes → Idioma. O email de login também chega em japonês.'],
+    },
+    ja: {
+      title: 'Kaitenmate が日本語に対応',
+      changes: ['ゲームが日本語で遊べるようになりました。「設定」→「言語」で「日本語」を選んでください。ログイン用のメールも日本語で届きます。'],
+    },
+  },
   {
     version: '0.13.1',
     date: '2026-11-26',

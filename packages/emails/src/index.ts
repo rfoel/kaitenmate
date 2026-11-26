@@ -6,7 +6,7 @@ import LoginCode, { Lang, loginCodeSubject } from '../emails/login-code';
 export type { Lang };
 
 export async function loginCodeEmail(code: string, lang: string) {
-  const props = { code, lang: (lang === 'pt' ? 'pt' : 'en') as Lang };
+  const props = { code, lang: (lang === 'pt' || lang === 'ja' ? lang : 'en') as Lang };
   const el = createElement(LoginCode, props);
   return {
     subject: loginCodeSubject(props),

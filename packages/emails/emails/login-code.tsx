@@ -3,7 +3,7 @@
 // (clientes que não carregam fonte web caem na fonte do sistema).
 import { Body, Container, Font, Head, Heading, Html, Img, Preview, Section, Text } from '@react-email/components';
 
-export type Lang = 'en' | 'pt';
+export type Lang = 'en' | 'pt' | 'ja';
 
 export interface LoginCodeProps {
   code: string;
@@ -31,6 +31,15 @@ const COPY = {
     ignore: 'Se não foi você que tentou entrar, pode ignorar este email — ninguém entra sem o código.',
     footer: 'Kaitenmate · xadrez no sushi de esteira',
   },
+  ja: {
+    subject: (code: string) => `Kaitenmate のログインコード：${code}`,
+    preview: (code: string) => `ログインコードは ${code} です`,
+    title: 'ログインコード',
+    intro: 'ゲームでこのコードを入力するとログインできます。パスワードは不要です。',
+    expires: '有効期限は10分で、1回だけ使えます。',
+    ignore: 'ログインしようとした覚えがない場合は、このメールを無視してください。コードがなければ誰もログインできません。',
+    footer: 'Kaitenmate · 回転寿司レーンで指すチェス',
+  },
 } satisfies Record<Lang, Record<string, unknown>>;
 
 export const loginCodeSubject = ({ code, lang }: LoginCodeProps) => COPY[lang].subject(code);
@@ -47,7 +56,7 @@ const BODY = "'Nunito', 'Helvetica Neue', Arial, sans-serif";
 export default function LoginCode({ code, lang }: LoginCodeProps) {
   const t = COPY[lang];
   return (
-    <Html lang={lang === 'pt' ? 'pt-BR' : 'en'}>
+    <Html lang={lang === 'pt' ? 'pt-BR' : lang}>
       <Head>
         <Font
           fontFamily="Fredoka"

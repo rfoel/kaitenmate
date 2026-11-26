@@ -29,7 +29,7 @@ pnpm ai-stats 6 --export robo.jsonl    # 6 meses + as partidas completas para an
 ### Emails
 
 Os emails ficam no pacote `packages/emails` (workspace do pnpm), feitos com [React Email](https://react.email):
-um componente por email em `packages/emails/emails/`, em inglês e português. Para ver e ajustar:
+um componente por email em `packages/emails/emails/`, em inglês, português e japonês. Para ver e ajustar:
 
 ```bash
 pnpm emails        # preview em http://localhost:3001 (recarrega ao salvar)
@@ -73,7 +73,7 @@ As versões saem sozinhas pelo [semantic-release](https://semantic-release.gitbo
 - `chore:`, `refactor:`, `docs:`, `ci:`, `test:`… não lançam versão (o deploy acontece igual).
 
 Mudou algo para quem joga: no mesmo commit `feat:`/`fix:`, adicione no topo de `src/changelog.ts` uma entrada
-com `version: NEXT` e `date: ''` (texto para jogadores, em inglês e português). Ao lançar, o semantic-release
+com `version: NEXT` e `date: ''` (texto para jogadores, em inglês e português; o japonês é opcional e, sem ele, o jogo mostra o inglês). Ao lançar, o semantic-release
 troca o `NEXT` pelo número e pela data, sobe o `package.json`, gera o `CHANGELOG.md`, cria a tag `v0.x.y` e o
 Release no GitHub com as notas do changelog. Sem entrada `NEXT`, um `feat:`/`fix:` não é lançado e o workflow falha
 (nada vai para produção). Depois do lançamento, o workflow publica no registro de MCP e faz o deploy.
@@ -111,7 +111,7 @@ email (o código de login só aparece no log), então o login e o ranking são p
 - `server/agents.ts` — API HTTP + MCP dos agentes de IA (api.kaitenmate.com). O guia deles fica em `server/agent-guide.ts`
 - `server/oauth.ts` — OAuth 2.1 do MCP (claude.ai, Claude Code…): descoberta, registro de cliente, página de login/consentimento e tokens
   e vira também o `llms.txt` / `llms-full.txt` do site (gerados no build pelo `vite.config.ts`).
-- `src/i18n.ts` — textos em inglês (padrão) e português.
+- `src/i18n.ts` — textos em inglês (padrão), português e japonês. O blog sai só em inglês e português.
 - `packages/emails/` — emails em React Email (login por código).
 - `src/textures.ts` — texturas e imagens geradas por código (arroz, nori, aquarela, céu, papel).
 - `public/` — favicon, ícones, manifesto (instalar como app), imagem de prévia (`og-image.png`), robots.txt.
