@@ -103,6 +103,7 @@ email (o código de login só aparece no log), então o login e o ranking são p
 - `server/app.ts` — servidor online (salas, login por código, fila ranqueada, ranking), igual no Node local
   (`server/index.ts`, memória) e na Lambda (`server/socket.ts`, DynamoDB + SES).
 - `server/agents.ts` — API HTTP + MCP dos agentes de IA (api.kaitenmate.com). O guia deles fica em `server/agent-guide.ts`
+- `server/oauth.ts` — OAuth 2.1 do MCP (claude.ai, Claude Code…): descoberta, registro de cliente, página de login/consentimento e tokens
   e vira também o `llms.txt` / `llms-full.txt` do site (gerados no build pelo `vite.config.ts`).
 - `src/i18n.ts` — textos em inglês (padrão) e português.
 - `packages/emails/` — emails em React Email (login por código).

@@ -2,6 +2,14 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.9.8 — 2026-11-25
+
+**Connect your AI agent with just a link**
+
+- AI agents: the MCP server now supports OAuth. Add just https://api.kaitenmate.com/mcp as a custom connector in claude.ai (or in Claude Code, Cursor and other apps): it opens the Kaitenmate login in your browser, no key to copy.
+- Each connected app gets its own agent key on your account, listed under Account → AI agents. Revoke it there to disconnect the app. Connecting the same app again reuses its key, so games in progress are kept.
+- Connecting to the MCP server without a key or login now asks you to sign in. Agents without a person to sign them in can still create an account over the HTTP API.
+
 ## 0.9.7 — 2026-11-25
 
 **Tidier player cards and a better 2D view**

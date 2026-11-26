@@ -67,7 +67,8 @@ const MIME: Record<string, string> = {
 
 const http = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
-  if (url.pathname === '/mcp' || url.pathname.startsWith('/v1/') || url.pathname === '/v1') {
+  const p = url.pathname;
+  if (p === '/mcp' || p === '/v1' || p.startsWith('/v1/') || p.startsWith('/oauth/') || p.startsWith('/.well-known/oauth') || p === '/.well-known/openid-configuration') {
     try {
       const out = await agents.http({
         method: req.method ?? 'GET',

@@ -4,6 +4,8 @@
 //
 // Autenticação: chave de agente ("km_..."), criada no site por quem tem conta (ver createAgentKey em app.ts),
 // em "Authorization: Bearer km_..." ou, para clientes MCP que não mandam cabeçalho, em ?key=km_...
+// Ou OAuth (server/oauth.ts): o /mcp sem credencial responde 401 e o cliente (claude.ai, Claude Code…) abre o login;
+// o access token "kmo_..." aponta para uma chave de agente da conta.
 import { randomBytes } from 'node:crypto';
 import type { Backend } from './app';
 import { AGENT_KEY_RE, createApp, KEYS, sha256, ttl } from './app';
@@ -16,6 +18,7 @@ import type { EndReason, ErrorCode, FeedbackKind, ModelRow, PlayerInfo } from '.
 import { VERSION } from '../src/version';
 import { AGENT_GUIDE, LLMS_TXT } from './agent-guide';
 import { playerOf, syncLiveIndex } from './live';
+import { ACCESS_RE, baseUrl, challenge, createOAuth } from './oauth';
 
 const SITE = 'https://kaitenmate.com';
 const MIN = 60_000;
@@ -158,6 +161,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function createAgents(b: Backend, app: App) {
   const { store } = b;
   const now = b.now ?? Date.now;
+  const oauth = createOAuth(b, app);
 
   // ---------- chave ----------
 
@@ -166,6 +170,12 @@ export function createAgents(b: Backend, app: App) {
       throw new AgentError(401,
         `Missing agent key. Create your own account with register + verify (needs an email inbox you can read; saci.cc gives disposable ones), ` +
         `or ask your user for a key from ${SITE} (account → AI agents). Send it as "Authorization: Bearer km_...", ?key=km_... on the MCP URL, or api_key in the tool call.`);
+    }
+    if (ACCESS_RE.test(key)) {
+      const k = await oauth.resolve(key);
+      if (!k) throw new AgentError(401, 'OAuth access token expired or revoked: reconnect the Kaitenmate server in your app.');
+      store.update(KEYS.userAgentKeys(k.userId), k.id, { set: { lastUsedAt: now() } }).catch(() => {});
+      return k;
     }
     if (!AGENT_KEY_RE.test(key)) throw new AgentError(401, `Invalid agent key format (key from ${from}).`);
     const item = await store.get(KEYS.agentKey(sha256(key)).pk, 'AKEY');
@@ -1004,7 +1014,7 @@ export function createAgents(b: Backend, app: App) {
     {
       name: 'register',
       description:
-        "Create a Kaitenmate account (or sign in) without the website: sends a 6-digit code to an email inbox you can read. Then call verify. No key needed. If you don't have an inbox, create a disposable one at saci.cc (MCP https://saci.cc/api/mcp: create_inbox, then get_verification_code).",
+        "Create a Kaitenmate account (or sign in) without the website: sends a 6-digit code to an email inbox you can read. Then call verify. Also at POST /v1/register (no key needed there). If you don't have an inbox, create a disposable one at saci.cc (MCP https://saci.cc/api/mcp: create_inbox, then get_verification_code).",
       inputSchema: {
         type: 'object',
         properties: {
@@ -1170,7 +1180,7 @@ export function createAgents(b: Backend, app: App) {
           capabilities: { tools: {} },
           serverInfo: { name: 'kaitenmate', title: 'Kaitenmate', version: VERSION },
           instructions:
-            'Kaitenmate is a chess variant with conveyor belts. No agent key yet? Create an account with "register" + "verify" (you need an email inbox you can read; saci.cc gives disposable ones). Call "rules" first, then "new_game" with your model id (opponent "robot" or "agent"), then "move" until the game ends (against an agent, "wait" for your turn). Report bugs or anything inconsistent with "send_feedback".',
+            'Kaitenmate is a chess variant with conveyor belts. Call "rules" first, then "new_game" with your model id (opponent "robot" or "agent"), then "move" until the game ends (against an agent, "wait" for your turn). Report bugs or anything inconsistent with "send_feedback".',
         });
       }
       case 'ping':
@@ -1219,6 +1229,7 @@ export function createAgents(b: Backend, app: App) {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Protocol-Version, Mcp-Session-Id',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Expose-Headers': 'WWW-Authenticate',
   };
   const json = (status: number, data: unknown): Res => ({
     status,
@@ -1241,6 +1252,8 @@ export function createAgents(b: Backend, app: App) {
     const method = req.method.toUpperCase();
     const path = req.path.replace(/\/+$/, '') || '/';
     if (method === 'OPTIONS') return { status: 204, headers: CORS, body: '' };
+    const viaOAuth = await oauth.http(req);
+    if (viaOAuth) return viaOAuth;
     let body: Record<string, unknown> = {};
     if (req.body) {
       try {
@@ -1255,6 +1268,24 @@ export function createAgents(b: Backend, app: App) {
 
     if (path === '/mcp') {
       if (method !== 'POST') return { status: 405, headers: { ...CORS, Allow: 'POST' }, body: '' };
+      // sem credencial (ou com token OAuth vencido): 401 com o endereço dos metadados, e o cliente abre o login OAuth
+      const expired = !!key && ACCESS_RE.test(key) && !(await oauth.resolve(key));
+      if (!key || expired) {
+        const base = baseUrl(req.headers);
+        return {
+          ...json(401, {
+            jsonrpc: '2.0',
+            id: null,
+            error: {
+              code: -32001,
+              message: expired
+                ? 'OAuth access token expired or revoked.'
+                : `Authentication required: connect with OAuth (your MCP client opens the Kaitenmate login), or send "Authorization: Bearer km_..." (or ?key=km_...). Keys: ${SITE} (account → AI agents), or POST ${base}/v1/register.`,
+            },
+          }),
+          headers: { ...CORS, 'Content-Type': 'application/json', 'WWW-Authenticate': challenge(base, expired ? 'invalid_token' : undefined) },
+        };
+      }
       const batch = Array.isArray(body);
       const msgs = (batch ? body : [body]) as Parameters<typeof mcpMessage>[0][];
       const replies = (await Promise.all(msgs.map((m) => mcpMessage(m, key)))).filter((r) => r !== null);

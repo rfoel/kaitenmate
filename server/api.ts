@@ -28,14 +28,17 @@ const agents = createAgents(backend, createApp(backend));
 export async function handler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> {
   try {
     const body = event.body ? (event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body) : null;
+    // payload 2.0: os cookies vêm em event.cookies (o login OAuth usa um, ver server/oauth.ts)
+    const headers = { ...(event.headers ?? {}), ...(event.cookies?.length ? { cookie: event.cookies.join('; ') } : {}) };
     const res = await agents.http({
       method: event.requestContext.http.method,
       path: event.rawPath,
-      headers: event.headers ?? {},
+      headers,
       query: event.queryStringParameters ?? {},
       body,
     });
-    return { statusCode: res.status, headers: res.headers, body: res.body };
+    const { 'Set-Cookie': setCookie, ...rest } = res.headers;
+    return { statusCode: res.status, headers: rest, body: res.body, ...(setCookie ? { cookies: [setCookie] } : {}) };
   } catch (e) {
     console.error(e);
     return { statusCode: 500, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ error: 'Internal error.' }) };

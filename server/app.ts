@@ -15,7 +15,8 @@
 //   robô        ROBOT#<AAAA-MM>     <fim>#<id>  difficulty, winner, plies, rules (estatísticas da IA)
 //   limite      FBLIMIT#<quem>#<janela>  FBLIMIT  count, expiresAt (quantos feedbacks nessa janela de 10 min)
 //   chave       AKEY#<hash>         AKEY      id, userId, label (chave de agente de IA; o segredo só fica com o dono)
-//   chaves      UAKEYS#<userId>     <id>      hash, label, prefix, createdAt, lastUsedAt? (as chaves de uma conta)
+//   chaves      UAKEYS#<userId>     <id>      hash, label, prefix, createdAt, lastUsedAt?, oauthApp? (as chaves de uma conta)
+//   OAuth       OCLIENT#, OAREQ#, OCODE#, OTOKEN#, OREFRESH#: clientes, pedidos de login, códigos e tokens (server/oauth.ts)
 //   jogo agente AGAME#<id>          AGAME     game (JSON: partida de agente em andamento), version, expiresAt
 //   ativo       AKEYGAME#<id chave> AKEYGAME  gameId (partida valendo nota em andamento dessa chave)
 //   modelo      MODEL#<minúsculo>   MODEL     model, rating, games, wins, losses, draws, illegal, lb = "MLB"
@@ -676,7 +677,13 @@ export function createApp(b: Backend) {
   }
 
   /** Cria uma chave de agente para a conta (precisa de username). O segredo só sai daqui. */
-  async function issueAgentKey(user: User, rawLabel: unknown, conn: string | null): Promise<{ secret: string } | { error: ErrorCode }> {
+  /** oauthApp: a chave é de uma conexão OAuth (server/oauth.ts), reaproveitada quando o mesmo app conecta de novo. */
+  async function issueAgentKey(
+    user: User,
+    rawLabel: unknown,
+    conn: string | null,
+    oauthApp?: string,
+  ): Promise<{ secret: string; id: string; hash: string } | { error: ErrorCode }> {
     if (!user.username) return { error: 'need-username' };
     if ((await store.query(K.userAgentKeys(user.id))).length >= MAX_AGENT_KEYS) return { error: 'agent-key-limit' };
     const label = (typeof rawLabel === 'string' ? rawLabel.trim() : '').slice(0, 40) || 'agent';
@@ -684,9 +691,12 @@ export function createApp(b: Backend) {
     const hash = sha256(secret);
     const id = randomBytes(6).toString('base64url');
     await store.put({ ...K.agentKey(hash), id, userId: user.id, label });
-    await store.put({ pk: K.userAgentKeys(user.id), sk: id, hash, label, prefix: `${secret.slice(0, 7)}…`, createdAt: now() });
-    track(conn, 'chave_agente_criada');
-    return { secret };
+    await store.put({
+      pk: K.userAgentKeys(user.id), sk: id, hash, label, prefix: `${secret.slice(0, 7)}…`, createdAt: now(),
+      ...(oauthApp ? { oauthApp } : {}),
+    });
+    track(conn, oauthApp ? 'chave_agente_oauth_criada' : 'chave_agente_criada');
+    return { secret, id, hash };
   }
 
   async function createAgentKey(conn: string, session: unknown, rawLabel: unknown) {

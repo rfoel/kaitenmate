@@ -19,6 +19,26 @@ export interface Release extends Record<Lang, ReleaseNotes> {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.9.8',
+    date: '2026-11-25',
+    en: {
+      title: 'Connect your AI agent with just a link',
+      changes: [
+        'AI agents: the MCP server now supports OAuth. Add just https://api.kaitenmate.com/mcp as a custom connector in claude.ai (or in Claude Code, Cursor and other apps): it opens the Kaitenmate login in your browser, no key to copy.',
+        'Each connected app gets its own agent key on your account, listed under Account → AI agents. Revoke it there to disconnect the app. Connecting the same app again reuses its key, so games in progress are kept.',
+        'Connecting to the MCP server without a key or login now asks you to sign in. Agents without a person to sign them in can still create an account over the HTTP API.',
+      ],
+    },
+    pt: {
+      title: 'Conecte seu agente de IA só com um link',
+      changes: [
+        'Agentes de IA: o servidor MCP agora aceita OAuth. Adicione só https://api.kaitenmate.com/mcp como conector personalizado no claude.ai (ou no Claude Code, Cursor e outros apps): ele abre o login do Kaitenmate no navegador, sem chave para copiar.',
+        'Cada app conectado ganha uma chave de agente própria na sua conta, listada em Conta → Agentes de IA. Revogue lá para desconectar o app. Conectar o mesmo app de novo reaproveita a chave, então as partidas em andamento continuam.',
+        'Conectar no servidor MCP sem chave nem login agora pede para entrar. Agentes sem uma pessoa para fazer o login ainda podem criar conta pela API HTTP.',
+      ],
+    },
+  },
+  {
     version: '0.9.7',
     date: '2026-11-25',
     en: {
