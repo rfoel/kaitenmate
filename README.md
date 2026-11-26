@@ -51,6 +51,9 @@ Na mesma rede Wi-Fi: `npm run dev -- --host` e abra o endereço "Network" que ap
 
 Publicado em **https://kaitenmate.com** (online em `wss://ws.kaitenmate.com`), conta AWS pessoal (perfil `default`, região `sa-east-1`):
 
+O deploy é feito pelo GitHub Actions a cada push na `main` (`.github/workflows/release.yml`, papel
+`DeployRole` por OIDC). À mão, se precisar:
+
 ```bash
 npm run deploy     # = sst deploy --stage production
 ```
@@ -62,16 +65,19 @@ verificado pelo SST no Route 53).
 
 ## Lançando uma versão nova
 
-1. Adicione a versão no topo de `src/changelog.ts` (texto para jogadores, em inglês e português).
-2. Suba a `version` do `package.json` para o mesmo número (`0.x.y`: o "0." indica que as regras ainda podem mudar).
-3. `npm run changelog`, commit na `main`.
-4. `npm run deploy` — e pronto:
-   - antes de publicar, confere se a versão bate com o changelog e, se for uma versão nova, se você está na
-     `main` com tudo commitado e o `gh` logado (senão para sem publicar nada);
-   - publica na AWS;
-   - cria a tag `v0.x.y`, dá push e cria o Release no GitHub com as notas do changelog (`scripts/release.ts`).
+As versões saem sozinhas pelo [semantic-release](https://semantic-release.gitbook.io) no push para a `main`
+(`release.config.js`), com o número calculado pelos commits ([Conventional Commits](https://www.conventionalcommits.org)):
 
-Deploy sem subir a versão (correção interna) publica normalmente e não cria tag nem Release.
+- `feat: ...` → `0.x+1.0`; `fix: ...` → `0.x.y+1`; `BREAKING CHANGE` no corpo → `1.0.0`
+  (`0.x.y`: o "0." indica que as regras ainda podem mudar).
+- `chore:`, `refactor:`, `docs:`, `ci:`, `test:`… não lançam versão (o deploy acontece igual).
+
+Mudou algo para quem joga: no mesmo commit `feat:`/`fix:`, adicione no topo de `src/changelog.ts` uma entrada
+com `version: NEXT` e `date: ''` (texto para jogadores, em inglês e português). Ao lançar, o semantic-release
+troca o `NEXT` pelo número e pela data, sobe o `package.json`, gera o `CHANGELOG.md`, cria a tag `v0.x.y` e o
+Release no GitHub com as notas do changelog. Sem entrada `NEXT`, um `feat:`/`fix:` não é lançado e o workflow falha
+(nada vai para produção). Depois do lançamento, o workflow publica no registro de MCP e faz o deploy.
+
 O que a versão nova tem de especial para o jogador: o aviso de "recarregue" no online (ver abaixo),
 então suba a versão quando algo mudar para quem joga.
 

@@ -1,0 +1,34 @@
+// semantic-release (Release workflow, a cada push na main): o número da versão vem dos commits
+// (feat: → 0.x+1.0, fix: → 0.x.y+1, BREAKING CHANGE → 1.0.0; chore:, refactor:, docs:… não lançam).
+// O texto da versão vem da entrada NEXT de src/changelog.ts (scripts/changelog.ts): sem ela, não lança.
+export default {
+  branches: ['main'],
+  plugins: [
+    '@semantic-release/commit-analyzer',
+    [
+      '@semantic-release/exec',
+      {
+        verifyReleaseCmd: 'npx tsx scripts/changelog.ts --check-next',
+        generateNotesCmd: 'npx tsx scripts/changelog.ts --notes',
+        prepareCmd: 'npx tsx scripts/changelog.ts --release ${nextRelease.version}',
+      },
+    ],
+    ['@semantic-release/npm', { npmPublish: false }],
+    [
+      '@semantic-release/git',
+      {
+        assets: ['package.json', 'package-lock.json', 'src/changelog.ts', 'CHANGELOG.md'],
+        message: 'chore(release): ${nextRelease.version} [skip ci]',
+      },
+    ],
+    [
+      '@semantic-release/github',
+      {
+        // "v0.10.0 — Climb the leaderboard": o título é a primeira linha das notas (**Título**)
+        releaseNameTemplate: "v${nextRelease.version} — ${nextRelease.notes.split('\\n')[0].replace(/\\*\\*/g, '')}",
+        successComment: false,
+        failComment: false,
+      },
+    ],
+  ],
+};

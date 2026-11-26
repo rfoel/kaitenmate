@@ -1,0 +1,82 @@
+# A cada push na main: confere o build, lança a versão (semantic-release: tag, Release, package.json e
+# changelog, ver release.config.js), publica no registro de MCP e faz o deploy de produção.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      sha: ${{ steps.head.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # Erro de tipo ou de build para tudo antes de lançar
+      - run: npm run build
+
+      - run: npx semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Commit que vai para produção: o da versão nova, se saiu uma (o semantic-release commita o package.json)
+      - id: head
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  mcp-registry:
+    name: Registro MCP
+    needs: release
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/mcp-registry.yml
+
+  deploy:
+    name: Deploy de produção
+    needs: release
+    # Desligado até existir a variável AWS_DEPLOY_ROLE: o DeployRole sai do primeiro deploy feito à mão
+    if: vars.AWS_DEPLOY_ROLE != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    # Um deploy por vez; um push mais novo espera em vez de cancelar um pela metade
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: sa-east-1
+
+      - run: npx sst deploy --stage production

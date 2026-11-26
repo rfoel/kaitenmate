@@ -9,17 +9,20 @@
     "start": "tsx server/index.ts",
     "preview": "vite preview",
     "build:web": "vite build",
-    "deploy": "npm run changelog && tsx scripts/release.ts --check && sst deploy --stage production && tsx scripts/release.ts",
+    "deploy": "sst deploy --stage production",
     "changelog": "tsx scripts/changelog.ts",
     "emails": "npm run dev -w @kaitenmate/emails",
     "ai-stats": "sst shell --stage production -- tsx scripts/ai-stats.ts"
   },
   "type": "module",
   "devDependencies": {
+    "@semantic-release/exec": "^7.1.0",
+    "@semantic-release/git": "^11.0.1",
     "@types/aws-lambda": "^8.10.164",
     "@types/node": "^26.6.6",
     "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",
+    "semantic-release": "^25.0.9",
     "sst": "^4.17.2",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
@@ -30,10 +33,10 @@
     "@aws-sdk/client-dynamodb": "^3.1176.0",
     "@aws-sdk/client-sesv2": "^3.1177.0",
     "@aws-sdk/lib-dynamodb": "^3.1176.0",
+    "@kaitenmate/emails": "*",
     "three": "^0.187.0",
     "tsx": "^4.23.15",
-    "ws": "^8.23.0",
-    "@kaitenmate/emails": "*"
+    "ws": "^8.23.0"
   },
   "workspaces": [
     "packages/*"

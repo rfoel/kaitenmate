@@ -2,8 +2,10 @@
 // e as notas dos Releases do GitHub (scripts/changelog.ts, em inglês). Escrito para jogadores,
 // em cada idioma do jogo (src/i18n.ts).
 //
-// Ao lançar uma versão: adicione uma entrada no TOPO e suba a "version" do package.json
-// para o mesmo número (o deploy falha se os dois não baterem).
+// Mudou algo para quem joga: adicione no TOPO uma entrada com version NEXT e date '' no mesmo
+// commit (feat: ou fix:). No push para a main, o semantic-release calcula o número pelos commits,
+// troca o NEXT pela versão e pela data, sobe o package.json e cria a tag e o Release
+// (release.config.js). Um feat:/fix: sem entrada NEXT não é lançado (nem vai para produção).
 import type { Lang } from './i18n';
 
 export interface ReleaseNotes {
@@ -17,7 +19,11 @@ export interface Release extends Record<Lang, ReleaseNotes> {
   date: string; // AAAA-MM-DD
 }
 
-export const CHANGELOG: Release[] = [
+/** Versão ainda não lançada: o semantic-release troca pelo número e pela data ao lançar. */
+export const NEXT = 'next';
+
+/** Todas as entradas, incluindo a NEXT (para os scripts). */
+export const ENTRIES: Release[] = [
   {
     version: '0.9.8',
     date: '2026-11-25',
@@ -441,3 +447,6 @@ export const CHANGELOG: Release[] = [
     },
   },
 ];
+
+/** O que o jogo mostra: só as versões lançadas. */
+export const CHANGELOG = ENTRIES.filter((r) => r.version !== NEXT);

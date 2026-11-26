@@ -17,8 +17,8 @@ export default $config({
       protect: input?.stage === 'production',
       home: 'aws',
       providers: {
-        // conta pessoal (perfil "default"), São Paulo
-        aws: { region: 'sa-east-1', profile: 'default' },
+        // conta pessoal (perfil "default"), São Paulo; no GitHub Actions as credenciais vêm do OIDC
+        aws: { region: 'sa-east-1', profile: process.env.GITHUB_ACTIONS ? undefined : 'default' },
       },
     };
   },
@@ -86,6 +86,43 @@ export default $config({
       },
     });
 
-    return { site: site.url, socket: socket.url, api: api.url };
+    // O Release (.github/workflows/release.yml) faz o deploy de produção com este papel depois de lançar
+    // a versão. O SST cria e muda todo tipo de recurso (papéis do IAM inclusive), então ele tem
+    // AdministratorAccess; quem protege é a confiança: só jobs no environment "production" do repositório.
+    // O provedor OIDC do GitHub já existe na conta (criado pelo saci.cc), então só é procurado.
+    let deployRole: aws.iam.Role | undefined;
+    if (isProd) {
+      const github = aws.iam.getOpenIdConnectProviderOutput({ url: 'https://token.actions.githubusercontent.com' });
+      deployRole = new aws.iam.Role('DeployRole', {
+        description: 'Kaitenmate production deploys (GitHub Actions, rfoel/kaitenmate, production environment)',
+        maxSessionDuration: 3600,
+        assumeRolePolicy: github.arn.apply((arn) =>
+          JSON.stringify({
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Effect: 'Allow',
+                Principal: { Federated: arn },
+                Action: 'sts:AssumeRoleWithWebIdentity',
+                Condition: {
+                  StringEquals: {
+                    'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+                    // sujeito imutável do GitHub (dono e repositório com os ids numéricos); com
+                    // environment, o sujeito leva o environment e não a branch
+                    'token.actions.githubusercontent.com:sub': 'repo:rfoel@19496473/kaitenmate@1470697345:environment:production',
+                  },
+                },
+              },
+            ],
+          }),
+        ),
+      });
+      new aws.iam.RolePolicyAttachment('DeployAdmin', {
+        role: deployRole.name,
+        policyArn: 'arn:aws:iam::aws:policy/AdministratorAccess',
+      });
+    }
+
+    return { site: site.url, socket: socket.url, api: api.url, deployRole: deployRole?.arn };
   },
 });

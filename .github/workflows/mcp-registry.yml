@@ -1,11 +1,11 @@
 # Publica o server.json no registro oficial de MCP (io.github.rfoel/kaitenmate) a cada versão:
-# o push da tag vX.Y.Z (scripts/release.ts, no fim do npm run deploy) dispara, e a versão vem da tag.
-# Versão que o registro já tem é pulada. À mão: gh workflow run mcp-registry.yml (usa a última tag).
+# o Release (release.yml) chama depois do semantic-release, e a versão vem da última tag.
+# (Tag criada pelo GITHUB_TOKEN não dispara workflow, por isso não é "on: push: tags".)
+# Versão que o registro já tem é pulada. À mão: gh workflow run mcp-registry.yml
 name: Registro MCP
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
