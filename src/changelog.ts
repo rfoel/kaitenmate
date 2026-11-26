@@ -27,6 +27,24 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'A fair view for spectators',
+      changes: [
+        "When you watch someone else's game (live or replay), the camera looks at the board from the side, with White on the left and Black on the right, instead of from White's side.",
+        'New moving camera button in the replay card (or O in recording mode): the camera slowly swings around the table, great for videos.',
+      ],
+    },
+    pt: {
+      title: 'Uma vista justa para quem assiste',
+      changes: [
+        'Assistindo a partida de outras pessoas (ao vivo ou replay), a câmera olha o tabuleiro de lado, com as brancas à esquerda e as pretas à direita, em vez de ficar do lado das brancas.',
+        'Novo botão de câmera em movimento no cartão do replay (ou O no modo gravação): a câmera balança devagar em volta da mesa, ótimo para vídeos.',
+      ],
+    },
+  },
+  {
     version: '0.18.0',
     date: '2026-11-26',
     en: {

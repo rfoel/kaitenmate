@@ -308,6 +308,10 @@ const STAND_SCALE = 0.85; // menor que o prato: a peça fica "servida" nele, com
  * vista de cima, uma peça em pé vira só um círculo; deitada, mostra a silhueta.
  * side: de que lado está a câmera — a cabeça da peça aponta para o alto da tela.
  */
+/** Balanço da câmera de vídeo: quanto vai para cada lado (graus) e quanto demora ida e volta (s). */
+const ORBIT_DEG = 25;
+const ORBIT_PERIOD_S = 24;
+
 function layPiece(root: THREE.Object3D, flat: boolean, side: 1 | -1) {
   const body = root.userData.body as THREE.Group;
   const { h, r } = root.userData.size as { h: number; r: number };
@@ -456,6 +460,10 @@ export class Board3D {
   private insets = { top: 0, left: 0, right: 0, bottom: 0 };
   private downAt: { x: number; y: number } | null = null;
   private side: 1 | -1 = 1; // 1 = câmera do lado das brancas, -1 = das pretas
+  /** Quem assiste (replay/live de outros): câmera de lado, brancas à esquerda e pretas à direita, sem favorecer ninguém. */
+  private spectator = false;
+  /** Câmera balançando devagar em volta da mesa (vídeo): para quando a pessoa gira a câmera na mão. */
+  private orbit = false;
   private flat = false; // visão de cima com peças deitadas (celular)
   private shakeUntil = 0;
   /** Avisos para o áudio sincronizar com as animações. */
@@ -931,10 +939,37 @@ export class Board3D {
       this.controls.update();
       return;
     }
-    const dir = new THREE.Vector3(0, 1, this.side).normalize();
-    this.controls.target.set(0, -0.6, 0.3 * this.side);
-    this.camera.position.copy(dir.multiplyScalar(this.fitDist)).add(new THREE.Vector3(0, 0, 0.3 * this.side));
+    this.placeCamera(this.orbitYaw());
+  }
+
+  /** Vista padrão (3D) girada yaw radianos em volta do eixo vertical. */
+  private placeCamera(yaw: number) {
+    const up = new THREE.Vector3(0, 1, 0);
+    const dir = new THREE.Vector3(0, 1, this.side).normalize().applyAxisAngle(up, yaw);
+    this.controls.target.set(0, -0.6, 0.3 * this.side).applyAxisAngle(up, yaw);
+    this.camera.position.copy(dir.multiplyScalar(this.fitDist)).add(new THREE.Vector3(0, 0, 0.3 * this.side).applyAxisAngle(up, yaw));
     this.controls.update();
+  }
+
+  /** Para onde a câmera aponta agora: de lado para quem assiste, mais o balanço (ORBIT_DEG para cada lado). */
+  private orbitYaw() {
+    const base = this.spectator ? (this.side * Math.PI) / 2 : 0;
+    if (!this.orbit) return base;
+    return base + THREE.MathUtils.degToRad(ORBIT_DEG) * Math.sin((2 * Math.PI * this.clock.getElapsedTime()) / ORBIT_PERIOD_S);
+  }
+
+  /** Câmera de quem assiste (de lado) ou de quem joga (atrás das próprias peças). */
+  setSpectator(on: boolean) {
+    if (on === this.spectator) return;
+    this.spectator = on;
+    this.resetCamera();
+  }
+
+  /** Liga/desliga o balanço da câmera (volta para a vista padrão, que é de onde ele parte). */
+  setOrbit(on: boolean) {
+    if (on === this.orbit) return;
+    this.orbit = on;
+    this.resetCamera();
   }
 
   private pick(e: PointerEvent): number {
@@ -1313,7 +1348,9 @@ export class Board3D {
     });
     this.petals.instanceMatrix.needsUpdate = true;
 
-    this.controls.update();
+    // balanço da câmera (só no 3D e enquanto a pessoa não girou na mão)
+    if (this.orbit && !this.flat && !this.userMoved) this.placeCamera(this.orbitYaw());
+    else this.controls.update();
     // tremidinha quando a esteira anda (desfeita logo depois de desenhar)
     const shake = new THREE.Vector3();
     if (now < this.shakeUntil) {

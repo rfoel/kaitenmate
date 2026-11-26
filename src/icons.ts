@@ -108,6 +108,8 @@ export const ICON = {
   eye: line('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3" fill="currentColor"/>'),
   eyeOff: line('<path d="M4 4l16 16M9.9 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3.1 3.9M6.3 7.6C3.9 9.4 2.5 12 2.5 12S6 18.5 12 18.5c1.7 0 3.2-.5 4.5-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>'),
   plus: line('<path d="M12 5v14M5 12h14"/>', 16),
+  // câmera balançando em volta da mesa: um arco com setas nas duas pontas por cima de um tabuleiro
+  orbit: line('<path d="M4.5 10.5C6 7 8.8 5.5 12 5.5s6 1.5 7.5 5"/><path d="M4 7v3.8h3.8M20 7v3.8h-3.8"/><rect x="7" y="13.5" width="10" height="5.5" rx="1"/>'),
   camera: line('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>'),
   conveyor: line('<path d="M4 9h13l-3-3M20 15H7l3 3"/>', 16),
   globe: line('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c-2.6 2.4-3.8 5.2-3.8 8.5s1.2 6.1 3.8 8.5c2.6-2.4 3.8-5.2 3.8-8.5S14.6 5.9 12 3.5z"/>', 18),

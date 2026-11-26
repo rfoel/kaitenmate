@@ -42,6 +42,7 @@ document.getElementById('paper')!.style.backgroundImage = `url(${paperDataURL()}
 
 // ícones desenhados (sem emoji)
 document.getElementById('btn-settings')!.innerHTML = ICON.settings;
+document.getElementById('rp-orbit')!.innerHTML = ICON.orbit;
 document.getElementById('music-icon')!.innerHTML = ICON.music18;
 document.getElementById('sfx-icon')!.innerHTML = ICON.speaker18;
 document.getElementById('theme-icon')!.innerHTML = ICON.themeAuto18;
@@ -319,12 +320,17 @@ const REPLAY_SPEEDS = [
   { label: '¼×', ms: 2400 },
 ];
 const speedParam = Number(urlParams.get('speed'));
+/** Câmera balançando em volta da mesa no replay/live (?orbit=1, botão no cartão do replay ou tecla O). */
+let orbitOn = urlParams.get('orbit') === '1';
 let replayPauseMs = urlParams.has('speed') && Number.isFinite(speedParam) ? Math.max(0, Math.min(10_000, speedParam)) : DEFAULT_PAUSE_MS;
 if (cleanMode) document.documentElement.classList.add('clean');
 
 /** Link do replay/live com as opções de gravação (?clean, ?speed) que estiverem ligadas. */
 function replayQuery(kind: 'replay' | 'live', id: string) {
-  return `?${kind}=${encodeURIComponent(id)}${cleanMode ? '&clean=1' : ''}${replayPauseMs !== DEFAULT_PAUSE_MS ? `&speed=${replayPauseMs}` : ''}`;
+  return (
+    `?${kind}=${encodeURIComponent(id)}${cleanMode ? '&clean=1' : ''}${orbitOn ? '&orbit=1' : ''}` +
+    `${replayPauseMs !== DEFAULT_PAUSE_MS ? `&speed=${replayPauseMs}` : ''}`
+  );
 }
 
 // ---------- esconder o HUD (só o tabuleiro e os cartões dos jogadores) ----------
@@ -845,6 +851,8 @@ function resetBoard(s: GameState, color: Color) {
   state = s;
   myColor = color;
   prevQueues = {};
+  board.setSpectator(false);
+  board.setOrbit(false);
   board.setPerspective(color);
   board.clear();
   hideModal();
@@ -1780,6 +1788,9 @@ function startReplay(game: SavedGame, live?: LiveGame['status']) {
   replaying = { game, plies: r?.plies ?? null, start: r?.start ?? null, at: 0, playing: false, ...(live ? { live } : {}) };
   if (!live) track('replay_aberto', { propria: !!mine, regras_antigas: !r });
   resetBoard(r ? r.start : newGame(game.seed, game.config), mine ?? 'w');
+  // partida dos outros: câmera de lado, sem favorecer nenhum dos dois
+  board.setSpectator(!mine);
+  board.setOrbit(orbitOn);
   const inProgress = live === 'waiting' || live === 'playing';
   history.replaceState(null, '', replayQuery(inProgress ? 'live' : 'replay', game.id));
   renderChrome();
@@ -1880,6 +1891,8 @@ function renderReplay() {
     (v) => `<button class="pill${v.ms === replayPauseMs ? ' active' : ''}" data-ms="${v.ms}">${v.label}</button>`,
   ).join('');
   renderBubbles();
+  $('rp-orbit').classList.toggle('active', orbitOn);
+  $('rp-orbit').setAttribute('aria-pressed', String(orbitOn));
   const play = $('rp-play');
   play.innerHTML = rp.playing ? ICON.rpPause : ICON.rpPlay;
   play.title = rp.playing ? tr.rpPause : tr.rpPlay;
@@ -1994,6 +2007,15 @@ $('rp-speed').addEventListener('click', (e) => {
   track('replay_velocidade', { ms: replayPauseMs });
   renderReplay();
 });
+function toggleOrbit() {
+  if (!replaying) return;
+  orbitOn = !orbitOn;
+  board.setOrbit(orbitOn);
+  history.replaceState(null, '', replayQuery(liveNow(replaying) ? 'live' : 'replay', replaying.game.id));
+  track('camera_girando', { ligada: orbitOn });
+  renderReplay();
+}
+$('rp-orbit').addEventListener('click', toggleOrbit);
 $('rp-record').addEventListener('click', () => {
   track('modo_gravacao_ligado');
   setClean(true);
@@ -2002,6 +2024,7 @@ $('rp-record').addEventListener('click', () => {
 document.addEventListener('keydown', (e) => {
   if (!cleanMode || !replaying || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Escape') return setClean(false);
+  if (e.key.toLowerCase() === 'o') return toggleOrbit();
   if (!replaying.plies) return;
   const click = { ' ': 'rp-play', ArrowRight: 'rp-next', ArrowLeft: 'rp-prev', Home: 'rp-first', End: 'rp-last' }[e.key];
   if (!click) return;
