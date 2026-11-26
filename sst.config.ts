@@ -37,7 +37,7 @@ export default $config({
     // o domínio é verificado no SES uma vez (produção); outros stages reaproveitam a mesma identidade
     const email = isProd ? new sst.aws.Email('Email', { sender: DOMAIN }) : sst.aws.Email.get('Email', DOMAIN);
 
-    // chave de servidor do Pegada (analytics): `npx sst secret set PegadaKey <chave> --stage production`
+    // chave de servidor do Pegada (analytics): `pnpm exec sst secret set PegadaKey <chave> --stage production`
     // vazio (padrão) = eventos do servidor desligados
     const pegadaKey = new sst.Secret('PegadaKey', '');
 
@@ -77,7 +77,7 @@ export default $config({
 
     const siteUrl = isProd ? `https://${DOMAIN}` : '';
     const site = new sst.aws.StaticSite('Web', {
-      build: { command: 'npm run build:web', output: 'dist' },
+      build: { command: 'pnpm build:web', output: 'dist' },
       domain: isProd ? { name: DOMAIN, redirects: [`www.${DOMAIN}`] } : undefined,
       environment: {
         // o navegador conecta direto no WebSocket da AWS

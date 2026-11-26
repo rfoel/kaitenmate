@@ -1,9 +1,9 @@
 // Changelog dos jogadores (src/changelog.ts) → CHANGELOG.md e notas dos Releases, em inglês.
 // O semantic-release chama os modos com flag (release.config.js):
-//   npx tsx scripts/changelog.ts                 → escreve o CHANGELOG.md (falha se o package.json não bater)
-//   npx tsx scripts/changelog.ts --check-next    → falha se não houver entrada NEXT (versão sem texto para o jogador)
-//   npx tsx scripts/changelog.ts --notes [X]     → imprime as notas da versão X (padrão: a NEXT)
-//   npx tsx scripts/changelog.ts --release X     → troca a NEXT pela versão X com a data de hoje e reescreve o CHANGELOG.md
+//   pnpm exec tsx scripts/changelog.ts                 → escreve o CHANGELOG.md (falha se o package.json não bater)
+//   pnpm exec tsx scripts/changelog.ts --check-next    → falha se não houver entrada NEXT (versão sem texto para o jogador)
+//   pnpm exec tsx scripts/changelog.ts --notes [X]     → imprime as notas da versão X (padrão: a NEXT)
+//   pnpm exec tsx scripts/changelog.ts --release X     → troca a NEXT pela versão X com a data de hoje e reescreve o CHANGELOG.md
 import { readFileSync, writeFileSync } from 'node:fs';
 import { ENTRIES, NEXT, Release } from '../src/changelog';
 import { VERSION } from '../src/version';

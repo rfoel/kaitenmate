@@ -1,6 +1,6 @@
 # Kaitenmate
 
-Ver o README (rodar, produção, versões).
+Ver o README (rodar, produção, versões). Gerenciador de pacotes: **pnpm** (workspace em `pnpm-workspace.yaml`); `pnpm run deploy`, não `pnpm deploy`.
 
 ## Commits e versões
 - Commits em [Conventional Commits](https://www.conventionalcommits.org): o semantic-release calcula a versão

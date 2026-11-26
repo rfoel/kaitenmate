@@ -98,7 +98,7 @@ const http = createServer(async (req, res) => {
       // SPA: qualquer rota cai no index (ex.: links com ?sala=)
       res.writeHead(200, { 'Content-Type': MIME['.html'] }).end(await readFile(join(DIST, 'index.html')));
     } catch {
-      res.writeHead(404).end('Rode "npm run build" antes de "npm start", ou use "npm run dev".');
+      res.writeHead(404).end('Rode "pnpm build" antes de "pnpm start", ou use "pnpm dev".');
     }
   }
 });

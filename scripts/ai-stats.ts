@@ -1,5 +1,5 @@
 // Estatísticas das partidas contra o robô, para calibrar a IA (src/engine/ai.ts).
-//   npx sst shell --stage production -- npx tsx scripts/ai-stats.ts [meses=3] [--export partidas.jsonl]
+//   pnpm exec sst shell --stage production -- pnpm exec tsx scripts/ai-stats.ts [meses=3] [--export partidas.jsonl]
 //
 // Por dificuldade: partidas, % de vitórias do jogador e do robô, empates e duração média (lances).
 // --export grava as partidas completas (seed + lances, uma por linha) para refazer com replay() e

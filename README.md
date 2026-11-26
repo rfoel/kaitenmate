@@ -5,11 +5,11 @@ Xadrez de kaiten-zushi (sushi de esteira): as metades do tabuleiro são esteiras
 ## Rodando
 
 ```bash
-npm install
-npm run dev        # jogo (http://localhost:5173) + servidor online (porta 8787), ambos recarregam sozinhos
+pnpm install
+pnpm dev           # jogo (http://localhost:5173) + servidor online (porta 8787), ambos recarregam sozinhos
 ```
 
-No `npm run dev` não sai email: o código de login aparece no terminal do servidor e já vem preenchido
+No `pnpm dev` não sai email: o código de login aparece no terminal do servidor e já vem preenchido
 na tela (`DEV_LOGIN_CODES=1`). Contas, salas e ranking ficam na memória e somem ao reiniciar.
 
 ### Histórico, replays e calibração da IA
@@ -22,17 +22,17 @@ Quando uma regra mudar (ou o `DEFAULT_CONFIG`), suba `RULES_VERSION` em `src/eng
 de regras antigas não podem ser refeitas, e o replay delas mostra só o resultado.
 
 ```bash
-npm run ai-stats                          # vitórias/derrotas do robô por dificuldade (últimos 3 meses)
-npm run ai-stats -- 6 --export robo.jsonl # 6 meses + as partidas completas para analisar
+pnpm ai-stats                          # vitórias/derrotas do robô por dificuldade (últimos 3 meses)
+pnpm ai-stats 6 --export robo.jsonl    # 6 meses + as partidas completas para analisar
 ```
 
 ### Emails
 
-Os emails ficam no pacote `packages/emails` (workspace do npm), feitos com [React Email](https://react.email):
+Os emails ficam no pacote `packages/emails` (workspace do pnpm), feitos com [React Email](https://react.email):
 um componente por email em `packages/emails/emails/`, em inglês e português. Para ver e ajustar:
 
 ```bash
-npm run emails     # preview em http://localhost:3001 (recarrega ao salvar)
+pnpm emails        # preview em http://localhost:3001 (recarrega ao salvar)
 ```
 
 O servidor usa `loginCodeEmail(code, lang)` de `@kaitenmate/emails`, que devolve assunto, HTML e texto puro,
@@ -40,12 +40,12 @@ e manda pelo SES (`server/email.ts`).
 
 ### Testar o online no seu computador
 
-1. `npm run dev`
+1. `pnpm dev`
 2. Abra http://localhost:5173 em **duas janelas separadas** (uma normal e uma anônima, ou dois navegadores).
 3. Na primeira: aba **Online → Criar sala → Copiar link**.
 4. Cole o link na segunda janela (ou digite o código de 4 letras). A partida começa sozinha.
 
-Na mesma rede Wi-Fi: `npm run dev -- --host` e abra o endereço "Network" que aparece no terminal no celular/outro computador.
+Na mesma rede Wi-Fi: `pnpm dev --host` e abra o endereço "Network" que aparece no terminal no celular/outro computador.
 
 ## Produção (AWS, SST v4)
 
@@ -55,7 +55,7 @@ O deploy é feito pelo GitHub Actions a cada push na `main` (`.github/workflows/
 `DeployRole` por OIDC). À mão, se precisar:
 
 ```bash
-npm run deploy     # = sst deploy --stage production
+pnpm run deploy # = sst deploy --stage production ("pnpm deploy" sozinho é um comando do pnpm)
 ```
 
 Infra em `sst.config.ts`: site estático (S3 + CloudFront), API Gateway WebSocket + Lambda (`server/socket.ts`),
@@ -90,8 +90,8 @@ recebe o aviso para recarregar (e volta para a partida em que estava).
 Um único servidor Node entrega o jogo e o online (WebSocket em `/ws`):
 
 ```bash
-SITE_URL=https://kaitenmate.com npm run build   # SITE_URL vai para as tags de SEO/prévia (URL absoluta)
-npm start                                        # porta em PORT (padrão 8787)
+SITE_URL=https://kaitenmate.com pnpm build   # SITE_URL vai para as tags de SEO/prévia (URL absoluta)
+pnpm start                                        # porta em PORT (padrão 8787)
 ```
 
 Funciona em qualquer hospedagem que rode Node e aceite WebSocket (Render, Railway, Fly.io, um VPS…).

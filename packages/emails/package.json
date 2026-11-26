@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Emails do Kaitenmate em React Email (login por código). npm run emails abre o preview.",
+  "description": "Emails do Kaitenmate em React Email (login por código). pnpm emails abre o preview.",
   "exports": {
     ".": "./src/index.ts"
   },

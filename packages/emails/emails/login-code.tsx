@@ -120,5 +120,5 @@ export default function LoginCode({ code, lang }: LoginCodeProps) {
   );
 }
 
-// dados de exemplo para o preview (npm run emails)
+// dados de exemplo para o preview (pnpm emails)
 LoginCode.PreviewProps = { code: '481516', lang: 'en' } satisfies LoginCodeProps;

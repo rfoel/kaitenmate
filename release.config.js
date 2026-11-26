@@ -8,16 +8,16 @@ export default {
     [
       '@semantic-release/exec',
       {
-        verifyReleaseCmd: 'npx tsx scripts/changelog.ts --check-next',
-        generateNotesCmd: 'npx tsx scripts/changelog.ts --notes',
-        prepareCmd: 'npx tsx scripts/changelog.ts --release ${nextRelease.version}',
+        verifyReleaseCmd: 'pnpm exec tsx scripts/changelog.ts --check-next',
+        generateNotesCmd: 'pnpm exec tsx scripts/changelog.ts --notes',
+        prepareCmd: 'pnpm exec tsx scripts/changelog.ts --release ${nextRelease.version}',
       },
     ],
     ['@semantic-release/npm', { npmPublish: false }],
     [
       '@semantic-release/git',
       {
-        assets: ['package.json', 'package-lock.json', 'src/changelog.ts', 'CHANGELOG.md'],
+        assets: ['package.json', 'src/changelog.ts', 'CHANGELOG.md'],
         message: 'chore(release): ${nextRelease.version} [skip ci]',
       },
     ],

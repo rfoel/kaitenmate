@@ -11,7 +11,7 @@
     "build:web": "vite build",
     "deploy": "sst deploy --stage production",
     "changelog": "tsx scripts/changelog.ts",
-    "emails": "npm run dev -w @kaitenmate/emails",
+    "emails": "pnpm --filter @kaitenmate/emails dev",
     "ai-stats": "sst shell --stage production -- tsx scripts/ai-stats.ts"
   },
   "type": "module",
@@ -33,12 +33,10 @@
     "@aws-sdk/client-dynamodb": "^3.1176.0",
     "@aws-sdk/client-sesv2": "^3.1177.0",
     "@aws-sdk/lib-dynamodb": "^3.1176.0",
-    "@kaitenmate/emails": "*",
+    "@kaitenmate/emails": "workspace:*",
     "three": "^0.187.0",
     "tsx": "^4.23.15",
     "ws": "^8.23.0"
   },
-  "workspaces": [
-    "packages/*"
-  ]
+  "packageManager": "pnpm@11.24.0"
 }

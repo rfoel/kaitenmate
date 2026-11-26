@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import { AGENT_GUIDE, LLMS_TXT, NOT_THE_WEBSOCKET } from './server/agent-guide';
 
-// Endereço público do site (ex.: SITE_URL=https://kaitenmate.com npm run build).
+// Endereço público do site (ex.: SITE_URL=https://kaitenmate.com pnpm build).
 // Usado nas tags de SEO e na prévia de compartilhamento, que exigem URL absoluta.
 const SITE_URL = (process.env.SITE_URL ?? '').replace(/\/$/, '');
 
@@ -34,7 +34,7 @@ export default defineConfig({
   ],
   server: {
     watch: { ignored: ['**/.sst/**'] },
-    // em desenvolvimento o servidor online roda à parte (npm run dev sobe os dois)
+    // em desenvolvimento o servidor online roda à parte (pnpm dev sobe os dois)
     proxy: { '/ws': { target: 'ws://localhost:8787', ws: true } },
   },
 });
