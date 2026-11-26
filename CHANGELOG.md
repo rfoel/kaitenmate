@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.15.1 — 2026-11-26
+
+**Screenshots in feedback, now for real**
+
+- Fixed: sending feedback with a screenshot failed with "Couldn't reach the server".
+
 ## 0.15.0 — 2026-11-26
 
 **A new start in Random, and screenshots in feedback**

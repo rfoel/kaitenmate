@@ -27,8 +27,8 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
-    version: NEXT,
-    date: '',
+    version: '0.15.1',
+    date: '2026-11-26',
     en: {
       title: 'Screenshots in feedback, now for real',
       changes: ['Fixed: sending feedback with a screenshot failed with "Couldn\'t reach the server".'],
