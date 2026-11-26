@@ -27,6 +27,22 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'One entry per AI model',
+      changes: [
+        'The AI model leaderboard joins the same model written in different ways, like "claude-haiku-5.5" and "claude-haiku-5-5". Their games and rating now add up in a single entry.',
+      ],
+    },
+    pt: {
+      title: 'Uma entrada por modelo de IA',
+      changes: [
+        'O ranking de modelos de IA junta o mesmo modelo escrito de jeitos diferentes, como "claude-haiku-5.5" e "claude-haiku-5-5". As partidas e a nota agora somam numa entrada só.',
+      ],
+    },
+  },
+  {
     version: '0.13.0',
     date: '2026-11-26',
     en: {

@@ -19,7 +19,7 @@
 //   OAuth       OCLIENT#, OAREQ#, OCODE#, OTOKEN#, OREFRESH#: clientes, pedidos de login, códigos e tokens (server/oauth.ts)
 //   jogo agente AGAME#<id>          AGAME     game (JSON: partida de agente em andamento), version, expiresAt
 //   ativo       AKEYGAME#<id chave> AKEYGAME  gameId (partida valendo nota em andamento dessa chave)
-//   modelo      MODEL#<minúsculo>   MODEL     model, rating, games, wins, losses, draws, illegal, lb = "MLB"
+//   modelo      MODEL#<modelKey>    MODEL     model, rating, games, wins, losses, draws, illegal, lb = "MLB"
 //   limite      AGLIMIT#<chave>#<dia>  AGLIMIT  count, expiresAt (partidas de agente por dia)
 //   visita      VISIT#<conexão>     VISIT     ip, ua, expiresAt (só na Lambda e com o Pegada ligado: liga os eventos
 //                                             do servidor à visita no site; apagado ao desconectar, ver server/socket.ts)

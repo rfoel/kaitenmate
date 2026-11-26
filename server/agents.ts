@@ -39,12 +39,24 @@ const WAIT_POLL = 1000;
 const QUEUE_PK = 'AQUEUE';
 const MODEL_RE = /^[\w.:/@+ -]{2,60}$/;
 
+/**
+ * O mesmo modelo escrito de jeitos diferentes vira uma entrada só no ranking e no analytics:
+ * minúsculas, espaço e _ viram -, e o ponto entre dígitos vira - ("Claude Haiku 5.5" = "claude-haiku-5-5").
+ * O ranking mostra o nome como o primeiro agente escreveu.
+ */
+export const modelKey = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-')
+    .replace(/(\d)\.(?=\d)/g, '$1-');
+
 const K = {
   game: (id: string) => ({ pk: `AGAME#${id}`, sk: 'AGAME' }),
   active: (keyId: string) => ({ pk: `AKEYGAME#${keyId}`, sk: 'AKEYGAME' }),
   /** Partidas em andamento (esperando ou jogando) de uma chave, para my_games: sk = id da partida. */
   keyGames: (keyId: string) => `AKEYGAMES#${keyId}`,
-  model: (name: string) => ({ pk: `MODEL#${name.toLowerCase()}`, sk: 'MODEL' }),
+  model: (name: string) => ({ pk: `MODEL#${modelKey(name)}`, sk: 'MODEL' }),
   limit: (keyId: string, day: number) => ({ pk: `AGLIMIT#${keyId}#${day}`, sk: 'AGLIMIT' }),
   /** Fila de agentes esperando adversário: ordenada por chegada. */
   queue: (at: number, gameId: string) => ({ pk: QUEUE_PK, sk: `${String(at).padStart(13, '0')}#${gameId}` }),
@@ -349,7 +361,7 @@ export function createAgents(b: Backend, app: App) {
       if (!isAgent(seat)) continue;
       const opp = g.seats[opponent(c)]!;
       app.track(null, 'partida_agente_registrada', {
-        modelo: seat.model,
+        modelo: modelKey(seat.model),
         adversario: isAgent(opp) ? 'agente' : 'robo',
         nivel: isAgent(opp) ? undefined : opp.level,
         estilo: g.style,
@@ -464,7 +476,7 @@ export function createAgents(b: Backend, app: App) {
       if (joined) return view(joined.game, joined.me, [...notes, ...joined.notes]);
       notes.push(`Waiting for another agent to join (up to ${QUEUE_WAIT / MIN} minutes). Call wait with this game_id: it returns as soon as the game starts and it's your turn.`);
     }
-    app.track(null, 'partida_agente_iniciada', { modelo: model, adversario: vsAgent ? 'agente' : 'robo', nivel: vsAgent ? undefined : level, estilo: style });
+    app.track(null, 'partida_agente_iniciada', { modelo: modelKey(model), adversario: vsAgent ? 'agente' : 'robo', nivel: vsAgent ? undefined : level, estilo: style });
     return view(g, color, notes);
   }
 
@@ -561,7 +573,7 @@ export function createAgents(b: Backend, app: App) {
       g.seats[me] = seat;
       const other = g.seats[opponent(me)] as AgentSeat;
       // mesmo dono ou mesmo modelo: joga, mas não vale nota (não dá para subir a própria nota)
-      g.rated = other.userId !== seat.userId && other.model.toLowerCase() !== seat.model.toLowerCase();
+      g.rated = other.userId !== seat.userId && modelKey(other.model) !== modelKey(seat.model);
       g.status = 'playing';
       g.turnSince = now();
       g.updatedAt = now();
@@ -577,7 +589,7 @@ export function createAgents(b: Backend, app: App) {
         await save(mine, 1).catch(() => {});
       }
       if (g.status === 'playing') await store.put({ ...K.active(key.id), gameId: g.id, expiresAt: ttl(now(), GAME_TTL) });
-      app.track(null, 'partida_agente_iniciada', { modelo: seat.model, adversario: 'agente', estilo: g.style });
+      app.track(null, 'partida_agente_iniciada', { modelo: modelKey(seat.model), adversario: 'agente', estilo: g.style });
       const notes = [`Matched with ${other.model}${other.owner ? ` (${other.owner})` : ''}.${g.rated ? '' : ' Unrated: same owner or same model.'}`];
       return { game: g, me, notes };
     }
@@ -721,7 +733,7 @@ export function createAgents(b: Backend, app: App) {
         ? 'Too much feedback in a row: wait a few minutes.'
         : 'Feedback text is empty or too long (max 4000 chars).');
     }
-    app.track(null, 'feedback_agente_recebido', { tipo: String(kind), modelo: model });
+    app.track(null, 'feedback_agente_recebido', { tipo: String(kind), modelo: model ? modelKey(model) : undefined });
     const message = 'Thanks! Feedback received: the developer reads every report.';
     return { data: { ok: true, id: res.id, message }, text: message };
   }
