@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.14.0 — 2026-11-26
+
+**Kaitenmate in Japanese**
+
+- The game is now in Japanese too: pick 日本語 under Settings → Language. The sign-in email comes in Japanese as well.
+
 ## 0.13.1 — 2026-11-26
 
 **One entry per AI model**

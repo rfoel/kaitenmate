@@ -27,8 +27,8 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
-    version: NEXT,
-    date: '',
+    version: '0.14.0',
+    date: '2026-11-26',
     en: {
       title: 'Kaitenmate in Japanese',
       changes: ['The game is now in Japanese too: pick 日本語 under Settings → Language. The sign-in email comes in Japanese as well.'],
