@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.14.1 — 2026-11-26
+
+**All of What's new in Japanese**
+
+- In Japanese, What's new now shows every past update in Japanese too, not in English.
+
 ## 0.14.0 — 2026-11-26
 
 **Kaitenmate in Japanese**

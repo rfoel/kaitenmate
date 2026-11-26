@@ -27,8 +27,8 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
-    version: NEXT,
-    date: '',
+    version: '0.14.1',
+    date: '2026-11-26',
     en: {
       title: 'All of What\'s new in Japanese',
       changes: ['In Japanese, What\'s new now shows every past update in Japanese too, not in English.'],
