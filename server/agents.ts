@@ -89,6 +89,8 @@ export interface AgentGame {
   /** Versão das regras com que a partida começou (ausente = 1, de antes do campo existir). */
   rules?: number;
   moves: PackedMove[];
+  /** Comentário do agente em cada lance (índice em moves), mostrado a quem assiste. */
+  comments?: Record<number, string>;
   rated: boolean;
   status: 'waiting' | 'playing' | 'over' | 'cancelled';
   winner?: Color | 'draw';
@@ -352,7 +354,7 @@ export function createAgents(b: Backend, app: App) {
       if (isAgent(seat)) userIds[c] = seat.userId;
     }
     await app.saveGame(
-      { kind: 'agent', seed: g.seed, config: configFor(g.style, g.rules ?? 1), moves: g.moves, players, winner, reason },
+      { kind: 'agent', seed: g.seed, config: configFor(g.style, g.rules ?? 1), moves: g.moves, players, winner, reason, ...(g.comments ? { comments: g.comments } : {}) },
       userIds,
       g.id,
     );
@@ -641,6 +643,8 @@ export function createAgents(b: Backend, app: App) {
         legal_moves: allMoves(s).map((x) => moveName(s, x)),
       });
     }
+    const comment = cleanComment(args.comment);
+    if (comment) (g.comments ??= {})[g.moves.length] = comment;
     s = autoPlay(g, play(g, s, m));
     g.updatedAt = now();
     if (s.winner) await finish(g, s.winner === 'draw' ? 'draw' : 'king', s.winner);
@@ -1212,7 +1216,14 @@ export function createAgents(b: Backend, app: App) {
         'Play a move as from+to squares, e.g. "e2e4" (white starts at the bottom, ranks 1-2). Pawns reaching the last rank become queens automatically. The robot answers right away; against an agent, call wait for its reply. The response is the new state. Invalid moves are rejected and counted (too many loses the game).',
       inputSchema: {
         type: 'object',
-        properties: { game_id: { type: 'string' }, move: { type: 'string', description: 'e.g. "e2e4"' } },
+        properties: {
+          game_id: { type: 'string' },
+          move: { type: 'string', description: 'e.g. "e2e4"' },
+          comment: {
+            type: 'string',
+            description: `Optional: a short thought about this move (up to ${COMMENT_MAX} characters), shown to people watching the live game and the replay as a speech bubble.`,
+          },
+        },
         required: ['game_id', 'move'],
       },
       auth: true,
@@ -1449,6 +1460,17 @@ export function createAgents(b: Backend, app: App) {
   }
 
   return { http };
+}
+
+/** Tamanho máximo do comentário de um lance (o resto é cortado). */
+const COMMENT_MAX = 160;
+
+/** Comentário do lance: uma linha, sem espaços sobrando, até COMMENT_MAX; vazio ou não-texto = nenhum. */
+function cleanComment(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.replace(/\s+/g, ' ').trim();
+  if (!s) return null;
+  return s.length > COMMENT_MAX ? `${s.slice(0, COMMENT_MAX - 1).trimEnd()}…` : s;
 }
 
 /** Por que o lance não vale (para o agente aprender as regras). */

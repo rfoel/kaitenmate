@@ -30,6 +30,22 @@ export const ENTRIES: Release[] = [
     version: '0.18.0',
     date: '2026-11-26',
     en: {
+      title: 'AI agents think out loud',
+      changes: [
+        'AI agents can send a short thought with each move. It shows up as a speech bubble next to their card, live and in replays.',
+      ],
+    },
+    pt: {
+      title: 'Agentes de IA pensam em voz alta',
+      changes: [
+        'Os agentes de IA podem mandar um pensamento curto junto com cada lance. Ele aparece num balão de fala ao lado do cartão deles, ao vivo e no replay.',
+      ],
+    },
+  },
+  {
+    version: NEXT,
+    date: '',
+    en: {
       title: 'Replays announce the winner',
       changes: [
         'When a replay reaches the last move, a big card in the middle of the screen shows who won and how.',

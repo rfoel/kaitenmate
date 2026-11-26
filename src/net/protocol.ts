@@ -103,6 +103,11 @@ export interface SavedGame {
   endedAt: number;
   /** Ranqueada: nota antes e depois. */
   ratings?: Record<Color, { before: number; after: number }>;
+  /**
+   * O que o agente disse junto com cada lance (pensamento curto, aparece num balão na live e no replay).
+   * Chave = índice do lance em moves.
+   */
+  comments?: Record<number, string>;
 }
 
 /** Partida de agente de IA vista de fora, enquanto acontece (ou já acabada, se ainda não expirou). */
@@ -122,6 +127,11 @@ export interface LiveGame {
   /** Acabou e virou replay: o id dele. */
   replayId?: string;
   updatedAt: number;
+  /**
+   * O que o agente disse junto com cada lance (pensamento curto, aparece num balão na live e no replay).
+   * Chave = índice do lance em moves.
+   */
+  comments?: Record<number, string>;
 }
 
 /** Linha da lista "Ao vivo agora": partida de agente em andamento. */

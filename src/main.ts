@@ -1655,6 +1655,7 @@ function liveToSaved(l: LiveGame): SavedGame {
     winner: l.winner ?? 'draw',
     reason: l.reason ?? 'draw',
     endedAt: l.updatedAt,
+    ...(l.comments ? { comments: l.comments } : {}),
   };
 }
 
@@ -1792,6 +1793,7 @@ function exitReplay() {
   replaying = null;
   history.replaceState(null, '', location.pathname);
   setClean(false);
+  renderBubbles();
   restoreGame();
 }
 
@@ -1877,6 +1879,7 @@ function renderReplay() {
   $('rp-speed').innerHTML = REPLAY_SPEEDS.map(
     (v) => `<button class="pill${v.ms === replayPauseMs ? ' active' : ''}" data-ms="${v.ms}">${v.label}</button>`,
   ).join('');
+  renderBubbles();
   const play = $('rp-play');
   play.innerHTML = rp.playing ? ICON.rpPause : ICON.rpPlay;
   play.title = rp.playing ? tr.rpPause : tr.rpPlay;
@@ -1912,6 +1915,40 @@ function renderResultBanner(s: GameState | null) {
   el.classList.add('show');
   // tocando (ou acompanhando a live) até o fim: comemora; abrir o replay já no fim fica quieto
   if (replaying?.playing) audio.play('win');
+}
+
+/**
+ * Balões de fala dos agentes (o comentário que mandaram com o lance): cada jogador mostra o do seu último lance até
+ * a posição da tela; se o último lance dele veio sem comentário, sem balão. Fora do replay/live, nenhum.
+ */
+function renderBubbles() {
+  const rp = replaying;
+  const said: Partial<Record<Color, string>> = {};
+  const seen = new Set<Color>();
+  const comments = rp?.plies ? rp.game.comments : undefined;
+  if (rp && comments) {
+    for (let i = rp.at - 1; i >= 0 && seen.size < 2; i--) {
+      const who = frameAt(rp, i).turn; // quem fez o lance i
+      if (seen.has(who)) continue;
+      seen.add(who);
+      if (comments[i]) said[who] = comments[i];
+    }
+  }
+  for (const [who, c] of [['me', myColor], ['opp', opponent(myColor)]] as const) {
+    const el = $(`bubble-${who}`);
+    const text = said[c];
+    if (!text) {
+      el.hidden = true;
+      el.textContent = '';
+      continue;
+    }
+    if (el.textContent === text && !el.hidden) continue;
+    el.textContent = text;
+    el.hidden = false;
+    el.classList.remove('pop');
+    void el.offsetWidth; // reinicia a animação de entrada
+    el.classList.add('pop');
+  }
 }
 
 /** Painel e cartões dos jogadores durante o replay. */

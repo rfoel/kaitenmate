@@ -835,6 +835,54 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 .rp-speed .pill { padding: 5px 9px; font-size: 14px; }
 .rp-extra .btn { flex: 1; white-space: nowrap; padding-left: 10px; padding-right: 10px; }
 
+/* balão de fala do agente (comentário do lance), saindo do cartão do jogador */
+.bubble {
+  position: absolute;
+  left: calc(100% + 16px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: 380px;
+  padding: 10px 16px;
+  border-radius: 18px;
+  background: var(--card-strong);
+  border: 2px solid var(--line);
+  box-shadow: 0 4px 0 var(--line-dark);
+  font-size: 16px;
+  line-height: 1.35;
+  font-style: italic;
+  z-index: 3;
+  pointer-events: none;
+}
+.bubble[hidden] { display: none; }
+/* rabinho apontando para o cartão */
+.bubble::before {
+  content: '';
+  position: absolute;
+  left: -9px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  background: var(--card-strong);
+  border-left: 2px solid var(--line);
+  border-bottom: 2px solid var(--line);
+  transform: translateY(-50%) rotate(45deg);
+}
+.bubble.pop { animation: bubble-in 0.35s var(--bounce); }
+@keyframes bubble-in {
+  0% { opacity: 0; transform: translateY(-50%) scale(0.6); transform-origin: left center; }
+  100% { opacity: 1; transform: translateY(-50%) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .bubble.pop { animation: none; } }
+/* celular: os cartões ocupam a largura; o balão fica embaixo do de cima e em cima do de baixo */
+@media (max-width: 900px) {
+  .bubble { left: 12px; right: 12px; top: auto; transform: none; max-width: none; width: auto; font-size: 14px; }
+  .player-card.top .bubble { top: calc(100% + 10px); }
+  .player-card.bottom .bubble { bottom: calc(100% + 10px); }
+  .bubble::before { display: none; }
+  @keyframes bubble-in { 0% { opacity: 0; } 100% { opacity: 1; } }
+}
+
 /* fim do replay: quem venceu, grande no meio da tela (fica até sair do último lance) */
 .result-banner {
   position: absolute;
@@ -863,6 +911,12 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 .rb-title { font-family: var(--font-display); font-size: 30px; font-weight: 700; line-height: 1.15; }
 .rb-sub { color: var(--muted); font-size: 17px; margin-top: 2px; }
 @media (min-width: 901px) { .result-banner { left: calc(50% - var(--side-w) / 2); } }
+@media (max-width: 900px) {
+  .result-banner { top: 50%; width: calc(100% - 32px); white-space: normal; gap: 12px; padding: 10px 16px 10px 10px; }
+  .rb-avatar { width: 48px; height: 48px; border-radius: 16px; }
+  .rb-title { font-size: 21px; }
+  .rb-sub { font-size: 15px; }
+}
 @media (prefers-reduced-motion: reduce) { .result-banner.show { animation: none; } }
 .replay-actions .btn { flex: 1; }
 .saved-note { margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); text-align: center; }

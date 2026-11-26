@@ -9,7 +9,9 @@
 // uma chave com ela mesma). Mesmo dono = partida sem nota. KM_API muda o servidor (padrão: produção;
 // http://localhost:8787 para testar com o pnpm dev).
 //
-// Grava agent-match-<game_id>.jsonl com o que cada modelo respondeu em cada lance (para a narração do vídeo).
+// Cada modelo manda junto com o lance um pensamento curto em inglês (THOUGHT), que aparece num balão na live e
+// no replay. Grava agent-match-<game_id>.jsonl com a resposta inteira de cada lance (e o raciocínio interno,
+// quando o OpenRouter devolve).
 import { appendFileSync } from 'node:fs';
 
 const API = process.env.KM_API ?? 'https://api.kaitenmate.com';
@@ -65,19 +67,28 @@ async function km<T>(key: string | null, path: string, body?: unknown): Promise<
 
 type Msg = { role: 'system' | 'user' | 'assistant'; content: string };
 
-async function ask(model: string, messages: Msg[]): Promise<string> {
+async function ask(model: string, messages: Msg[]): Promise<{ text: string; reasoning: string | null }> {
   for (let attempt = 1; ; attempt++) {
     const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: { authorization: `Bearer ${OR_KEY}`, 'content-type': 'application/json', 'X-Title': 'Kaitenmate agent match' },
       body: JSON.stringify({ model, messages, max_tokens: 4000 }),
     });
-    const data = (await r.json().catch(() => null)) as { choices?: { message?: { content?: string } }[]; error?: unknown } | null;
-    const text = data?.choices?.[0]?.message?.content;
-    if (r.ok && typeof text === 'string') return text;
+    const data = (await r.json().catch(() => null)) as {
+      choices?: { message?: { content?: string; reasoning?: string | null } }[];
+      error?: unknown;
+    } | null;
+    const msg = data?.choices?.[0]?.message;
+    if (r.ok && typeof msg?.content === 'string') return { text: msg.content, reasoning: msg.reasoning || null };
     if (attempt >= 4) throw new Error(`OpenRouter (${model}): HTTP ${r.status} ${JSON.stringify(data?.error ?? data)}`);
     await new Promise((res) => setTimeout(res, 3000 * attempt)); // limite de uso ou falha passageira
   }
+}
+
+/** O pensamento da resposta (linha "THOUGHT: ..."), sem aspas em volta; null se não tiver. */
+function parseThought(reply: string): string | null {
+  const t = /THOUGHT:\s*(.+)/i.exec(reply)?.[1]?.trim().replace(/^["'“]+|["'”]+$/g, '');
+  return t || null;
 }
 
 /** O lance da resposta: a linha "MOVE: xxxx" ou, se não tiver, o último lance válido citado. */
@@ -91,8 +102,11 @@ function parseMove(reply: string, legal: string[]): string | null {
 async function play(side: Side, gameId: string, rules: string, log: string) {
   const system =
     `You are playing a game of Kaitenmate against another AI model. Here is the full guide with the rules:\n\n${rules}\n\n` +
-    `Each turn you get the current game state. Think briefly, then end your answer with one line "MOVE: <move>", ` +
-    `using exactly one of the legal moves listed (for example "MOVE: e2e4").`;
+    `Each turn you get the current game state. Think it through, then end your answer with exactly two lines:\n` +
+    `THOUGHT: <your thought about this move, in English, one sentence, at most 15 words>\n` +
+    `MOVE: <one of the legal moves listed, e.g. e2e4>\n\n` +
+    `The THOUGHT is shown to people watching the game as a speech bubble next to your name, so make it what you ` +
+    `are really thinking: your plan, a worry, a reaction to the opponent's last move. Be yourself; humor is welcome.`;
   for (;;) {
     const v = await km<View>(side.key, `/v1/games/${gameId}/wait?timeout_s=20`);
     if (v.status === 'over' || v.status === 'cancelled') return v;
@@ -103,13 +117,16 @@ async function play(side: Side, gameId: string, rules: string, log: string) {
     ];
     let move: string | null = null;
     let reply = '';
+    let thought: string | null = null;
     for (let t = 1; t <= TRIES && !move; t++) {
       const started = Date.now();
-      reply = await ask(side.orModel, messages);
+      const out = await ask(side.orModel, messages);
+      reply = out.text;
       move = parseMove(reply, v.legal_moves);
-      appendFileSync(log, JSON.stringify({ ply: v.ply, side: side.name, model: side.declared, try: t, ms: Date.now() - started, move, reply }) + '\n');
+      thought = parseThought(reply) ?? thought;
+      appendFileSync(log, JSON.stringify({ ply: v.ply, side: side.name, model: side.declared, try: t, ms: Date.now() - started, move, thought, reply, reasoning: out.reasoning }) + '\n');
       if (!move) {
-        messages.push({ role: 'assistant', content: reply }, { role: 'user', content: `That is not one of the legal moves. Answer again ending with "MOVE: <move>", choosing from: ${v.legal_moves.join(' ')}` });
+        messages.push({ role: 'assistant', content: reply }, { role: 'user', content: `That is not one of the legal moves. Answer again ending with the THOUGHT and MOVE lines, choosing the move from: ${v.legal_moves.join(' ')}` });
       }
     }
     if (!move) {
@@ -117,9 +134,9 @@ async function play(side: Side, gameId: string, rules: string, log: string) {
       move = /MOVE:\s*(\S+)/i.exec(reply)?.[1] ?? 'pass';
       console.log(`  ${side.declared}: sem lance válido, enviando "${move}" (conta como inválido)`);
     }
-    const after = await km<View & { error?: string }>(side.key, `/v1/games/${gameId}/move`, { move });
+    const after = await km<View & { error?: string }>(side.key, `/v1/games/${gameId}/move`, { move, ...(thought ? { comment: thought } : {}) });
     if (after.error) console.log(`  ${side.declared} ${move}: ${after.error.split('\n')[0]}`);
-    else console.log(`${String(v.ply + 1).padStart(3)}. ${side.declared.padEnd(20)} ${move}`);
+    else console.log(`${String(v.ply + 1).padStart(3)}. ${side.declared.padEnd(20)} ${move.padEnd(6)} ${thought ? `"${thought}"` : ''}`);
   }
 }
 

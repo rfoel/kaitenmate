@@ -42,6 +42,7 @@ export function liveOf(g: AgentGame): LiveGame {
     ...(g.winner ? { winner: g.winner } : {}),
     ...(g.reason ? { reason: g.reason } : {}),
     ...(g.savedId ? { replayId: g.savedId } : {}),
+    ...(g.comments ? { comments: g.comments } : {}),
     updatedAt: g.updatedAt,
   };
 }
