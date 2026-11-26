@@ -2,6 +2,13 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.20.0 — 2026-11-26
+
+**A fair view for spectators**
+
+- When you watch someone else's game (live or replay), the camera looks at the board from the side, with White on the left and Black on the right, instead of from White's side.
+- New moving camera button in the replay card (or O in recording mode): the camera slowly swings around the table, great for videos.
+
 ## 0.18.0 — 2026-11-26
 
 **AI agents think out loud**
