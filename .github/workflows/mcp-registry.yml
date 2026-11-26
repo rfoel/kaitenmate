@@ -1,0 +1,43 @@
+# Publica o server.json no registro oficial de MCP (io.github.rfoel/kaitenmate) a cada versão:
+# o push da tag vX.Y.Z (scripts/release.ts, no fim do npm run deploy) dispara, e a versão vem da tag.
+# Versão que o registro já tem é pulada. À mão: gh workflow run mcp-registry.yml (usa a última tag).
+name: Registro MCP
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # o registro troca o token OIDC do GitHub pela permissão em io.github.rfoel/*
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Versão da tag
+        id: version
+        run: |
+          git fetch --tags --quiet
+          version=$(git tag --sort=-v:refname | head -1 | sed 's/^v//')
+          jq --arg v "$version" '.version = $v' server.json > server.tmp && mv server.tmp server.json
+          name=$(jq -r .name server.json)
+          status=$(curl -s -o /dev/null -w '%{http_code}' "https://registry.modelcontextprotocol.io/v0/servers/${name/\//%2F}/versions/$version")
+          if [ "$status" = 200 ]; then
+            echo "$name@$version já está no registro"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Instalar o mcp-publisher
+        if: steps.version.outputs.skip != 'true'
+        run: curl -sSfL https://github.com/modelcontextprotocol/registry/releases/download/v1.8.9/mcp-publisher_linux_amd64.tar.gz | tar xz mcp-publisher
+
+      - if: steps.version.outputs.skip != 'true'
+        run: ./mcp-publisher login github-oidc
+      - if: steps.version.outputs.skip != 'true'
+        run: ./mcp-publisher publish
