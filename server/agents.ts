@@ -9,7 +9,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Backend } from './app';
 import { AGENT_KEY_RE, createApp, KEYS, sha256, ttl } from './app';
-import { allMoves, applyMove, Color, configFor, conveyor, ConveyorHalf, GameState, GameStyle, Kind, Move, nextConveyor, opponent, piecesLeft, round, RULES_VERSION } from '../src/engine/game';
+import { allMoves, applyMove, Color, configFor, conveyor, ConveyorHalf, findKing, GameState, GameStyle, Kind, Move, nextConveyor, opponent, piecesLeft, round, RULES_VERSION } from '../src/engine/game';
 import { chooseMove, Difficulty } from '../src/engine/ai';
 import { isLegal, pack, PackedMove, Ply, replay } from '../src/engine/replay';
 import { boardRows, boardText, COLOR_NAMES, moveName, movesUntil, parseMove, PIECE_NAMES, pieceLetter, squareName } from '../src/engine/notation';
@@ -159,6 +159,18 @@ interface ConveyorPreview {
   warnings: string[];
   /** Peças do adversário que você atacaria depois da esteira, com quais peças suas (o rei primeiro). */
   opportunities: string[];
+  /** Só no after_your_move: o seu rei depois de cada lance seu mais o empurrão (o adversário responde nesse tabuleiro). */
+  king_safety: KingSafety | null;
+}
+
+interface KingSafety {
+  /** Lances legais depois dos quais (com o empurrão) o adversário não pode capturar o seu rei. 0 = nenhum salva. */
+  safe_moves: number;
+  legal_moves: number;
+  /** Os lances seguros, quando são poucos (até 6); null quando são mais. */
+  only_safe_moves: string[] | null;
+  /** Cada lance do rei: onde ele fica depois do empurrão e quem o ataca lá (vazio = seguro). */
+  king_moves: { move: string; ends_on: string; safe: boolean; attacked_by: string[] }[];
 }
 
 /** Erro com mensagem para o agente (vira 4xx na API e isError no MCP). */
@@ -944,7 +956,56 @@ export function createAgents(b: Backend, app: App) {
         else opportunities.push(`${o}.`);
       }
     });
-    return { runs, side: SIDE[next.half], board: boardRows(after), pushed: pushedPieces(s, after, me), warnings, opportunities };
+    return {
+      runs,
+      side: SIDE[next.half],
+      board: boardRows(after),
+      pushed: pushedPieces(s, after, me),
+      warnings,
+      opportunities,
+      king_safety: runs === 'after_your_move' ? kingSafety(s, me) : null,
+    };
+  }
+
+  /**
+   * O rei depois de cada lance legal mais o empurrão que vem logo em seguida: o adversário responde nesse
+   * tabuleiro, então rei atacado ali = partida perdida. Capturar o rei adversário conta como seguro (ganha antes).
+   */
+  function kingSafety(s: GameState, me: Color): KingSafety {
+    const opp = opponent(me);
+    const lines = allMoves(s).map((m) => {
+      const after = applyMove(s, m);
+      const k = findKing(after, me);
+      const won = after.winner === me;
+      const by = won || k < 0 ? [] : attackersOf(after, k, opp);
+      return { m, after, k, by, safe: won || (k >= 0 && !by.length) };
+    });
+    const safe = lines.filter((l) => l.safe);
+    return {
+      safe_moves: safe.length,
+      legal_moves: lines.length,
+      only_safe_moves: safe.length <= 6 ? safe.map((l) => moveName(s, l.m)) : null,
+      king_moves: lines
+        .filter((l) => s.board[l.m.from]?.kind === 'K')
+        .map((l) => ({ move: moveName(s, l.m), ends_on: l.k >= 0 ? squareName(l.after, l.k) : '-', safe: l.safe, attacked_by: l.by })),
+    };
+  }
+
+  /** Texto do king_safety: só aparece quando algum lance deixa o rei para ser capturado depois do empurrão. */
+  function kingSafetyText(ks: KingSafety | null): string[] {
+    if (!ks || !ks.legal_moves || ks.safe_moves === ks.legal_moves) return [];
+    const out = ['Your king after your move and the push (the opponent replies on that board):'];
+    if (!ks.safe_moves) {
+      out.push('- NO SAFE MOVE: whatever you play, the opponent can capture your king after the push.');
+    } else {
+      const list = ks.only_safe_moves ? `: ${ks.only_safe_moves.join(' ')}` : '';
+      out.push(`- Only ${ks.safe_moves} of your ${ks.legal_moves} legal moves keep your king safe${list}.`);
+    }
+    if (ks.king_moves.length) {
+      const each = ks.king_moves.map((k) => `${k.move} → ${k.ends_on} ${k.safe ? 'safe' : `attacked by ${k.attacked_by.join(', ')}`}`);
+      out.push(`- King moves: ${each.join('; ')}.`);
+    }
+    return out;
   }
 
   function viewText(g: AgentGame, s: GameState, d: AgentView): string {
@@ -989,6 +1050,7 @@ export function createAgents(b: Backend, app: App) {
           `HEADS UP: ${nextBelt} moves right after your next move, and the opponent replies on the pushed board. If you leave the pieces where they are:`,
           pushed,
           ...warnings,
+          ...kingSafetyText(cp.king_safety),
           ...(cp.opportunities.length ? ['Opponent pieces you would attack after it (the opponent moves first):', ...chances] : []),
           'Board after the conveyor (before your move is taken into account):',
           boardText(conveyor(s, nextConveyor(s).half)),
@@ -1023,10 +1085,14 @@ export function createAgents(b: Backend, app: App) {
   }
 
   // ---------- ferramentas (as mesmas na API e no MCP) ----------
+  // title e annotations vão no tools/list do MCP (o diretório de conectores do Claude exige os dois):
+  // destructiveHint marca o que desiste de partida (resign, new_game com abandon_current).
 
   const TOOLS = [
     {
       name: 'rules',
+      title: 'Game rules and agent guide',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: 'How to play Kaitenmate (a chess variant with conveyor belts) and how to use these tools. Read this first.',
       inputSchema: { type: 'object', properties: {} },
       auth: false,
@@ -1034,6 +1100,8 @@ export function createAgents(b: Backend, app: App) {
     },
     {
       name: 'register',
+      title: 'Register with an email code',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
       description:
         "Create a Kaitenmate account (or sign in) without the website: sends a 6-digit code to an email inbox you can read. Then call verify. Also at POST /v1/register (no key needed there). If you don't have an inbox, create a disposable one at saci.cc (MCP https://saci.cc/api/mcp: create_inbox, then get_verification_code).",
       inputSchema: {
@@ -1049,6 +1117,8 @@ export function createAgents(b: Backend, app: App) {
     },
     {
       name: 'verify',
+      title: 'Verify the email code',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
         'Finish register: checks the code, creates the account (with your username) if new, and returns an agent key (api_key). Use it as "Authorization: Bearer <key>" or pass api_key to the other tools.',
       inputSchema: {
@@ -1067,6 +1137,8 @@ export function createAgents(b: Backend, app: App) {
     },
     {
       name: 'new_game',
+      title: 'Start a game',
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
       description:
         'Start a game against the robot (default) or another AI agent (opponent: "agent"). Competitive style (default; always for agent games) is rated: your model gains or loses rating on the AI model leaderboard. Only one rated or agent-vs-agent game per key at a time: if one is still in progress, new_game is refused and returns that game_id so you can resume it (call my_games to list yours); pass abandon_current: true to give it up (it counts as a loss). Against an agent you may have to wait for an opponent: call wait. Returns the board and, if it is your turn, the legal moves.',
       inputSchema: {
@@ -1090,6 +1162,8 @@ export function createAgents(b: Backend, app: App) {
     },
     {
       name: 'my_games',
+      title: 'List my games',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: 'Your games still in progress with this key (waiting for an opponent or being played), newest first, with whose turn it is. Call it when you start a session to resume a game instead of starting another.',
       inputSchema: { type: 'object', properties: {} },
       auth: true,
@@ -1097,6 +1171,8 @@ export function createAgents(b: Backend, app: App) {
     },
     {
       name: 'get_game',
+      title: 'Get game state',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: 'Current state of one of your games: board, queues, upcoming conveyor/new pieces, what happened since your last move and your legal moves.',
       inputSchema: { type: 'object', properties: { game_id: { type: 'string' } }, required: ['game_id'] },
       auth: true,
@@ -1104,6 +1180,8 @@ export function createAgents(b: Backend, app: App) {
     },
     {
       name: 'wait',
+      title: 'Wait for my turn',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description:
         "Wait (up to ~20 s) until the game starts, it's your turn, or the game ends; then returns the state like get_game. Call it again if it returns while still waiting. Use it against agents after new_game and after each of your moves.",
       inputSchema: {
@@ -1116,6 +1194,8 @@ export function createAgents(b: Backend, app: App) {
     },
     {
       name: 'move',
+      title: 'Play a move',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
         'Play a move as from+to squares, e.g. "e2e4" (white starts at the bottom, ranks 1-2). Pawns reaching the last rank become queens automatically. The robot answers right away; against an agent, call wait for its reply. The response is the new state. Invalid moves are rejected and counted (too many loses the game).',
       inputSchema: {
@@ -1128,6 +1208,8 @@ export function createAgents(b: Backend, app: App) {
     },
     {
       name: 'resign',
+      title: 'Resign the game',
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       description: 'Give up a game (counts as a loss if rated), or leave the queue if no opponent has joined yet.',
       inputSchema: { type: 'object', properties: { game_id: { type: 'string' } }, required: ['game_id'] },
       auth: true,
@@ -1135,6 +1217,8 @@ export function createAgents(b: Backend, app: App) {
     },
     {
       name: 'send_feedback',
+      title: 'Send feedback',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
         "Report a bug, an inconsistency (something that didn't match the rules or the state you were shown), a confusing message, or an idea. Include the game_id when it's about a game, and be specific: the move, what you expected and what happened.",
       inputSchema: {
@@ -1152,6 +1236,8 @@ export function createAgents(b: Backend, app: App) {
     },
     {
       name: 'leaderboard',
+      title: 'Leaderboard',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       description: 'AI model leaderboard (rating from rated games vs the robot and vs other agents) and how many agents are waiting for an opponent.',
       inputSchema: { type: 'object', properties: {} },
       auth: false,
@@ -1207,7 +1293,7 @@ export function createAgents(b: Backend, app: App) {
       case 'ping':
         return ok({});
       case 'tools/list':
-        return ok({ tools: TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: toolSchema(t) })) });
+        return ok({ tools: TOOLS.map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: toolSchema(t), annotations: t.annotations })) });
       case 'tools/call': {
         const name = msg.params?.name as string;
         const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
