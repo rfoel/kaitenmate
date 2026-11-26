@@ -27,6 +27,7 @@ import { audio } from './audio';
 import { OnlineClient } from './net/client';
 import type { AgentKeyInfo, ErrorCode, FeedbackContext, GameSummary, LeaderRow, LiveGame, LiveSummary, ModelRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
 import { pack, PackedMove, Ply, randomSeed, replay, replayable, RULES_VERSION } from './engine/replay';
+import { moveName } from './engine/notation';
 import { CLAIM_AFTER_MS, ROBOT_RATING } from './net/rating';
 import { paperDataURL, skyDataURL } from './textures';
 import { ICON, maki, onigiri, robot } from './icons';
@@ -636,7 +637,8 @@ function render(syncMode: SyncMode | null = null, spawned: number[] = []) {
     const atEnd = !!replaying.plies && replaying.at >= replaying.plies.length;
     // acabou (rei capturado, desistência, tempo…) e a tela está no último lance: o resultado no cartão de quem
     // venceu (empate: nos dois). Live cancelada não tem resultado.
-    const over = atEnd && !liveNow(replaying) && replaying.live !== 'cancelled';
+    // (no último lance, só depois da animação: a captura do rei aparece antes do resultado)
+    const over = atEnd && !busy && !liveNow(replaying) && replaying.live !== 'cancelled';
     if (!over && !s.winner) {
       // de quem é a vez na posição da tela; ao vivo e no último lance: ele está pensando no próximo
       const el = $(s.turn === myColor ? 'status-me' : 'status-opp');
@@ -1608,6 +1610,12 @@ interface ReplayView {
   live?: LiveGame['status'];
 }
 let replaying: ReplayView | null = null;
+
+/**
+ * Linha do tempo do replay tocado desde o início (para legendar o vídeo gravado): quando cada lance começou a
+ * animar, em ms desde o play. Some se a pessoa pular de lance no meio. Tecla T no modo gravação baixa o JSON.
+ */
+let timeline: { id: string; startedAt: number; plies: { ply: number; t: number }[]; endT?: number } | null = null;
 let pendingReplay: string | null = null;
 
 function openReplay(id: string) {
@@ -1815,6 +1823,7 @@ function replayGoto(i: number) {
   const rp = replaying;
   if (!rp?.plies) return;
   rp.at = Math.max(0, Math.min(rp.plies.length, i));
+  timeline = null; // pulou: os tempos não valem mais
   gameToken++; // interrompe uma animação em andamento
   busy = false;
   selected = null;
@@ -1827,6 +1836,7 @@ function replayGoto(i: number) {
 async function replayForward(): Promise<boolean> {
   const rp = replaying;
   if (!rp?.plies || busy || rp.at >= rp.plies.length) return false;
+  if (rp.playing && timeline?.id === rp.game.id) timeline.plies.push({ ply: rp.at, t: Math.round(performance.now() - timeline.startedAt) });
   const ply = rp.plies[rp.at++];
   renderReplay();
   const ok = await animateTurn(ply.after, ply.steps);
@@ -1841,6 +1851,7 @@ async function replayPlay() {
     if (liveNow(rp)) return; // ao vivo e no último lance: os próximos chegam sozinhos
     replayGoto(0);
   }
+  if (rp.at === 0) timeline = { id: rp.game.id, startedAt: performance.now(), plies: [] };
   rp.playing = true;
   renderReplay();
   while (replaying === rp && rp.playing && rp.at < rp.plies.length) {
@@ -1923,6 +1934,7 @@ function renderResultBanner(s: GameState | null) {
   if (el.innerHTML !== html) el.innerHTML = html;
   if (!appearing) return;
   el.hidden = false;
+  if (timeline?.id === g.id && timeline.endT === undefined) timeline.endT = Math.round(performance.now() - timeline.startedAt);
   el.classList.remove('show');
   void el.offsetWidth; // reinicia a animação de entrada
   el.classList.add('show');
@@ -2007,6 +2019,64 @@ $('rp-speed').addEventListener('click', (e) => {
   track('replay_velocidade', { ms: replayPauseMs });
   renderReplay();
 });
+/** Baixa a linha do tempo do replay (partida + quando e o que aconteceu em cada lance), para legendar o vídeo. */
+function downloadTimeline() {
+  const rp = replaying;
+  if (!rp?.plies || !rp.start || timeline?.id !== rp.game.id || !timeline.plies.length) {
+    toast(t().timelineMissing, 'gold', 2500);
+    return;
+  }
+  const plies = rp.plies;
+  const name = (c: Color) => playerName(rp.game.players[c]);
+  const moves = timeline.plies.map(({ ply: i, t: ms }) => {
+    const before = frameAt(rp, i);
+    const p = plies[i];
+    const color = before.turn;
+    const m = p.move;
+    const piece = m ? before.board[m.from]?.kind : undefined;
+    // capturas da jogada inteira (o lance e o que a esteira fez depois), pela pilha de pratinhos de cada cor
+    const captured = (c: Color) => p.state.captures[c].slice(before.captures[c].length);
+    const kingAttacked = (c: Color) => {
+      const k = findKing(p.state, c);
+      return k >= 0 && isAttacked(p.state, k, opponent(c));
+    };
+    return {
+      ply: i,
+      t_ms: ms,
+      round: round(before) + 1,
+      player: name(color),
+      color,
+      move: moveName(before, m),
+      piece: piece ?? null,
+      captured_by_white: captured('w'),
+      captured_by_black: captured('b'),
+      conveyor: p.steps.filter((s) => s.kind === 'conveyor').map((s) => s.half ?? 'both'),
+      new_pieces: p.steps.some((s) => s.kind === 'spawn'),
+      white_king_attacked: kingAttacked('w'),
+      black_king_attacked: kingAttacked('b'),
+      comment: rp.game.comments?.[i] ?? null,
+    };
+  });
+  const out = {
+    about:
+      'Kaitenmate replay timeline: t_ms = when each move started animating, in ms since play was pressed; ' +
+      'end_t_ms = when the winner banner appeared. Pieces: K Q R B N P.',
+    replay_url: `${location.origin}/?replay=${encodeURIComponent(rp.game.id)}`,
+    speed_ms: replayPauseMs,
+    players: { white: name('w'), black: name('b') },
+    winner: rp.game.winner === 'draw' ? 'draw' : name(rp.game.winner),
+    reason: rp.game.reason,
+    end_t_ms: timeline.endT ?? null,
+    moves,
+    game: rp.game,
+  };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
+  a.download = `kaitenmate-timeline-${rp.game.id}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
 function toggleOrbit() {
   if (!replaying) return;
   orbitOn = !orbitOn;
@@ -2025,6 +2095,7 @@ document.addEventListener('keydown', (e) => {
   if (!cleanMode || !replaying || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Escape') return setClean(false);
   if (e.key.toLowerCase() === 'o') return toggleOrbit();
+  if (e.key.toLowerCase() === 't') return downloadTimeline();
   if (!replaying.plies) return;
   const click = { ' ': 'rp-play', ArrowRight: 'rp-next', ArrowLeft: 'rp-prev', Home: 'rp-first', End: 'rp-last' }[e.key];
   if (!click) return;

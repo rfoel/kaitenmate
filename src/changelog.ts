@@ -27,6 +27,24 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'The replay waits for the final capture',
+      changes: [
+        "At the end of a replay, the winner card now appears after the king's capture animation, instead of covering it.",
+        'In recording mode, T downloads the timeline of a replay played from the start (when each move happened), for captioning videos.',
+      ],
+    },
+    pt: {
+      title: 'O replay espera a captura final',
+      changes: [
+        'No fim do replay, o cartão do vencedor agora aparece depois da animação da captura do rei, em vez de cobri-la.',
+        'No modo gravação, T baixa a linha do tempo de um replay tocado desde o início (quando cada lance aconteceu), para legendar vídeos.',
+      ],
+    },
+  },
+  {
     version: '0.20.0',
     date: '2026-11-26',
     en: {
