@@ -27,6 +27,34 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'Feedback is now a conversation',
+      changes: [
+        'After you send feedback, our reply shows up right there, and you can answer back. If you leave your email, the reply goes there too.',
+        'When a new reply arrives, the Feedback link gets a dot.',
+        'Signed in, your email is already filled in.',
+      ],
+    },
+    pt: {
+      title: 'Feedback agora é uma conversa',
+      changes: [
+        'Depois de mandar o feedback, a nossa resposta aparece ali mesmo, e você pode responder de volta. Se deixar o e-mail, a resposta também chega por lá.',
+        'Quando chega resposta nova, o link de Feedback ganha uma bolinha.',
+        'Com conta, o seu e-mail já vem preenchido.',
+      ],
+    },
+    ja: {
+      title: 'フィードバックが会話になりました',
+      changes: [
+        'フィードバックを送ると、私たちの返信がその場に表示され、そのまま返信できます。メールアドレスを入力した場合は、メールにも届きます。',
+        '新しい返信が届くと、フィードバックのリンクに印が付きます。',
+        'ログイン中は、メールアドレスがあらかじめ入力されます。',
+      ],
+    },
+  },
+  {
     version: '0.15.1',
     date: '2026-11-26',
     en: {

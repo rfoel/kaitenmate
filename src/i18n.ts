@@ -3,7 +3,7 @@
 // Textos fixos do index.html usam data-i18n="chave" (textContent), data-i18n-title (title + aria-label)
 // e data-i18n-placeholder. Textos montados no código usam t().chave.
 import type { Kind } from './engine/game';
-import type { EndReason, ErrorCode, FeedbackKind, GameKind, RobotLevel } from './net/protocol';
+import type { EndReason, ErrorCode, GameKind, RobotLevel } from './net/protocol';
 
 export type Lang = 'en' | 'pt' | 'ja';
 export const LANGS: { id: Lang; label: string }[] = [
@@ -141,10 +141,6 @@ const en = {
     'login-required': 'Sign in to play ranked.',
     'need-username': 'Choose a username first.',
     'cannot-claim': "You can't claim the win yet.",
-    'feedback-invalid': 'Write something first (up to 4000 characters).',
-    'feedback-limit': "You've sent a lot of feedback in a row. Try again in a few minutes.",
-    'feedback-unavailable': "Couldn't send your feedback right now. Try again in a few minutes.",
-    'feedback-image': "That image couldn't be used. Try a PNG, JPEG or WebP screenshot.",
     'agent-key-limit': 'You already have 5 agent keys. Revoke one to create another.',
   } as Record<ErrorCode, string>,
 
@@ -285,17 +281,6 @@ const en = {
   // feedback
   feedback: 'Feedback',
   feedbackTitle: 'Send feedback',
-  feedbackIntro: 'Found a bug, have an idea or just want to say something? We read everything.',
-  feedbackKinds: { bug: 'Bug', idea: 'Idea', other: 'Other' } as Record<FeedbackKind, string>,
-  feedbackPlaceholder: 'What happened? What would you like to see?',
-  feedbackContact: 'Email (optional, if you want a reply)',
-  feedbackSend: 'Send',
-  feedbackThanks: 'Thanks for the feedback!',
-  feedbackSending: 'Sending…',
-  feedbackOffline: "Couldn't reach the server. Try again in a moment.",
-  feedbackAttach: 'Attach a screenshot',
-  feedbackImageHint: 'or paste / drop it here',
-  feedbackRemoveImage: 'Remove image',
 
   pieceNames: { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' } as Record<Kind, string>,
 };
@@ -425,10 +410,6 @@ const pt: Strings = {
     'login-required': 'Entre na sua conta para jogar ranqueada.',
     'need-username': 'Escolha um username primeiro.',
     'cannot-claim': 'Ainda não dá para pegar a vitória.',
-    'feedback-invalid': 'Escreva alguma coisa antes (até 4000 caracteres).',
-    'feedback-limit': 'Você mandou muitos feedbacks seguidos. Tente de novo em alguns minutos.',
-    'feedback-unavailable': 'Não deu para enviar seu feedback agora. Tente de novo em alguns minutos.',
-    'feedback-image': 'Não deu para usar essa imagem. Tente um print em PNG, JPEG ou WebP.',
     'agent-key-limit': 'Você já tem 5 chaves de agente. Revogue uma para criar outra.',
   },
 
@@ -568,17 +549,6 @@ const pt: Strings = {
   // feedback
   feedback: 'Feedback',
   feedbackTitle: 'Mandar feedback',
-  feedbackIntro: 'Achou um bug, teve uma ideia ou só quer dizer alguma coisa? A gente lê tudo.',
-  feedbackKinds: { bug: 'Bug', idea: 'Ideia', other: 'Outro' },
-  feedbackPlaceholder: 'O que aconteceu? O que você gostaria de ver?',
-  feedbackContact: 'Email (opcional, se quiser resposta)',
-  feedbackSend: 'Enviar',
-  feedbackThanks: 'Valeu pelo feedback!',
-  feedbackSending: 'Enviando…',
-  feedbackOffline: 'Não deu para falar com o servidor. Tente de novo daqui a pouco.',
-  feedbackAttach: 'Anexar um print',
-  feedbackImageHint: 'ou cole / arraste aqui',
-  feedbackRemoveImage: 'Tirar a imagem',
 
   pieceNames: { K: 'Rei', Q: 'Dama', R: 'Torre', B: 'Bispo', N: 'Cavalo', P: 'Peão' },
 };
@@ -705,10 +675,6 @@ const ja: Strings = {
     'login-required': 'ランク戦で遊ぶにはログインしてください。',
     'need-username': '先にユーザー名を決めてください。',
     'cannot-claim': 'まだ勝ちを宣言できません。',
-    'feedback-invalid': '先に内容を書いてください（4000文字まで）。',
-    'feedback-limit': 'フィードバックを続けて送りすぎました。数分後にもう一度お試しください。',
-    'feedback-unavailable': '今はフィードバックを送れませんでした。数分後にもう一度お試しください。',
-    'feedback-image': 'その画像は使えません。PNG、JPEG、WebP のスクリーンショットをお試しください。',
     'agent-key-limit': 'エージェントキーはすでに5個あります。新しく作るには、どれかを無効にしてください。',
   },
 
@@ -847,17 +813,6 @@ const ja: Strings = {
   // feedback
   feedback: 'フィードバック',
   feedbackTitle: 'フィードバックを送る',
-  feedbackIntro: 'バグを見つけた、アイデアがある、ひとこと伝えたい。どんな内容でもすべて読んでいます。',
-  feedbackKinds: { bug: 'バグ', idea: 'アイデア', other: 'その他' },
-  feedbackPlaceholder: '何が起きましたか？どんな機能がほしいですか？',
-  feedbackContact: 'メールアドレス（任意、返信がほしい場合）',
-  feedbackSend: '送信',
-  feedbackThanks: 'フィードバックをありがとうございます！',
-  feedbackSending: '送信中…',
-  feedbackOffline: 'サーバーに接続できませんでした。少ししてからもう一度お試しください。',
-  feedbackAttach: 'スクリーンショットを添付',
-  feedbackImageHint: '貼り付けやドラッグでも追加できます',
-  feedbackRemoveImage: '画像を削除',
 
   pieceNames: { K: 'キング', Q: 'クイーン', R: 'ルーク', B: 'ビショップ', N: 'ナイト', P: 'ポーン' },
 };

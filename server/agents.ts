@@ -1344,6 +1344,7 @@ export function createAgents(b: Backend, app: App) {
     body: string;
   }
 
+  // CORS do servidor local (pnpm dev). Em produção quem responde é o API Gateway (sst.config.ts), que ignora estes.
   const CORS = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Protocol-Version, Mcp-Session-Id',
@@ -1423,13 +1424,6 @@ export function createAgents(b: Backend, app: App) {
         if (!(e instanceof AgentError)) throw e;
         return json(e.status, { error: e.message });
       }
-    }
-
-    // feedback do site com print (não cabe no WebSocket): mesma validação e limite do feedback pelo jogo
-    if (method === 'POST' && path === '/v1/site-feedback') {
-      const ip = (req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || 'anon';
-      const error = await app.siteFeedback(body, { guest: `IP#${ip}` });
-      return error ? json(error === 'feedback-unavailable' ? 503 : error === 'feedback-limit' ? 429 : 400, { error }) : json(200, { ok: true });
     }
 
     const route = /^\/v1\/(games|feedback|leaderboard)(?:\/([\w-]+))?(?:\/(move|resign|wait))?$/.exec(path);

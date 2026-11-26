@@ -198,17 +198,6 @@ export interface FeedbackInput {
   image?: unknown;
 }
 
-/** Feedback do site: pelo WebSocket (só texto) ou pela API HTTP (com print). */
-export interface SiteFeedbackMsg {
-  session?: unknown;
-  v?: unknown;
-  kind?: unknown;
-  text?: unknown;
-  contact?: unknown;
-  context?: unknown;
-  image?: unknown;
-}
-
 const PEGADA_KIND = { bug: 'problema', idea: 'ideia', other: 'outro' } as const;
 
 /** O feedback no formato da caixa de entrada do Pegada: contexto em uma linha, link do replay quando houver. */
@@ -665,44 +654,6 @@ export function createApp(b: Backend) {
     return id ? { ok: true, id } : { ok: false, error: 'unavailable' };
   }
 
-  /**
-   * Feedback do site, pelo WebSocket (conn) ou pela API HTTP (sem conn; guest = quem mandou, ex.: o IP,
-   * para o limite de envios). Devolve null se deu certo, ou o código de erro para mostrar.
-   */
-  async function siteFeedback(msg: SiteFeedbackMsg, from: { conn: string } | { guest: string }): Promise<ErrorCode | null> {
-    const user = await userOf(msg.session);
-    const conn = 'conn' in from ? from.conn : undefined;
-    const res = await sendFeedback({
-      source: 'web',
-      kind: msg.kind,
-      text: msg.text,
-      contact: user ? undefined : msg.contact, // logado: já temos o email da conta
-      context: msg.context,
-      user: user ? { id: user.id, username: user.username } : null,
-      version: msg.v,
-      limitKey: user ? `USER#${user.id}` : conn ? `CONN#${conn}` : `GUEST#${'guest' in from ? from.guest : ''}`,
-      conn,
-      image: msg.image,
-    });
-    if (res.ok) {
-      const tipo = FEEDBACK_KINDS.includes(msg.kind as FeedbackKind) ? (msg.kind as FeedbackKind) : 'other';
-      track(conn ?? null, 'feedback_recebido', { tipo, com_conta: !!user, com_imagem: !!msg.image });
-      return null;
-    }
-    return res.error === 'limit'
-      ? 'feedback-limit'
-      : res.error === 'unavailable'
-        ? 'feedback-unavailable'
-        : res.error === 'image'
-          ? 'feedback-image'
-          : 'feedback-invalid';
-  }
-
-  async function webFeedback(conn: string, msg: Extract<ClientMsg, { t: 'feedback' }>) {
-    const error = await siteFeedback(msg, { conn });
-    return error ? fail(conn, error) : send(conn, { t: 'feedback-ok' });
-  }
-
   /** Conta de quem está na sala com amigos (para o histórico); sem sessão = convidado. */
   async function roomUser(session: unknown): Promise<RoomUser | undefined> {
     const user = await userOf(session);
@@ -923,8 +874,6 @@ export function createApp(b: Backend) {
         return send(conn, { t: 'live-list', games: await listLive(store, now()) });
       case 'history':
         return history(conn, msg);
-      case 'feedback':
-        return webFeedback(conn, msg);
       case 'model-leaderboard':
         return modelLeaderboard(conn);
       case 'agent-keys':
@@ -944,8 +893,6 @@ export function createApp(b: Backend) {
     handle,
     /** Para outras entradas além do WebSocket (ex.: o MCP dos agentes de IA). */
     sendFeedback,
-    /** Feedback do site com print, pela API HTTP (POST /v1/site-feedback). */
-    siteFeedback,
     saveGame,
     getUser,
     track,

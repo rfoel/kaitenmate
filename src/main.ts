@@ -25,7 +25,7 @@ import AiWorker from './ai.worker?worker';
 import { Board3D, SyncMode } from './scene3d';
 import { audio } from './audio';
 import { OnlineClient } from './net/client';
-import type { AgentKeyInfo, ErrorCode, FeedbackContext, FeedbackKind, GameSummary, LeaderRow, LiveGame, LiveSummary, ModelRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
+import type { AgentKeyInfo, ErrorCode, FeedbackContext, GameSummary, LeaderRow, LiveGame, LiveSummary, ModelRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
 import { pack, PackedMove, Ply, randomSeed, replay, replayable, RULES_VERSION } from './engine/replay';
 import { CLAIM_AFTER_MS, ROBOT_RATING } from './net/rating';
 import { paperDataURL, skyDataURL } from './textures';
@@ -35,7 +35,6 @@ import { CHANGELOG, Release } from './changelog';
 import { blogLang, blogPath } from './blog';
 import { applyStatic, getLang, Lang, LANGS, setLang, t } from './i18n';
 import { track } from './analytics';
-import { shrinkImage } from './image';
 
 // céu pintado ao fundo (ver applyTheme) e papel de aquarela por cima de tudo
 document.getElementById('paper')!.style.backgroundImage = `url(${paperDataURL()})`;
@@ -55,7 +54,7 @@ document.getElementById('chip-new')!.innerHTML = ICON.plus;
 document.getElementById('account-icon')!.innerHTML = ICON.user;
 document.getElementById('chip-ranked')!.innerHTML = ICON.trophy;
 document.getElementById('lb-art')!.innerHTML = ICON.trophyBig;
-for (const id of ['btn-account-close', 'btn-lb-close', 'btn-hist-close', 'btn-fb-close', 'btn-ag-close', 'btn-fb-remove']) document.getElementById(id)!.innerHTML = ICON.close;
+for (const id of ['btn-account-close', 'btn-lb-close', 'btn-hist-close', 'btn-ag-close']) document.getElementById(id)!.innerHTML = ICON.close;
 document.getElementById('chip-replay')!.innerHTML = ICON.history;
 for (const k of ['rpFirst', 'rpPrev', 'rpPlay', 'rpNext', 'rpLast'] as const) {
   document.getElementById(k.replace('rp', 'rp-').toLowerCase())!.innerHTML = ICON[k];
@@ -994,9 +993,6 @@ function onServer(msg: ServerMsg) {
     case 'leaderboard':
       onAccount(msg);
       break;
-    case 'feedback-ok':
-      onFeedbackSent();
-      break;
     case 'model-leaderboard':
       modelData = msg.top;
       renderLeaderboard();
@@ -1007,10 +1003,6 @@ function onServer(msg: ServerMsg) {
     case 'error':
       if (msg.code === 'agent-key-limit' || (msg.code === 'need-username' && agentsOpen())) {
         $('ag-error').textContent = t().errors[msg.code];
-        break;
-      }
-      if (msg.code === 'feedback-invalid' || msg.code === 'feedback-limit' || msg.code === 'feedback-unavailable' || msg.code === 'feedback-image') {
-        onFeedbackError(() => t().errors[msg.code]);
         break;
       }
       if (ACCOUNT_ERRORS.includes(msg.code)) {
@@ -1039,7 +1031,6 @@ function onServer(msg: ServerMsg) {
 
 /** A conexão caiu: tenta voltar para a mesma sala sozinho (o lugar está reservado). */
 function onDisconnect() {
-  if (fbSending) onFeedbackError(() => t().feedbackOffline);
   // na fila: o servidor tirou a gente ao cair, entra de novo
   if (mode === 'online' && onlinePhase === 'queue') {
     setTimeout(() => onlinePhase === 'queue' && playRanked(), 1000);
@@ -1081,7 +1072,9 @@ const ACCOUNT_ERRORS: ErrorCode[] = [
 ];
 
 function setProfile(p: Profile | null) {
+  if (profile && !p) forgetFeedbackChat();
   profile = p;
+  syncFeedbackEmail();
   store.set(PROFILE_KEY, p ? JSON.stringify(p) : null);
   renderChrome();
   if (!$('account').classList.contains('hidden')) renderAccount();
@@ -1967,8 +1960,7 @@ document.addEventListener('keydown', (e) => {
   if (settingsOpen()) {
     setSettings(false);
     $('btn-settings').focus();
-  } else if (feedbackOpen()) closeFeedback();
-  else if (accountOpen()) closeAccount();
+  } else if (accountOpen()) closeAccount();
   else if (agentsOpen()) closeAgents();
   else if (!$('history').classList.contains('hidden')) closeHistory();
   else if (!$('leaderboard').classList.contains('hidden')) closeLeaderboard();
@@ -1985,160 +1977,64 @@ document.addEventListener('keydown', (e) => {
 }
 
 // ---------- feedback ----------
+// Os links "Feedback" abrem o widget do Pegada (f.js no index.html, pelo data-trigger), com a conversa:
+// a resposta aparece ali (e no email, se a pessoa deixar). Daqui vão o contexto da partida, o email da
+// conta já preenchido e a marca de resposta nova nos links (data-pegada-unread, no style.css). Os
+// agentes de IA continuam mandando pelo MCP/API (server/agents.ts).
 
-let fbKind: FeedbackKind = 'idea';
-let fbSending = false;
-/** Print anexado, já reduzido (data URL). Com ele, o feedback vai pela API HTTP: não cabe no WebSocket. */
-let fbImage: string | null = null;
-let fbError: (() => string) | null = null;
-const feedbackOpen = () => !$('feedback').classList.contains('hidden');
+const FEEDBACK_SITE = 'cagfzjwn';
+/** Cai na mesma caixa do Pegada (email no domínio, recebido direto pelo Pegada) */
+const FEEDBACK_EMAIL = 'suporte@kaitenmate.com';
+type PegadaWidget = { open?: () => void; context?: () => FeedbackContext };
+const pegadaWindow = window as unknown as { pegadaFeedback?: PegadaWidget };
 
-function renderFeedback() {
-  const tr = t();
-  document.querySelectorAll<HTMLButtonElement>('#fb-kinds .pill').forEach((b) => {
-    const k = b.dataset.k as FeedbackKind;
-    b.textContent = tr.feedbackKinds[k];
-    b.classList.toggle('active', k === fbKind);
-  });
-  // logado: o servidor já sabe quem é (e o email da conta)
-  $('fb-contact').hidden = !!profile;
-  $('btn-fb-send').textContent = fbSending ? tr.feedbackSending : tr.feedbackSend;
-  $<HTMLButtonElement>('btn-fb-send').disabled = fbSending;
-  $('fb-error').textContent = fbError ? fbError() : '';
-  $('fb-preview').hidden = !fbImage;
-  $('fb-attach').hidden = !!fbImage;
-  if (fbImage) $<HTMLImageElement>('fb-preview-img').src = fbImage;
-}
-
-async function attachImage(file: Blob | null | undefined) {
-  if (!file) return;
-  try {
-    fbImage = await shrinkImage(file);
-    fbError = null;
-  } catch {
-    fbImage = null;
-    fbError = () => t().errors['feedback-image'];
-  }
-  renderFeedback();
-}
-
-function openFeedback() {
-  closeRules();
-  fbError = null;
-  renderFeedback();
-  $('feedback').classList.remove('hidden');
-  $('fb-text').focus();
-}
-const closeFeedback = () => $('feedback').classList.add('hidden');
-
-/** Onde a pessoa estava quando mandou (ajuda a reproduzir bugs). */
+/** Onde a pessoa estava quando mandou (ajuda a reproduzir bugs); vai junto de cada envio. */
 function feedbackContext(): FeedbackContext {
+  const gameLink = (id: string) => `${location.origin}/?replay=${encodeURIComponent(id)}`;
   const ctx: FeedbackContext = {
+    v: VERSION,
+    user: profile?.username ? `@${profile.username}` : profile ? 'conta sem username' : 'convidado',
     mode,
     lang: getLang(),
     screen: `${innerWidth}x${innerHeight}`,
-    ua: navigator.userAgent,
     ply: state.ply,
   };
   if (mode === 'ai') ctx.difficulty = gameLevel;
   if (mode === 'online' && roomCode) ctx.room = roomCode;
   if (mode === 'online') ctx.onlinePhase = onlinePhase;
-  if (replaying) ctx.replay = replaying.game.id;
-  if (lastSavedId) ctx.lastGame = lastSavedId;
+  if (replaying) ctx.replay = gameLink(replaying.game.id);
+  if (lastSavedId) ctx.lastGame = gameLink(lastSavedId);
   return ctx;
 }
+// Pode rodar antes ou depois do f.js: ele mantém o que já estiver aqui
+pegadaWindow.pegadaFeedback = Object.assign(pegadaWindow.pegadaFeedback ?? {}, { context: feedbackContext });
 
-function onFeedbackSent() {
-  fbSending = false;
-  track('feedback_enviado', { tipo: fbKind, com_imagem: !!fbImage });
-  $<HTMLTextAreaElement>('fb-text').value = '';
-  fbImage = null;
-  closeFeedback();
-  toast(t().feedbackThanks, 'green');
+/** Email da conta já preenchido no widget (o f.js lê o data-email do próprio script). */
+function syncFeedbackEmail() {
+  const script = document.querySelector<HTMLScriptElement>('script[src$="/f.js"]');
+  if (!script) return;
+  if (profile?.email) script.dataset.email = profile.email;
+  else delete script.dataset.email;
 }
+syncFeedbackEmail();
 
-function onFeedbackError(msg: () => string) {
-  fbSending = false;
-  fbError = msg;
-  renderFeedback();
-}
-
-document.querySelectorAll<HTMLButtonElement>('#fb-kinds .pill').forEach((b) =>
-  b.addEventListener('click', () => {
-    fbKind = b.dataset.k as FeedbackKind;
-    renderFeedback();
-  }),
-);
-$('fb-form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const text = $<HTMLTextAreaElement>('fb-text').value.trim();
-  if (!text || fbSending) return;
-  fbSending = true;
-  fbError = null;
-  renderFeedback();
-  const msg = {
-    v: VERSION,
-    session: session ?? undefined,
-    kind: fbKind,
-    text,
-    contact: profile ? undefined : $<HTMLInputElement>('fb-contact').value.trim() || undefined,
-    context: feedbackContext(),
-  };
-  if (!fbImage) {
-    net.send({ t: 'feedback', ...msg });
-    return;
+/** Saiu da conta: a conversa do widget não fica para a próxima pessoa neste navegador. */
+function forgetFeedbackChat() {
+  try {
+    localStorage.removeItem(`pegada-chat:${FEEDBACK_SITE}`);
+  } catch {
+    /* sem storage: não havia o que apagar */
   }
-  // com print: pela API HTTP (uma mensagem do WebSocket na AWS vai só até 128 KB)
-  fetch(`${AGENT_API}/v1/site-feedback`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...msg, image: fbImage }),
-  })
-    .then(async (res) => {
-      if (res.ok) return onFeedbackSent();
-      const code = ((await res.json().catch(() => ({}))) as { error?: ErrorCode }).error;
-      onFeedbackError(() => (code && t().errors[code]) || t().errors['feedback-unavailable']);
-    })
-    .catch(() => onFeedbackError(() => t().feedbackOffline));
-});
-$('btn-fb-attach').addEventListener('click', () => $<HTMLInputElement>('fb-file').click());
-$('fb-file').addEventListener('change', () => {
-  const input = $<HTMLInputElement>('fb-file');
-  attachImage(input.files?.[0]);
-  input.value = '';
-});
-$('btn-fb-remove').addEventListener('click', () => {
-  fbImage = null;
-  renderFeedback();
-});
-// colar um print (Ctrl/Cmd+V) em qualquer lugar do formulário
-$('fb-form').addEventListener('paste', (e) => {
-  const item = [...(e.clipboardData?.items ?? [])].find((i) => i.kind === 'file' && i.type.startsWith('image/'));
-  if (!item) return;
-  e.preventDefault();
-  attachImage(item.getAsFile());
-});
-// arrastar um arquivo de imagem para o cartão
-const fbCard = $('fb-form');
-fbCard.addEventListener('dragover', (e) => {
-  if (![...(e.dataTransfer?.types ?? [])].includes('Files')) return;
-  e.preventDefault();
-  fbCard.classList.add('dragging');
-});
-fbCard.addEventListener('dragleave', (e) => {
-  if (e.target === fbCard) fbCard.classList.remove('dragging');
-});
-fbCard.addEventListener('drop', (e) => {
-  fbCard.classList.remove('dragging');
-  const file = [...(e.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/'));
-  if (!file) return;
-  e.preventDefault();
-  attachImage(file);
-});
-$('btn-feedback').addEventListener('click', openFeedback);
-$('btn-rules-feedback').addEventListener('click', openFeedback);
-$('btn-fb-close').addEventListener('click', closeFeedback);
-$('feedback').addEventListener('click', (e) => e.target === e.currentTarget && closeFeedback());
+}
+
+// O widget abre pelos próprios links (data-trigger); as regras fecham antes. Sem o f.js (bloqueador,
+// sem rede), os links abrem um email.
+for (const id of ['btn-feedback', 'btn-rules-feedback']) {
+  $(id).addEventListener('click', () => {
+    closeRules();
+    if (!pegadaWindow.pegadaFeedback?.open) location.href = `mailto:${FEEDBACK_EMAIL}`;
+  });
+}
 
 // ---------- idioma ----------
 
@@ -2163,7 +2059,6 @@ function renderTexts() {
   renderLeaderboard();
   renderHistory();
   renderReplay();
-  renderFeedback();
   renderAgents();
   if (!$('modal').classList.contains('hidden')) fillResult();
 }

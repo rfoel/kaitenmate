@@ -67,8 +67,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/src/style.css" />
-    <!-- Pegada (pegada.dev): visitas e eventos, sem cookies -->
+    <!-- Pegada (pegada.dev): visitas e eventos, sem cookies; f.js é o feedback com conversa, aberto pelos
+         links "Feedback" (sem botão flutuante; contexto e email da conta em src/main.ts) -->
     <script defer src="https://pegada.dev/p.js" data-site="cagfzjwn"></script>
+    <script defer src="https://pegada.dev/f.js" data-site="cagfzjwn" data-color="#d2553a" data-button="false" data-trigger="#btn-feedback, #btn-rules-feedback"></script>
   </head>
   <body>
     <div class="app">
@@ -331,32 +333,6 @@
         </div>
         <div class="acc-error" id="acc-error"></div>
       </div>
-    </div>
-
-    <div class="modal hidden" id="feedback" role="dialog" aria-modal="true" aria-labelledby="fb-title">
-      <form class="modal-card fb-card" id="fb-form">
-        <button type="button" class="icon-btn modal-close" id="btn-fb-close" data-i18n-title="close"></button>
-        <div class="modal-title" id="fb-title" data-i18n="feedbackTitle"></div>
-        <p class="acc-text" data-i18n="feedbackIntro"></p>
-        <div class="pills fb-kinds" id="fb-kinds">
-          <button type="button" class="pill" data-k="bug"></button>
-          <button type="button" class="pill" data-k="idea"></button>
-          <button type="button" class="pill" data-k="other"></button>
-        </div>
-        <textarea class="acc-input fb-text" id="fb-text" maxlength="4000" rows="5" required data-i18n-placeholder="feedbackPlaceholder"></textarea>
-        <div class="fb-attach" id="fb-attach">
-          <button type="button" class="link-btn" id="btn-fb-attach" data-i18n="feedbackAttach"></button>
-          <span class="fb-hint" data-i18n="feedbackImageHint"></span>
-          <input type="file" id="fb-file" accept="image/png,image/jpeg,image/webp,image/*" hidden />
-        </div>
-        <div class="fb-preview" id="fb-preview" hidden>
-          <img id="fb-preview-img" alt="" />
-          <button type="button" class="icon-btn fb-remove" id="btn-fb-remove" data-i18n-title="feedbackRemoveImage"></button>
-        </div>
-        <input class="acc-input fb-contact" id="fb-contact" type="email" autocomplete="email" data-i18n-placeholder="feedbackContact" />
-        <button class="btn" type="submit" id="btn-fb-send" data-i18n="feedbackSend"></button>
-        <div class="acc-error" id="fb-error"></div>
-      </form>
     </div>
 
     <div class="modal hidden" id="leaderboard" role="dialog" aria-modal="true" aria-labelledby="lb-title">

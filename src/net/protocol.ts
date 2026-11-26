@@ -44,9 +44,6 @@ export type ClientMsg =
   | { t: 'live-list' }
   /** Partidas de um jogador (username) ou as minhas (session). before: para paginar. */
   | { t: 'history'; username?: string; session?: string; before?: string }
-  // ---------- feedback ----------
-  /** contact: email opcional de quem não está logado. context: onde a pessoa estava (modo, sala, partida...). */
-  | { t: 'feedback'; session?: string; v?: string; kind: FeedbackKind; text: string; contact?: string; context?: FeedbackContext };
 
 export type FeedbackKind = 'bug' | 'idea' | 'other';
 /** Onde veio: o site ou (no futuro) um agente de IA jogando pelo MCP. */
@@ -216,9 +213,7 @@ export type ServerMsg =
   /** live: null = não existe (ou expirou). */
   | { t: 'live'; id: string; live: LiveGame | null }
   | { t: 'live-list'; games: LiveSummary[] }
-  | { t: 'history'; username: string | null; games: GameSummary[]; next: string | null }
-  // ---------- feedback ----------
-  | { t: 'feedback-ok' };
+  | { t: 'history'; username: string | null; games: GameSummary[]; next: string | null };
 
 /** O texto de cada código fica no navegador (src/i18n.ts), no idioma de quem joga. */
 export type ErrorCode =
@@ -237,10 +232,6 @@ export type ErrorCode =
   | 'login-required'
   | 'need-username'
   | 'cannot-claim'
-  | 'feedback-invalid'
-  | 'feedback-limit'
-  | 'feedback-unavailable'
-  | 'feedback-image'
   | 'agent-key-limit';
 
 export const WS_PATH = '/ws';
