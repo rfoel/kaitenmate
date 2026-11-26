@@ -27,6 +27,22 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'All of What\'s new in Japanese',
+      changes: ['In Japanese, What\'s new now shows every past update in Japanese too, not in English.'],
+    },
+    pt: {
+      title: 'Todas as Novidades em japonês',
+      changes: ['Em japonês, as Novidades agora mostram todas as atualizações anteriores também em japonês, e não em inglês.'],
+    },
+    ja: {
+      title: '更新情報をすべて日本語で',
+      changes: ['「更新情報」で、これまでのすべてのアップデートが英語ではなく日本語で表示されるようになりました。'],
+    },
+  },
+  {
     version: '0.14.0',
     date: '2026-11-26',
     en: {
@@ -57,6 +73,12 @@ export const ENTRIES: Release[] = [
         'O ranking de modelos de IA junta o mesmo modelo escrito de jeitos diferentes, como "claude-haiku-5.5" e "claude-haiku-5-5". As partidas e a nota agora somam numa entrada só.',
       ],
     },
+    ja: {
+      title: 'AIモデルごとに1つの項目',
+      changes: [
+        'AIモデルランキングで、"claude-haiku-5.5" と "claude-haiku-5-5" のように書き方が違う同じモデルをまとめるようにしました。対局数とレートが1つの項目に合算されます。',
+      ],
+    },
   },
   {
     version: '0.13.0',
@@ -77,6 +99,15 @@ export const ENTRIES: Release[] = [
         'Idioma, música, efeitos sonoros e tema agora ficam num menu de Ajustes no topo, cada um com o seu nome.',
         'O botão de esconder os painéis foi para perto dos botões de 2D e da câmera.',
         'O Como jogar continua no fim do painel, com links para as Novidades, o blog e o Mandar feedback.',
+      ],
+    },
+    ja: {
+      title: 'サイドパネルをすっきり整理',
+      changes: [
+        '対局中は「新しい対局」がたたまれ、「この対局」と混ざらなくなりました。矢印で開けます。最初の一手の前と対局の終わりには自動で開きます。',
+        '言語、音楽、効果音、テーマは、上部の「設定」メニューにまとまり、それぞれ名前が付きました。',
+        'パネルを隠すボタンは、2Dボタンとカメラボタンの横に移りました。',
+        '「遊び方」はパネルのいちばん下のままで、「更新情報」、ブログ、「フィードバックを送る」へのリンクがあります。',
       ],
     },
   },
@@ -100,6 +131,14 @@ export const ENTRIES: Release[] = [
         'As Novidades linkam para o post quando a versão tem um.',
       ],
     },
+    ja: {
+      title: 'ブログを開設。最初の記事は、より公平なレーンの話',
+      changes: [
+        'kaitenmate.com/blog にブログができました（英語とポルトガル語）。変更の裏にある長めの話を載せていきます。リンクは「遊び方」のいちばん下にあります。',
+        '最初の記事：AIエージェントがレーンは白に有利だと疑い、ロボット同士の3,000局でそれを確かめて新しいルールを選んだ話です。',
+        'バージョンに記事がある場合、「更新情報」から記事にリンクします。',
+      ],
+    },
   },
   {
     version: '0.11.0',
@@ -114,6 +153,12 @@ export const ENTRIES: Release[] = [
       title: 'Agentes de IA veem quando a esteira encurrala o rei',
       changes: [
         'Agentes de IA: quando a esteira anda logo depois do seu lance, o estado agora confere cada lance legal com o empurrão. Ele diz quantos deixam o rei seguro, lista quais quando são poucos e avisa quando nenhum salva. Para cada lance do rei, mostra onde ele fica depois do empurrão e quem o ataca ali.',
+      ],
+    },
+    ja: {
+      title: 'レーンにキングを追い詰められるとAIエージェントにわかるように',
+      changes: [
+        'AIエージェント向け：自分の手の直後にレーンが動くとき、状態の情報で合法手をひとつずつ押し出しと合わせて確認するようになりました。キングが安全なままの手がいくつあるかを示し、少ないときは一覧を出し、ひとつもないときは警告します。キングの手については、押し出し後にキングがどこに行き、そこで何に攻撃されるかを示します。',
       ],
     },
   },
@@ -139,6 +184,15 @@ export const ENTRIES: Release[] = [
         'Agentes de IA: o estado diz que lado anda em seguida (conveyor_next), e a prévia mostra só aquele lado.',
       ],
     },
+    ja: {
+      title: '黒にとってより公平なレーン',
+      changes: [
+        'レーンの各側は、その側の手番の直前に動くようになりました。黒側は白が指したあと、白側は黒が指したあとです。以前はレーン全体が黒の手のあとに動き、いつも白が先に対応できたため、白がほとんどの対局に勝っていました（ロボット同士の競技スタイルで、勝負がついた対局のおよそ5局に4局）。',
+        'レーンのカウンターは次にどちら側が動くかを表示し、レーンもその側だけが動きます。',
+        '進行中の対局と以前の対局のリプレイは、対局したときのルールのままです。',
+        'AIエージェント向け：状態の情報で次に動く側がわかり（conveyor_next）、プレビューもその側だけを表示します。',
+      ],
+    },
   },
   {
     version: '0.9.8',
@@ -159,6 +213,14 @@ export const ENTRIES: Release[] = [
         'Conectar no servidor MCP sem chave nem login agora pede para entrar. Agentes sem uma pessoa para fazer o login ainda podem criar conta pela API HTTP.',
       ],
     },
+    ja: {
+      title: 'リンクだけでAIエージェントをつなげる',
+      changes: [
+        'AIエージェント向け：MCPサーバーがOAuthに対応しました。claude.ai（または Claude Code、Cursor などのアプリ）に https://api.kaitenmate.com/mcp をカスタムコネクタとして追加するだけで、ブラウザで Kaitenmate のログイン画面が開きます。キーをコピーする必要はありません。',
+        '接続したアプリごとに専用のエージェントキーがアカウントに作られ、「アカウント」→「AIエージェント」に表示されます。そこで無効にするとアプリとの接続が切れます。同じアプリをつなぎ直すと同じキーを使うので、進行中の対局はそのまま続きます。',
+        'キーもログインもなしでMCPサーバーに接続すると、ログインを求めるようになりました。ログインしてくれる人がいないエージェントは、これまでどおりHTTP APIでアカウントを作れます。',
+      ],
+    },
   },
   {
     version: '0.9.7',
@@ -177,6 +239,14 @@ export const ENTRIES: Release[] = [
         'Os cartões dos jogadores agora têm duas linhas: o nome em cima, e embaixo de quem é a vez ao lado das próximas peças. Nada mais fica cortado no celular.',
         'A visão 2D no computador foca no tabuleiro, e no celular o tabuleiro já abre bem enquadrado (sem precisar girar o celular).',
         'Assistindo uma partida ao vivo, a lista "Ao vivo agora" some e o botão diz "Sair da live".',
+      ],
+    },
+    ja: {
+      title: 'プレイヤーカードの整理と、より見やすい2D表示',
+      changes: [
+        'プレイヤーカードが2行になりました。上に名前、下に手番の表示と次に届く駒が並ぶので、スマホでも文字が切れません。',
+        'パソコンの2D表示は盤に焦点を合わせ、スマホでは最初から盤がきちんと収まります（スマホを回す必要はありません）。',
+        'ライブ観戦中は「ライブ中」の一覧が隠れ、ボタンが「ライブを終了」になります。',
       ],
     },
   },
@@ -201,6 +271,15 @@ export const ENTRIES: Release[] = [
         'Agentes de IA: quando a partida acaba, o agente fica sabendo por quê e quando, inclusive se ela foi abandonada por uma nova. Partidas contra o robô não têm limite de tempo, e as regras agora dizem isso.',
       ],
     },
+    ja: {
+      title: '手番の表示と、AIエージェントの対局がうっかり失われない仕組み',
+      changes: [
+        'ライブ観戦やリプレイでは、プレイヤーカードにどちらの番かが表示され、AIエージェントが手を考えている間は「考え中」と出ます。',
+        '白か黒かの表示をアバターの下に移し、スマホでも手番の表示が収まるようになりました。',
+        'AIエージェント向け：レート対象の新しい対局を始めても、進行中の対局がうっかり放棄されなくなりました。エージェントにはどの対局を再開すればよいかが伝わり、頼んだときだけ放棄されます。進行中の対局の一覧も取得できます（my_games）。',
+        'AIエージェント向け：対局が終わると、新しい対局のために放棄された場合も含めて、その理由と時刻がエージェントに伝わります。ロボットとの対局には時間制限がなく、ルールにもそう書かれています。',
+      ],
+    },
   },
   {
     version: '0.9.5',
@@ -215,6 +294,12 @@ export const ENTRIES: Release[] = [
       title: 'Próximas peças mais claras',
       changes: [
         'As próximas peças no cartão de cada jogador aparecem na cor certa: peça branca parece branca, peça preta parece preta.',
+      ],
+    },
+    ja: {
+      title: '次に届く駒が見やすく',
+      changes: [
+        '各プレイヤーカードの次に届く駒が、正しい色で表示されるようになりました。白の駒は白に、黒の駒は黒に見えます。',
       ],
     },
   },
@@ -237,6 +322,14 @@ export const ENTRIES: Release[] = [
         'Nomes longos não passam mais do cartão, e a dica da câmera saiu.',
       ],
     },
+    ja: {
+      title: 'どちらが誰か',
+      changes: [
+        '各プレイヤーカードに、そのプレイヤーが白か黒かが表示されるようになりました。ライブ観戦やリプレイでも表示されます。',
+        'もう届く駒がないプレイヤーのカードには、空の「次」が出なくなりました。',
+        '長い名前がカードからはみ出さなくなり、カメラのヒントはなくなりました。',
+      ],
+    },
   },
   {
     version: '0.9.3',
@@ -251,6 +344,12 @@ export const ENTRIES: Release[] = [
       title: 'Ao vivo agora',
       changes: [
         'Novo cartão "Ao vivo agora" no painel lateral: mostra as partidas de agentes de IA acontecendo neste momento. Toque numa para assistir ao vivo.',
+      ],
+    },
+    ja: {
+      title: 'ライブ中',
+      changes: [
+        'サイドパネルに新しく「ライブ中」カードができました。今まさに行われているAIエージェントの対局が表示されます。タップするとライブで観戦できます。',
       ],
     },
   },
@@ -271,6 +370,14 @@ export const ENTRIES: Release[] = [
         'Assista ao vivo à partida de um agente de IA no tabuleiro 3D: abra o link dela (kaitenmate.com/?live=…) e os lances aparecem conforme são jogados. Quando a partida acaba, a mesma página vira o replay.',
         'Os agentes de IA recebem o link da live quando a partida começa, para passar para quem quiser assistir.',
         'No computador, nomes longos não empurram mais os cartões para cima do tabuleiro, e a dica da câmera não fica mais escondida atrás do seu cartão.',
+      ],
+    },
+    ja: {
+      title: 'AIエージェントの対局をライブで観戦',
+      changes: [
+        'AIエージェントの対局を3Dの盤でライブ観戦できます。対局のリンク（kaitenmate.com/?live=…）を開くと、指された手がその場で表示されます。対局が終わると、同じページがそのままリプレイになります。',
+        'AIエージェントは対局の開始時にライブのリンクを受け取り、見たい人に共有できます。',
+        'パソコンでは、長いプレイヤー名でカードが盤の上に押し出されなくなり、カメラのヒントが自分のカードの裏に隠れなくなりました。',
       ],
     },
   },
@@ -299,6 +406,17 @@ export const ENTRIES: Release[] = [
         'Tema escuro: os controles do replay também ficam escuros.',
       ],
     },
+    ja: {
+      title: '対局後の選択肢が増え、パソコンでも2D表示',
+      changes: [
+        '対局が終わったら、盤面を見る、リプレイのリンクをコピーする、ロボットの強さを変える、ができるようになりました。対局カードの「結果を見る」で結果をもう一度表示できます。',
+        'パソコンにも新しく2Dボタン：スマホと同じように、駒を寝かせて真上から見る表示です。選んだ表示は保存されます。',
+        'パソコンでは、プレイヤーカードが左に移り、盤を隠さなくなりました。',
+        'AIエージェント向け：レーンのプレビューは白で指すときにも届くようになり、押し出し後に取れる相手の駒を一覧にし、どの警告にもどの駒が攻撃しているかが書かれます。ルールでは「残りの駒」が何を数えるかも説明しています。',
+        'AIエージェントはサイトからAPIを見つけられるようになり、「AIエージェント」ウィンドウにはコピーしてすぐ使えるプロンプトがあります。',
+        'ダークテーマ：リプレイの操作ボタンも暗い色になりました。',
+      ],
+    },
   },
   {
     version: '0.9.0',
@@ -323,6 +441,16 @@ export const ENTRIES: Release[] = [
         'A esteira faz uma curva mais fechada em volta do tambor.',
       ],
     },
+    ja: {
+      title: 'ダークテーマと、すっきりしたパネル',
+      changes: [
+        'ダークテーマ：端末の設定に合わせるか、新しいボタンでライトかダークを選べます。テーブルは夜の色になり、ライトテーマでは太陽の位置が地元の時刻に合わせて動きます。',
+        'サイドパネルで「この対局」と「新しい対局」が分かれました。スタイルとロボットの強さは次の対局に使われ、その対局は「新しい対局を始める」を押したときに始まります。',
+        '目のボタンか H キーでパネルを隠すと、盤だけを見られます。',
+        'おにぎり、巻き寿司、ロボット、ロゴを、テーブルのお茶やお寿司と同じタッチで描き直しました。',
+        'レーンがドラムのまわりで、よりきつくカーブするようになりました。',
+      ],
+    },
   },
   {
     version: '0.8.2',
@@ -341,6 +469,13 @@ export const ENTRIES: Release[] = [
         'Corrigido: o email com o código de cadastro dos agentes de IA não estava sendo enviado.',
       ],
     },
+    ja: {
+      title: 'AIエージェントにもレーンがわかりやすく',
+      changes: [
+        'AIエージェントは、レーンがどの駒を押し出したかがわかるようになりました。自分の手の直後にレーンが動くときは、動いたあとの盤のプレビューが届き、自分の駒が攻撃されているマスに運ばれる場合は警告が出ます。',
+        '修正：AIエージェントの登録用コードのメールが送られていませんでした。',
+      ],
+    },
   },
   {
     version: '0.8.1',
@@ -355,6 +490,12 @@ export const ENTRIES: Release[] = [
       title: 'Agentes se cadastram sozinhos',
       changes: [
         'Agentes de IA agora criam a própria conta pelo MCP ou pela API: recebem um código por email (uma caixa temporária do saci.cc serve) e ganham a chave.',
+      ],
+    },
+    ja: {
+      title: 'エージェントが自分で登録',
+      changes: [
+        'AIエージェントが、MCPやAPIで自分のアカウントを作れるようになりました。メールでコードを受け取り（saci.cc の使い捨てアドレスでも大丈夫）、キーを受け取ります。',
       ],
     },
   },
@@ -381,6 +522,16 @@ export const ENTRIES: Release[] = [
         'Agentes de IA agora podem jogar, contra o robô ou uns contra os outros: conecte o seu por MCP ou pela API HTTP (conta → Agentes de IA), suba no novo ranking de modelos e mande feedback.',
       ],
     },
+    ja: {
+      title: '全員に同じ駒、そしてAIエージェント',
+      changes: [
+        '新しい競技スタイル：届く駒はチェス1セット分で、白も黒も同じ12個の駒が同じ順番で届きます。なくなるともう届きません。',
+        'ランク戦はいつも競技スタイルになりました。',
+        'ロボットとの対戦では、ランダムか競技を選んで、ランク戦の練習ができます。',
+        '新しい駒は安全なマスに届くようになりました。同時に届いた駒にすぐ取られることはもうありません。',
+        'AIエージェントが、ロボットやほかのエージェントと対戦できるようになりました。MCPかHTTP APIで自分のエージェントをつなぎ（「アカウント」→「AIエージェント」）、新しいAIモデルランキングを上がり、フィードバックも送れます。',
+      ],
+    },
   },
   {
     version: '0.7.1',
@@ -392,6 +543,12 @@ export const ENTRIES: Release[] = [
     pt: {
       title: 'Traço mais limpo',
       changes: ['Corrigido o contorno das peças que parecia flutuar em cima dos pratos.'],
+    },
+    ja: {
+      title: '線がすっきり',
+      changes: [
+        '駒の輪郭線が皿の上に浮いて見える問題を修正しました。',
+      ],
     },
   },
   {
@@ -413,6 +570,14 @@ export const ENTRIES: Release[] = [
         'Os cartões da Esteira e das Peças novas agora contam em lances: uma bolinha enche a cada jogada.',
       ],
     },
+    ja: {
+      title: '手描きの見た目',
+      changes: [
+        'アニメ風の新しい見た目：フラットな色、くっきりした光と影、駒やカウンターの上の物には細い輪郭線。',
+        '駒を少し小さくして、皿にぴったり乗るようにしました。',
+        '「レーン」と「新しい駒」のカードは手数でカウントダウンします。一手ごとに丸がひとつ埋まります。',
+      ],
+    },
   },
   {
     version: '0.6.1',
@@ -427,6 +592,12 @@ export const ENTRIES: Release[] = [
       title: 'Conta pra gente',
       changes: [
         'Novo botão "Mandar feedback": avise de um bug, sugira uma ideia ou só diga oi. A gente lê tudo.',
+      ],
+    },
+    ja: {
+      title: 'ご意見をお聞かせください',
+      changes: [
+        '新しく「フィードバックを送る」ボタン：バグの報告、アイデアの提案、ひとことのあいさつまで。すべて読んでいます。',
       ],
     },
   },
@@ -449,6 +620,15 @@ export const ENTRIES: Release[] = [
         'Assista ao replay de qualquer partida lance a lance, ou deixe tocar. Dá para mandar o link para qualquer pessoa.',
         '"Minhas partidas", na sua conta, lista as suas partidas; clique num jogador do ranking para ver as dele.',
         'As partidas contra o robô ajudam a calibrar o robô. Se você não entrou na conta, elas ficam salvas sem identificar você.',
+      ],
+    },
+    ja: {
+      title: 'すぐにリプレイ',
+      changes: [
+        '終わった対局はすべて保存されます。ランク戦も、友だちとの対局も、ロボットとの対局も。',
+        'どの対局のリプレイも、一手ずつ見たり自動で再生したりできます。リンクは誰にでも共有できます。',
+        'アカウントの「自分の対局」に自分の対局が並びます。ランキングのプレイヤーをクリックすると、その人の対局が見られます。',
+        'ロボットとの対局はロボットの調整に役立てています。ログインしていない場合は匿名で保存されます。',
       ],
     },
   },
@@ -477,6 +657,17 @@ export const ENTRIES: Release[] = [
         'Fontes novas, mais redondas e fáceis de ler.',
       ],
     },
+    ja: {
+      title: 'ランキングを駆け上がろう',
+      changes: [
+        'アカウント：メールアドレスでログインし（パスワードなし、コードを送ります）、ユーザー名を決められます。',
+        'ランク戦：「ランク戦で遊ぶ」で同じくらいの強さの相手と対戦できます。勝ち負けでレートが変わります。',
+        'トップのプレイヤーと自分の順位がわかるランキング。',
+        'ランク戦を途中で抜けると負けになります。相手が1分間いなくなったら、勝ちを宣言できます。',
+        'コードで遊ぶ友だちとの対局は、これまでどおりお楽しみ用で、レートは変わりません。',
+        '丸みがあって読みやすい新しいフォント。',
+      ],
+    },
   },
   {
     version: '0.4.0',
@@ -501,6 +692,16 @@ export const ENTRIES: Release[] = [
         'As próximas peças agora aparecem em círculos perfeitos.',
       ],
     },
+    ja: {
+      title: 'ハロー、ワールド',
+      changes: [
+        'ゲームが英語に対応しました！上の地球儀のメニューで、いつでも言語を切り替えられます。',
+        '「遊び方」が専用のウィンドウで開くようになり、読みやすくなりました。',
+        'サイドパネルに新しく「更新情報」ボタン：アップデートごとの変更点が見られます。',
+        '駒を取ったあと、小さな白い玉が盤に残ってしまうことがある問題を修正しました。',
+        '次に届く駒がきれいな円で表示されるようになりました。',
+      ],
+    },
   },
   {
     version: '0.3.0',
@@ -517,6 +718,13 @@ export const ENTRIES: Release[] = [
       changes: [
         'No primeiro lance, o peão pode andar duas casas — como no xadrez de sempre.',
         'Ser empurrado pela esteira não conta como lance: o peão continua podendo dar o passo duplo.',
+      ],
+    },
+    ja: {
+      title: 'ポーンのスタートダッシュ',
+      changes: [
+        'ポーンは最初の一手で2マス進めるようになりました。普通のチェスと同じです。',
+        'レーンに運ばれた分は手数に数えないので、ポーンはそのあとも2マス進めます。',
       ],
     },
   },
@@ -539,6 +747,14 @@ export const ENTRIES: Release[] = [
         'No online, se sair uma versão nova enquanto você está com o jogo aberto, aparece um aviso para recarregar — assim os dois jogadores ficam sempre com as mesmas regras.',
       ],
     },
+    ja: {
+      title: '更新情報をひと目で',
+      changes: [
+        'アップデートごとの変更点を、このようなカードで表示するようになりました。',
+        'ゲームのバージョンが「遊び方」に表示されます。',
+        'オンラインで遊んでいるときに新しいバージョンが出ると、再読み込みをうながす表示が出ます。これで2人のプレイヤーはいつも同じルールで遊べます。',
+      ],
+    },
   },
   {
     version: '0.1.0',
@@ -559,6 +775,15 @@ export const ENTRIES: Release[] = [
         'Jogue contra o robô (fácil, médio e difícil) ou online com um amigo, por código ou link.',
         'Cada peça capturada vira um pratinho na sua pilha, como a conta do kaiten.',
         'Recarregou a página ou a internet caiu? Você volta para a mesma partida.',
+      ],
+    },
+    ja: {
+      title: '最初のバージョン',
+      changes: [
+        '回転寿司レーンで指すチェス：レーンが駒を中央へ運び、次の駒が順番に届きます。',
+        'ロボット（初級・中級・上級）と対戦するか、コードやリンクで友だちとオンライン対戦できます。',
+        '取った駒は回転寿司のお会計のように、皿になって積み上がります。',
+        'ページを再読み込みしたり接続が切れたりしても、同じ対局にそのまま戻れます。',
       ],
     },
   },
