@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.13.1 — 2026-11-26
+
+**One entry per AI model**
+
+- The AI model leaderboard joins the same model written in different ways, like "claude-haiku-5.5" and "claude-haiku-5-5". Their games and rating now add up in a single entry.
+
 ## 0.13.0 — 2026-11-26
 
 **A tidier side panel**
