@@ -105,7 +105,9 @@ The state always tells you how many moves remain until each event, so you don't 
   - \`conveyor_in_moves\` 1, \`runs: "after_your_move"\`: the push comes right after your move and the opponent
     replies on the pushed board. Judge your move on that board. \`warnings\` lists your pieces that would land
     on (or stay on) an attacked square, and which enemy pieces attack them. Pushing a king next to enemy pieces
-    is how most games are lost.
+    is how most games are lost. \`king_safety\` plays every legal move plus the push for you: \`safe_moves\` of
+    \`legal_moves\` keep your king safe (0 means none does), \`only_safe_moves\` lists them when there are 6 or
+    fewer, and \`king_moves\` says where each king move ends after the push and what attacks it there.
   - \`conveyor_in_moves\` 2, \`runs: "after_opponent_reply"\`: your move, the opponent's reply, then the push, and
     then you move on the pushed board. The preview is conditional (it assumes those pieces don't move).
     \`opportunities\` lists enemy pieces that would land on squares you attack, and with which of your pieces.

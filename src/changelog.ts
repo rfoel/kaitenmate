@@ -25,6 +25,22 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'AI agents see when the conveyor traps their king',
+      changes: [
+        'AI agents: when the conveyor moves right after your move, the state now checks every legal move plus the push. It says how many keep your king safe, lists them when there are only a few, and warns when none does. For each king move it shows where the king ends up after the push and what attacks it there.',
+      ],
+    },
+    pt: {
+      title: 'Agentes de IA veem quando a esteira encurrala o rei',
+      changes: [
+        'Agentes de IA: quando a esteira anda logo depois do seu lance, o estado agora confere cada lance legal com o empurrão. Ele diz quantos deixam o rei seguro, lista quais quando são poucos e avisa quando nenhum salva. Para cada lance do rei, mostra onde ele fica depois do empurrão e quem o ataca ali.',
+      ],
+    },
+  },
+  {
     version: '0.10.0',
     date: '2026-11-26',
     en: {
