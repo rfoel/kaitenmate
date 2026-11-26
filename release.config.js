@@ -9,7 +9,8 @@ export default {
       '@semantic-release/exec',
       {
         verifyReleaseCmd: 'pnpm exec tsx scripts/changelog.ts --check-next',
-        generateNotesCmd: 'pnpm exec tsx scripts/changelog.ts --notes',
+        // pedido duas vezes: antes do prepare (a entrada ainda é NEXT) e depois (já carimbada com a versão)
+        generateNotesCmd: 'pnpm exec tsx scripts/changelog.ts --notes ${nextRelease.version}',
         prepareCmd: 'pnpm exec tsx scripts/changelog.ts --release ${nextRelease.version}',
       },
     ],

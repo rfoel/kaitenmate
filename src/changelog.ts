@@ -25,8 +25,8 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
-    version: '0.10.0',
-    date: '2026-11-26',
+    version: NEXT,
+    date: '',
     en: {
       title: 'A fairer conveyor for Black',
       changes: [

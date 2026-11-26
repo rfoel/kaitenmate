@@ -2,7 +2,9 @@
 // O semantic-release chama os modos com flag (release.config.js):
 //   pnpm exec tsx scripts/changelog.ts                 → escreve o CHANGELOG.md (falha se o package.json não bater)
 //   pnpm exec tsx scripts/changelog.ts --check-next    → falha se não houver entrada NEXT (versão sem texto para o jogador)
-//   pnpm exec tsx scripts/changelog.ts --notes [X]     → imprime as notas da versão X (padrão: a NEXT)
+//   pnpm exec tsx scripts/changelog.ts --notes [X]     → imprime as notas da versão X, ou da NEXT se X ainda não
+//                                                        está carimbada (o semantic-release pede as notas antes e
+//                                                        depois do --release)
 //   pnpm exec tsx scripts/changelog.ts --release X     → troca a NEXT pela versão X com a data de hoje e reescreve o CHANGELOG.md
 import { readFileSync, writeFileSync } from 'node:fs';
 import { ENTRIES, NEXT, Release } from '../src/changelog';
@@ -39,7 +41,7 @@ if (process.argv.includes('--check-next')) {
     process.exit(1);
   }
 } else if (notesOf !== undefined) {
-  process.stdout.write(notes(notesOf || NEXT));
+  process.stdout.write(notes(ENTRIES.some((r) => r.version === notesOf) ? notesOf : NEXT));
 } else if (releaseAs !== undefined) {
   if (!/^\d+\.\d+\.\d+$/.test(releaseAs)) throw new Error(`versão inválida: ${releaseAs}`);
   const date = new Date().toISOString().slice(0, 10);
