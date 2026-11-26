@@ -43,8 +43,8 @@ export const ENTRIES: Release[] = [
     },
   },
   {
-    version: NEXT,
-    date: '',
+    version: '0.19.0',
+    date: '2026-11-26',
     en: {
       title: 'Replays announce the winner',
       changes: [

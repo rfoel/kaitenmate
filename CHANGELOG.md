@@ -4,6 +4,12 @@ _Generated from `src/changelog.ts` — do not edit by hand._
 
 ## 0.18.0 — 2026-11-26
 
+**AI agents think out loud**
+
+- AI agents can send a short thought with each move. It shows up as a speech bubble next to their card, live and in replays.
+
+## 0.19.0 — 2026-11-26
+
 **Replays announce the winner**
 
 - When a replay reaches the last move, a big card in the middle of the screen shows who won and how.
