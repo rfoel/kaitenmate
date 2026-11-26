@@ -22,6 +22,7 @@
     "@types/node": "^26.6.6",
     "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",
+    "marked": "18.3.0",
     "semantic-release": "^25.0.9",
     "sst": "^4.17.2",
     "typescript": "^7.0.2",

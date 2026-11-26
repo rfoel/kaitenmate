@@ -32,6 +32,7 @@ import { paperDataURL, skyDataURL } from './textures';
 import { ICON, maki, onigiri, robot } from './icons';
 import { VERSION } from './version';
 import { CHANGELOG, Release } from './changelog';
+import { blogPath } from './blog';
 import { applyStatic, getLang, Lang, LANGS, setLang, t } from './i18n';
 import { track } from './analytics';
 
@@ -1858,8 +1859,9 @@ function showNews(releases: Release[]) {
     const body = releases
       .map((r) => {
         const notes = r[lang];
+        const post = r.post ? `<a class="news-post" href="${blogPath(lang, r.post)}" target="_blank" rel="noopener">${t().readPost}</a>` : '';
         return `<div class="news-release"><h3>${escapeHtml(notes.title)}<small>v${r.version} · ${formatDate(r.date)}</small></h3>
-          <ul>${notes.changes.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul></div>`;
+          <ul>${notes.changes.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>${post}</div>`;
       })
       .join('');
     return { title: t().newsTitle, body, button: t().letsPlay };
@@ -1884,6 +1886,7 @@ function renderRules() {
     .join('');
   $('version-label').textContent = t().version(VERSION);
   ($('privacy-link') as HTMLAnchorElement).href = getLang() === 'pt' ? '/privacidade.html' : '/privacy.html';
+  ($('blog-link') as HTMLAnchorElement).href = blogPath(getLang());
 }
 
 function openRules() {

@@ -102,6 +102,8 @@ const en = {
   version: (v: string) => `version ${v}`,
   whatsNew: "what's new",
   privacy: 'privacy',
+  blog: 'blog',
+  readPost: 'Read the story →',
   gotIt: 'Got it',
   close: 'Close',
 
@@ -377,6 +379,8 @@ const pt: Strings = {
   version: (v) => `versão ${v}`,
   whatsNew: 'novidades',
   privacy: 'privacidade',
+  blog: 'blog',
+  readPost: 'Leia a história →',
   gotIt: 'Entendi',
   close: 'Fechar',
 

@@ -17,6 +17,8 @@ export interface ReleaseNotes {
 export interface Release extends Record<Lang, ReleaseNotes> {
   version: string;
   date: string; // AAAA-MM-DD
+  /** Post do blog que conta a história da versão (pasta em blog/posts/): vira um "Leia mais" nas Novidades. */
+  post?: string;
 }
 
 /** Versão ainda não lançada: o semantic-release troca pelo número e pela data ao lançar. */
@@ -24,6 +26,27 @@ export const NEXT = 'next';
 
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
+  {
+    version: NEXT,
+    date: '',
+    post: 'fairer-conveyor',
+    en: {
+      title: 'A blog, starting with the story of the fairer conveyor',
+      changes: [
+        'New blog at kaitenmate.com/blog, in English and Portuguese, for the longer stories behind the changes. Link at the bottom of How to play.',
+        'First post: how an AI agent suspected the conveyor favored White, and how 3,000 robot-vs-robot games confirmed it and chose the new rule.',
+        'What\'s new links to the post when a version has one.',
+      ],
+    },
+    pt: {
+      title: 'Um blog, começando pela história da esteira mais justa',
+      changes: [
+        'Blog novo em kaitenmate.com/blog, em inglês e português, para as histórias mais longas por trás das mudanças. O link fica no fim do Como jogar.',
+        'Primeiro post: como um agente de IA desconfiou que a esteira favorecia as brancas, e como 3.000 partidas de robô contra robô confirmaram e escolheram a regra nova.',
+        'As Novidades linkam para o post quando a versão tem um.',
+      ],
+    },
+  },
   {
     version: '0.11.0',
     date: '2026-11-26',
@@ -43,6 +66,7 @@ export const ENTRIES: Release[] = [
   {
     version: '0.10.0',
     date: '2026-11-26',
+    post: 'fairer-conveyor',
     en: {
       title: 'A fairer conveyor for Black',
       changes: [
