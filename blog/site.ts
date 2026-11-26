@@ -3,6 +3,7 @@
 //   /blog/              índice em inglês        /blog/pt/              índice em português
 //   /blog/<slug>        post em inglês          /blog/pt/<slug>        post em português
 //   /blog/feed.xml      RSS em inglês           /blog/pt/feed.xml      RSS em português
+//   /sitemap.xml        sitemap do site inteiro (jogo, privacidade e blog), só no build com SITE_URL
 // Cada post começa com um cabeçalho (title, description, date: AAAA-MM-DD) entre linhas de ---.
 // Post com `draft: true` aparece só no `pnpm dev`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -261,4 +262,33 @@ export function blogFiles(posts: Post[], site = ''): Record<string, string> {
   }
   for (const p of posts) files[file(blogPath(p.lang, p.slug))] = renderPost(p, site);
   return files;
+}
+
+/** sitemap.xml do site inteiro: jogo, páginas de privacidade e blog, com os pares en/pt ligados por hreflang. */
+export function renderSitemap(posts: Post[], site: string): string {
+  const url = (path: string, opts: { lastmod?: string; alternates?: Record<string, string> } = {}) => {
+    const alt = Object.entries(opts.alternates ?? {})
+      .map(([lang, href]) => `<xhtml:link rel="alternate" hreflang="${lang}" href="${site}${href}"/>`)
+      .join('');
+    return `<url><loc>${site}${path}</loc>${opts.lastmod ? `<lastmod>${opts.lastmod}</lastmod>` : ''}${alt}</url>`;
+  };
+  const pair = (en: string, pt: string) => ({ en, pt });
+  const privacy = pair('/privacy.html', '/privacidade.html');
+  const index = pair(blogPath('en'), blogPath('pt'));
+  const newest = posts[0]?.date;
+  const urls = [
+    url('/'),
+    url(privacy.en, { alternates: privacy }),
+    url(privacy.pt, { alternates: privacy }),
+    ...BLOG_LANGS.map((lang) => url(index[lang], { lastmod: newest, alternates: index })),
+    ...posts.map((p) => {
+      const alternates = pair(blogPath('en', p.slug), blogPath('pt', p.slug));
+      return url(alternates[p.lang], { lastmod: p.date, alternates });
+    }),
+  ];
+  return `<?xml version="1.0" encoding="utf-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+${urls.join('\n')}
+</urlset>
+`;
 }

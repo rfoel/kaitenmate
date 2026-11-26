@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 import { AGENT_GUIDE, LLMS_TXT, NOT_THE_WEBSOCKET } from './server/agent-guide';
-import { blogFiles, loadPosts } from './blog/site';
+import { blogFiles, loadPosts, renderSitemap } from './blog/site';
 import { ENTRIES } from './src/changelog';
 
 // Endereço público do site (ex.: SITE_URL=https://kaitenmate.com pnpm build).
@@ -56,6 +56,8 @@ export default defineConfig({
           if (r.post && !posts.some((p) => p.slug === r.post))
             this.error(`src/changelog.ts: a versão ${r.version} aponta para o post "${r.post}", que não existe em blog/posts/ ou é rascunho`);
         for (const [fileName, source] of Object.entries(blogFiles(posts, SITE_URL))) this.emitFile({ type: 'asset', fileName, source });
+        // o sitemap exige endereços absolutos: sem SITE_URL (build local), fica de fora
+        if (SITE_URL) this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: renderSitemap(posts, SITE_URL) });
       },
     },
   ],
