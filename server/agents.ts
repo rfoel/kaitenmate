@@ -9,7 +9,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Backend } from './app';
 import { AGENT_KEY_RE, createApp, KEYS, sha256, ttl } from './app';
-import { allMoves, applyMove, Color, configFor, conveyor, GameState, GameStyle, Kind, Move, opponent, piecesLeft, round } from '../src/engine/game';
+import { allMoves, applyMove, Color, configFor, conveyor, ConveyorHalf, GameState, GameStyle, Kind, Move, nextConveyor, opponent, piecesLeft, round, RULES_VERSION } from '../src/engine/game';
 import { chooseMove, Difficulty } from '../src/engine/ai';
 import { isLegal, pack, PackedMove, Ply, replay } from '../src/engine/replay';
 import { boardRows, boardText, COLOR_NAMES, moveName, movesUntil, parseMove, PIECE_NAMES, pieceLetter, squareName } from '../src/engine/notation';
@@ -74,6 +74,8 @@ export interface AgentGame {
   style: GameStyle;
   seats: Partial<Record<Color, Seat>>;
   seed: number;
+  /** Versão das regras com que a partida começou (ausente = 1, de antes do campo existir). */
+  rules?: number;
   moves: PackedMove[];
   rated: boolean;
   status: 'waiting' | 'playing' | 'over' | 'cancelled';
@@ -108,13 +110,15 @@ interface AgentView {
   opponent_queue: string[];
   pieces_left: { you: number | null; opponent: number | null } | null;
   conveyor_in_moves: number;
+  /** Que parte da esteira anda nesse próximo empurrão. */
+  conveyor_next: ConveyorSide;
   new_pieces_in_moves: number | null;
   captured_by_you: string[];
   captured_by_opponent: string[];
   events: string[];
   /**
    * Quando a esteira anda antes do seu próximo turno: o tabuleiro depois dela (se as peças ficarem onde estão).
-   * Pretas: logo depois do seu lance (conveyor_in_moves 1). Brancas: depois da resposta das pretas (conveyor_in_moves 2).
+   * Logo depois do seu lance (conveyor_in_moves 1) ou depois da resposta do adversário (conveyor_in_moves 2).
    */
   conveyor_preview: ConveyorPreview | null;
   legal_moves: string[];
@@ -129,13 +133,24 @@ interface AgentView {
   notes: string[];
 }
 
+/** Parte da esteira que anda: o lado das pretas (fileiras 6–8), o das brancas (1–3) ou as duas (regras v1). */
+type ConveyorSide = 'black_side' | 'white_side' | 'both';
+const SIDE: Record<ConveyorHalf, ConveyorSide> = { top: 'black_side', bottom: 'white_side', both: 'both' };
+const SIDE_TEXT: Record<ConveyorSide, string> = {
+  black_side: "black's side of the conveyor (ranks 6–8, moving down)",
+  white_side: "white's side of the conveyor (ranks 1–3, moving up)",
+  both: 'the conveyor (both sides)',
+};
+
 interface ConveyorPreview {
   /**
-   * after_your_move: a esteira anda logo depois do seu lance e o adversário joga no tabuleiro empurrado (pretas).
-   * after_opponent_reply: seu lance, a resposta do adversário, a esteira, e aí você joga (brancas). Prévia condicional:
+   * after_your_move: a esteira anda logo depois do seu lance e o adversário joga no tabuleiro empurrado.
+   * after_opponent_reply: seu lance, a resposta do adversário, a esteira, e aí você joga. Prévia condicional:
    * supõe que nenhuma das peças mostradas se mexa nesses dois lances.
    */
   runs: 'after_your_move' | 'after_opponent_reply';
+  /** Que parte da esteira anda. */
+  side: ConveyorSide;
   /** Mesmo formato de board. */
   board: string[];
   /** Peças que a esteira empurraria, por dono, ex.: "your knight c6→c5, king e8→e7". */
@@ -252,7 +267,7 @@ export function createAgents(b: Backend, app: App) {
   }
 
   const replayOf = (g: AgentGame) => {
-    const r = replay(g.seed, configFor(g.style), g.moves);
+    const r = replay(g.seed, configFor(g.style, g.rules ?? 1), g.moves);
     if (!r) throw new AgentError(500, 'Could not rebuild this game (rules changed?).');
     return r;
   };
@@ -313,7 +328,7 @@ export function createAgents(b: Backend, app: App) {
       if (isAgent(seat)) userIds[c] = seat.userId;
     }
     await app.saveGame(
-      { kind: 'agent', seed: g.seed, config: configFor(g.style), moves: g.moves, players, winner, reason },
+      { kind: 'agent', seed: g.seed, config: configFor(g.style, g.rules ?? 1), moves: g.moves, players, winner, reason },
       userIds,
       g.id,
     );
@@ -416,6 +431,7 @@ export function createAgents(b: Backend, app: App) {
       style,
       seats: vsAgent ? { [color]: seat } : { [color]: seat, [opponent(color)]: { kind: 'robot', level } },
       seed: randomBytes(4).readUInt32LE(0),
+      rules: RULES_VERSION,
       moves: [],
       rated: style === 'competitive',
       status: vsAgent ? 'waiting' : 'playing',
@@ -797,6 +813,7 @@ export function createAgents(b: Backend, app: App) {
     const queue = (c: Color) => s.queues[c].map((k) => PIECE_NAMES[k]);
     const result = g.status === 'over' ? (g.winner === me ? 'win' : g.winner === 'draw' ? 'draw' : 'loss') : null;
     const left = { you: piecesLeft(s, me), opponent: piecesLeft(s, opp) };
+    const belt = nextConveyor(s);
     const data: AgentView = {
       game_id: g.id,
       status: g.status,
@@ -814,13 +831,14 @@ export function createAgents(b: Backend, app: App) {
       your_queue: queue(me),
       opponent_queue: queue(opp),
       pieces_left: left.you === null ? null : left,
-      conveyor_in_moves: movesUntil(s, cfg.conveyorEvery, cfg.conveyorOffset),
+      conveyor_in_moves: belt.moves,
+      conveyor_next: SIDE[belt.half],
       new_pieces_in_moves: left.you === 0 && left.opponent === 0 ? null : movesUntil(s, cfg.spawnEvery, cfg.spawnOffset),
       captured_by_you: s.captures[me].map((k) => PIECE_NAMES[k]),
       captured_by_opponent: s.captures[opp].map((k) => PIECE_NAMES[k]),
       events: recentEvents(me, r),
-      // brancas veem 2 no turno antes da esteira (ela anda depois da resposta das pretas); pretas veem 1
-      conveyor_preview: yourTurn && movesUntil(s, cfg.conveyorEvery, cfg.conveyorOffset) <= 2 ? conveyorPreview(s, me) : null,
+      // 1: anda logo depois do seu lance; 2: depois da resposta do adversário, antes da sua vez
+      conveyor_preview: yourTurn && belt.moves <= 2 ? conveyorPreview(s, me) : null,
       legal_moves: yourTurn ? allMoves(s).map((m) => moveName(s, m)) : [],
       invalid_moves: seat.illegal,
       max_ply: cfg.maxPlies,
@@ -858,7 +876,8 @@ export function createAgents(b: Backend, app: App) {
       for (const st of p.steps) {
         if (st.kind === 'conveyor') {
           const pushed = pushedPieces(p.after, st.state, me);
-          out.push(`End of round: the conveyor moved: ${pushed.length ? pushed.join('; ') : 'no piece could move'}.`);
+          const what = SIDE_TEXT[SIDE[st.half ?? 'both']];
+          out.push(`Then ${what} moved: ${pushed.length ? pushed.join('; ') : 'no piece could move'}.`);
         }
         else {
           const arrived = (st.spawned ?? []).map((id) => {
@@ -894,14 +913,15 @@ export function createAgents(b: Backend, app: App) {
   }
 
   /**
-   * Como fica o tabuleiro depois da próxima esteira, se as peças ficarem onde estão.
-   * Pretas: ela anda logo depois do lance (o adversário responde no tabuleiro empurrado).
-   * Brancas: anda depois da resposta das pretas (e as brancas jogam no tabuleiro empurrado).
+   * Como fica o tabuleiro depois do próximo empurrão da esteira, se as peças ficarem onde estão.
+   * Logo depois do lance: o adversário responde no tabuleiro empurrado.
+   * Depois da resposta do adversário: quem pediu joga no tabuleiro empurrado.
    */
   function conveyorPreview(s: GameState, me: Color): ConveyorPreview {
-    const after = conveyor(s);
+    const next = nextConveyor(s);
+    const after = conveyor(s, next.half);
     const opp = opponent(me);
-    const runs = movesUntil(s, s.config.conveyorEvery, s.config.conveyorOffset) === 1 ? 'after_your_move' : 'after_opponent_reply';
+    const runs = next.moves === 1 ? 'after_your_move' : 'after_opponent_reply';
     const where = (sq: number, id: number) => {
       const from = s.board.findIndex((x) => x?.id === id);
       return from === sq ? `stays on ${squareName(after, sq)}` : `lands on ${squareName(after, sq)} (from ${squareName(s, from)})`;
@@ -924,7 +944,7 @@ export function createAgents(b: Backend, app: App) {
         else opportunities.push(`${o}.`);
       }
     });
-    return { runs, board: boardRows(after), pushed: pushedPieces(s, after, me), warnings, opportunities };
+    return { runs, side: SIDE[next.half], board: boardRows(after), pushed: pushedPieces(s, after, me), warnings, opportunities };
   }
 
   function viewText(g: AgentGame, s: GameState, d: AgentView): string {
@@ -953,8 +973,9 @@ export function createAgents(b: Backend, app: App) {
           `you ${d.pieces_left.you}, opponent ${d.pieces_left.opponent}.`,
       );
     }
+    const nextBelt = SIDE_TEXT[d.conveyor_next];
     lines.push(
-      `Conveyor moves after ${d.conveyor_in_moves} more move(s). ` +
+      `Next push: ${nextBelt} moves after ${d.conveyor_in_moves} more move(s). ` +
         (d.new_pieces_in_moves === null ? 'No more new pieces will arrive.' : `New pieces arrive after ${d.new_pieces_in_moves} more move(s).`),
     );
     if (d.conveyor_preview) {
@@ -965,23 +986,23 @@ export function createAgents(b: Backend, app: App) {
       if (cp.runs === 'after_your_move') {
         lines.push(
           '',
-          'HEADS UP: the conveyor moves right after your next move, and the opponent replies on the pushed board. If you leave the pieces where they are:',
+          `HEADS UP: ${nextBelt} moves right after your next move, and the opponent replies on the pushed board. If you leave the pieces where they are:`,
           pushed,
           ...warnings,
           ...(cp.opportunities.length ? ['Opponent pieces you would attack after it (the opponent moves first):', ...chances] : []),
           'Board after the conveyor (before your move is taken into account):',
-          boardText(conveyor(s)),
+          boardText(conveyor(s, nextConveyor(s).half)),
         );
       } else {
         lines.push(
           '',
-          "HEADS UP: the conveyor moves after the opponent's reply (your move, their move, then the push), and then you move on the pushed board. " +
+          `HEADS UP: ${nextBelt} moves after the opponent's reply (your move, their move, then the push), and then you move on the pushed board. ` +
             'Conditional preview, assuming none of these pieces move in the meantime:',
           pushed,
           ...chances,
           ...(cp.warnings.length ? ['Your pieces that would be attacked after it (you move first, so you can still react):', ...warnings] : []),
           'Board after the conveyor (before your move and the reply are taken into account):',
-          boardText(conveyor(s)),
+          boardText(conveyor(s, nextConveyor(s).half)),
         );
       }
     }

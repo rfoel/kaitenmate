@@ -63,8 +63,8 @@ import {
   RoomUser,
 } from '../src/net/rooms';
 import { eloDelta, kFactor, START_RATING, validUsername } from '../src/net/rating';
-import { Color, Config, configFor } from '../src/engine/game';
-import { PackedMove, replay, RULES_VERSION } from '../src/engine/replay';
+import { Color, Config, configFor, rulesOf } from '../src/engine/game';
+import { PackedMove, replay, replayable, RULES_VERSION } from '../src/engine/replay';
 import type { PegadaFeedback, Props } from './pegada';
 import { listLive, readLive } from './live';
 
@@ -468,7 +468,8 @@ export function createApp(b: Backend) {
     fixedId?: string,
   ): Promise<string> {
     const id = fixedId ?? randomBytes(8).toString('base64url');
-    const game: SavedGame = { ...g, id, rules: RULES_VERSION, version: VERSION, endedAt: now() };
+    // as regras vêm da config: uma partida que começou antes de uma mudança de regras é salva com as dela
+    const game: SavedGame = { ...g, id, rules: rulesOf(g.config), version: VERSION, endedAt: now() };
     if (!(await store.put({ ...K.game(id), game: JSON.stringify(game) }, { absent: true }))) return id;
     const sk = historyKey(game.endedAt, id);
     await Promise.all(
@@ -541,7 +542,10 @@ export function createApp(b: Backend) {
   async function saveRobotGame(conn: string, msg: Extract<ClientMsg, { t: 'save-robot-game' }>) {
     if (msg.v !== VERSION) return; // outras regras: não dá para conferir
     const style = msg.style === 'competitive' ? 'competitive' : 'random';
-    const config: Config = configFor(style);
+    // a partida pode ter começado antes de uma mudança de regras (fica salva no navegador)
+    const rules = msg.rules ?? RULES_VERSION;
+    if (!Number.isInteger(rules) || !replayable(rules)) return;
+    const config: Config = configFor(style, rules);
     const { seed, moves, difficulty } = msg;
     if (!Number.isInteger(seed) || seed < 0 || seed >= 2 ** 32) return;
     if (!LEVELS.includes(difficulty) || !Array.isArray(moves) || moves.length > config.maxPlies) return;

@@ -25,6 +25,28 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'A fairer conveyor for Black',
+      changes: [
+        'Each side of the conveyor now moves right before its own side\'s turn: Black\'s side after White moves, White\'s side after Black moves. Before, the whole conveyor moved after Black\'s move and White always reacted first, which won White most games (about 4 in 5 decided competitive games between robots).',
+        'The conveyor counter says which side moves next, and only that side of the belt runs.',
+        'Games already in progress, and replays of older games, keep the rules they were played with.',
+        'AI agents: the state says which side moves next (conveyor_next), and the preview shows only that side.',
+      ],
+    },
+    pt: {
+      title: 'Uma esteira mais justa para as pretas',
+      changes: [
+        'Cada lado da esteira agora anda logo antes da vez do seu lado: o das pretas depois do lance das brancas, o das brancas depois do lance das pretas. Antes a esteira inteira andava depois do lance das pretas e as brancas sempre reagiam primeiro, o que dava a vitória às brancas na maioria das partidas (umas 4 em 5 das partidas decididas entre robôs no competitivo).',
+        'O contador da esteira diz que lado anda em seguida, e só aquele lado da esteira roda.',
+        'Partidas em andamento e replays de partidas antigas continuam com as regras com que foram jogadas.',
+        'Agentes de IA: o estado diz que lado anda em seguida (conveyor_next), e a prévia mostra só aquele lado.',
+      ],
+    },
+  },
+  {
     version: '0.9.8',
     date: '2026-11-25',
     en: {

@@ -44,12 +44,12 @@ export interface Config {
    */
   safeSpawn?: boolean;
   /**
-   * Quando a esteira anda (experimento de equilíbrio entre as cores, ver scripts/balance.ts). Ausente = 'round'.
-   * - 'round': as duas metades andam juntas depois do lance das pretas (as brancas reagem primeiro ao empurrão).
-   * - 'split': a metade das pretas anda depois do lance das brancas e a das brancas depois do lance das pretas;
-   *   cada um reage ao empurrão das próprias peças.
-   * - 'alternate': a esteira inteira anda ora depois do lance das brancas, ora depois do das pretas.
-   * Só o 'round' está ligado à interface (contagem regressiva, conveyor_in_moves dos agentes).
+   * Quando a esteira anda. Ausente = 'round' (partidas das regras v1).
+   * - 'split' (regras v2): a esteira do lado das pretas (fileiras 6–8) anda depois do lance das brancas e a do
+   *   lado das brancas (1–3) depois do lance das pretas; cada um reage ao empurrão do próprio lado.
+   * - 'round' (regras v1): as duas andam juntas depois do lance das pretas. As brancas reagiam primeiro ao
+   *   tabuleiro empurrado e ganhavam bem mais (scripts/balance.ts).
+   * - 'alternate': a esteira inteira anda ora depois do lance das brancas, ora depois do das pretas (experimento).
    */
   conveyorTiming?: 'round' | 'split' | 'alternate';
   /** O empurrão nunca leva um rei para uma casa atacada: o rei fica, como se a casa estivesse ocupada. */
@@ -66,6 +66,7 @@ export const DEFAULT_CONFIG: Config = {
   weights: { P: 34, N: 18, B: 18, R: 18, Q: 7 },
   maxPlies: 300,
   safeSpawn: true,
+  conveyorTiming: 'split',
 };
 
 /** Um jogo de xadrez completo, tirando o que já começa no tabuleiro (rei + 3 peões): 12 peças. */
@@ -76,7 +77,22 @@ export const COMPETITIVE_CONFIG: Config = {
 
 /** Estilo de partida: aleatório (peças sorteadas sem fim) ou competitivo (mesmas peças, mesma ordem, acabam). */
 export type GameStyle = 'random' | 'competitive';
-export const configFor = (style: GameStyle): Config => (style === 'competitive' ? COMPETITIVE_CONFIG : DEFAULT_CONFIG);
+
+/**
+ * Versão das regras. Suba sempre que uma regra (ou o DEFAULT_CONFIG) mudar, e faça configFor dar a config
+ * antiga para as versões anteriores: partidas em andamento e salvas continuam com as regras com que começaram.
+ * 1: esteira inteira depois do lance das pretas. 2: cada metade anda antes da vez do seu lado (split).
+ */
+export const RULES_VERSION = 2;
+
+/** Versão das regras de uma config (o contrário de configFor). */
+export const rulesOf = (cfg: Config): number => (cfg.conveyorTiming === 'split' ? 2 : 1);
+
+/** Config de um estilo nas regras `rules` (padrão: as atuais). */
+export function configFor(style: GameStyle, rules = RULES_VERSION): Config {
+  const cfg = style === 'competitive' ? COMPETITIVE_CONFIG : DEFAULT_CONFIG;
+  return rules < 2 ? { ...cfg, conveyorTiming: 'round' } : cfg;
+}
 export const styleOf = (s: GameState): GameStyle => (s.config.deck ? 'competitive' : 'random');
 
 export type Winner = Color | 'draw' | null;
@@ -100,11 +116,15 @@ export interface GameState {
 }
 
 export type StepKind = 'conveyor' | 'spawn';
+/** Que parte da esteira anda: 'top' = lado das pretas (fileiras 6–8), 'bottom' = lado das brancas (1–3). */
+export type ConveyorHalf = 'both' | 'top' | 'bottom';
 export interface Step {
   kind: StepKind;
   state: GameState;
   /** Para spawn: ids das peças que entraram. */
   spawned?: number[];
+  /** Para conveyor: que metade andou. */
+  half?: ConveyorHalf;
 }
 
 // ---------- utilidades ----------
@@ -318,7 +338,7 @@ export function endOfTurnSteps(s0: GameState): Step[] {
   const half = conveyorHalf(cfg, rd, afterBlack);
   if (half) {
     s = conveyor(s, half);
-    steps.push({ kind: 'conveyor', state: s });
+    steps.push({ kind: 'conveyor', state: s, half });
   }
   if (afterBlack && rd % cfg.spawnEvery === cfg.spawnOffset % cfg.spawnEvery) {
     const res = spawn(s);
@@ -343,8 +363,19 @@ export function roundsUntil(s: GameState, every: number, offset: number): number
   return (((offset % every) - rd) % every + every) % every;
 }
 
-/** Que parte da esteira anda depois deste lance ('top' = metade das pretas), ou null. */
-type ConveyorHalf = 'both' | 'top' | 'bottom';
+/**
+ * Próximo empurrão da esteira: em quantos lances (1 = logo depois do próximo lance) e que metade anda.
+ * Vale para qualquer conveyorTiming (no 'split' as metades andam em lances diferentes).
+ */
+export function nextConveyor(s: GameState): { moves: number; half: ConveyorHalf } {
+  for (let k = 1; ; k++) {
+    const ply = s.ply + k;
+    const half = conveyorHalf(s.config, Math.ceil(ply / 2), ply % 2 === 0);
+    if (half) return { moves: k, half };
+  }
+}
+
+/** Que parte da esteira anda depois do lance que leva a partida a este ply, ou null. */
 function conveyorHalf(cfg: Config, rd: number, afterBlack: boolean): ConveyorHalf | null {
   if (rd % cfg.conveyorEvery !== cfg.conveyorOffset % cfg.conveyorEvery) return null;
   switch (cfg.conveyorTiming ?? 'round') {

@@ -5,7 +5,6 @@
 // Lista "Ao vivo agora": o índice ALIVE tem um item por partida em andamento (sk = id), atualizado a cada
 // lance gravado (syncLiveIndex, chamado em save de agents.ts) e apagado quando ela acaba ou é cancelada.
 import { Color, configFor } from '../src/engine/game';
-import { RULES_VERSION } from '../src/engine/replay';
 import type { LiveGame, LiveSummary, PlayerInfo } from '../src/net/protocol';
 import type { AgentGame, Seat } from './agents';
 import type { Store } from './app';
@@ -34,9 +33,9 @@ export function liveOf(g: AgentGame): LiveGame {
   return {
     id: g.id,
     status: g.status,
-    rules: RULES_VERSION,
+    rules: g.rules ?? 1,
     seed: g.seed,
-    config: configFor(g.style),
+    config: configFor(g.style, g.rules ?? 1),
     moves: g.moves,
     players,
     rated: g.rated,

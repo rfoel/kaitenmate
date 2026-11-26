@@ -6,10 +6,11 @@
 //                              [--rules round,split,alternate,kingsafe] [--workers 8] [--seed 1]
 //
 // Regras (Config.conveyorTiming / kingSafePush em src/engine/game.ts):
-//   round      a de hoje: a esteira inteira anda depois do lance das pretas
-//   split      a metade das pretas anda depois do lance das brancas, a das brancas depois do lance das pretas
+//   split      a atual (regras v2): a metade das pretas anda depois do lance das brancas, a das brancas depois
+//              do lance das pretas
+//   round      a das regras v1: a esteira inteira anda depois do lance das pretas
 //   alternate  a esteira inteira anda ora depois das brancas, ora depois das pretas
-//   kingsafe   a de hoje, mas o empurrão nunca leva o rei para uma casa atacada
+//   kingsafe   a v1, mas o empurrão nunca leva o rei para uma casa atacada
 //
 // Os mesmos seeds valem para todas as regras (partidas pareadas) e o sorteio do robô também usa seed,
 // então rodar de novo com os mesmos argumentos dá o mesmo resultado.
@@ -20,10 +21,10 @@ import { chooseMove, Difficulty } from '../src/engine/ai';
 import { applyMove, Config, configFor, GameStyle, newGame, Winner } from '../src/engine/game';
 
 const RULES = {
-  round: {},
   split: { conveyorTiming: 'split' },
+  round: { conveyorTiming: 'round' },
   alternate: { conveyorTiming: 'alternate' },
-  kingsafe: { kingSafePush: true },
+  kingsafe: { conveyorTiming: 'round', kingSafePush: true },
 } satisfies Record<string, Partial<Config>>;
 type Rule = keyof typeof RULES;
 

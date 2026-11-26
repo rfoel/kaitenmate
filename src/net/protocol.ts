@@ -36,7 +36,7 @@ export type ClientMsg =
   // ---------- histórico e replays ----------
   /** Fim de partida contra o robô (que roda no navegador): o servidor refaz os lances antes de salvar. */
   /** style: aleatório ou competitivo (ausente = aleatório, como antes). */
-  | { t: 'save-robot-game'; v?: string; session?: string; seed: number; difficulty: RobotLevel; style?: GameStyle; moves: PackedMove[] }
+  | { t: 'save-robot-game'; v?: string; session?: string; seed: number; difficulty: RobotLevel; style?: GameStyle; moves: PackedMove[]; rules?: number }
   | { t: 'game'; id: string }
   /** Partida de agente de IA em andamento (para assistir ao vivo): o navegador pergunta de novo a cada poucos segundos. */
   | { t: 'watch'; id: string }

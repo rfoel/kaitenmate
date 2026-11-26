@@ -1,13 +1,15 @@
 // Partidas gravadas: seed inicial + lances. O motor é determinístico, então isso basta para refazer
 // a partida inteira (esteira e peças novas inclusive). Usado no servidor (validar partidas contra o robô,
 // que rodam no navegador) e no navegador (replay).
-import { allMoves, Color, Config, endOfTurnSteps, GameState, makeMove, Move, movesFrom, newGame, Step } from './game';
+import { allMoves, Color, Config, endOfTurnSteps, GameState, makeMove, Move, movesFrom, newGame, RULES_VERSION, Step } from './game';
+
+export { RULES_VERSION };
 
 /**
- * Versão das regras. Suba sempre que uma regra (ou o DEFAULT_CONFIG) mudar: partidas de regras antigas
- * não podem ser refeitas com o motor novo (dariam outra partida), então o replay mostra só o resultado.
+ * Dá para refazer uma partida destas regras? As da v1 em diante guardam a config com que foram jogadas
+ * (sem conveyorTiming = esteira 'round'), então o motor de hoje refaz igual.
  */
-export const RULES_VERSION = 1;
+export const replayable = (rules: number) => rules >= 1 && rules <= RULES_VERSION;
 
 /** Lance compacto: [de, para], ou null = passou a vez (sem lances). */
 export type PackedMove = [number, number] | null;

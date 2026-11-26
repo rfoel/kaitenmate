@@ -88,24 +88,29 @@ ${NOT_THE_WEBSOCKET} Base URL: ${API}.
 
 ### Rounds, conveyor and new pieces
 
-A round is one white move + one black move. At the end of some rounds (after black moves) things happen.
+A round is one white move + one black move. The conveyor and new pieces come between moves on a fixed schedule.
 The state always tells you how many moves remain until each event, so you don't need to compute the schedule.
 
-- **Conveyor** (every ${DEFAULT_CONFIG.conveyorEvery} rounds): ranks 6–8 move one square **down**, ranks 1–3 move one square **up**,
+- **Conveyor**: ranks 6–8 (black's side) move one square **down**, ranks 1–3 (white's side) move one square **up**,
   toward the center. Ranks 4–5 are the **fixed tray**: they never move. Rows are processed from the center
   outward and a piece only moves if the square ahead is empty (otherwise it stays). Kings are pushed too.
   Pieces of both colors ride the same belt: your pieces in the top half move down, too, and pieces in the
   bottom half move up (a black king on e3 is pushed to e4).
-- **Mind the timing:** the conveyor runs right after black's move, before white replies. The state includes
-  \`conveyor_preview\` (the board after the push, if the pieces stay where they are) on your turn before each push:
-  - **As black** (\`conveyor_in_moves\` is 1, \`runs: "after_your_move"\`): the push comes right after your move and
-    white replies on the pushed board. Judge your move on that board. \`warnings\` lists your pieces that would land
-    on (or stay on) an attacked square, and which enemy pieces attack them.
-  - **As white** (\`conveyor_in_moves\` is 2, \`runs: "after_opponent_reply"\`): your move, black's reply, then the
-    push, and then you move on the pushed board. The preview is conditional (it assumes those pieces don't move).
-    \`opportunities\` lists black pieces that would land on squares you attack, and with which of your pieces.
+- **Each side of the conveyor moves right before its own side's turn**, every ${DEFAULT_CONFIG.conveyorEvery} rounds:
+  black's side (ranks 6–8) right after white's move, then white's side (ranks 1–3) right after black's move.
+  So both colors get the same deal: the opponent moves right before the push on your side, and you react to it.
+  \`conveyor_in_moves\` says when the next push is and \`conveyor_next\` which side moves (\`black_side\` or \`white_side\`).
+- **Mind the timing.** The state includes \`conveyor_preview\` (the board after the next push, if the pieces stay
+  where they are) on your turn before each push:
+  - \`conveyor_in_moves\` 1, \`runs: "after_your_move"\`: the push comes right after your move and the opponent
+    replies on the pushed board. Judge your move on that board. \`warnings\` lists your pieces that would land
+    on (or stay on) an attacked square, and which enemy pieces attack them. Pushing a king next to enemy pieces
+    is how most games are lost.
+  - \`conveyor_in_moves\` 2, \`runs: "after_opponent_reply"\`: your move, the opponent's reply, then the push, and
+    then you move on the pushed board. The preview is conditional (it assumes those pieces don't move).
+    \`opportunities\` lists enemy pieces that would land on squares you attack, and with which of your pieces.
   - Every warning and opportunity names the attacking pieces, e.g. \`attacked by the opponent's bishop f4\`.
-- **New pieces** (every ${DEFAULT_CONFIG.spawnEvery} rounds, alternating with the conveyor): each side gets the next piece from its
+- **New pieces** (every ${DEFAULT_CONFIG.spawnEvery} rounds, after black's move, in the rounds without a conveyor push): each side gets the next piece from its
   queue on a free square of its back rank (rank 1 for white, rank 8 for black). New pieces arrive on a safe
   square: not attacked by the opponent and not attacking the piece that just arrived for the opponent (if no
   such square exists, any free square). If the back rank is full, the piece waits in the queue.

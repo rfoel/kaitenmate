@@ -1113,9 +1113,11 @@ export class Board3D {
     });
   }
 
-  pulseConveyor() {
+  /** Anima a esteira: as duas metades, ou só a de cima ('top', lado das pretas, dir 1) ou a de baixo. */
+  pulseConveyor(half: 'both' | 'top' | 'bottom' = 'both') {
     const now = performance.now();
     for (const b of this.belts) {
+      if (half !== 'both' && (half === 'top') !== (b.dir === 1)) continue;
       b.from = b.offset = Math.round(b.offset);
       b.start = now;
     }

@@ -12,6 +12,7 @@ import {
   Move,
   movesFrom,
   newGame,
+  nextConveyor,
   opponent,
   piecesLeft,
   round,
@@ -25,7 +26,7 @@ import { Board3D, SyncMode } from './scene3d';
 import { audio } from './audio';
 import { OnlineClient } from './net/client';
 import type { AgentKeyInfo, ErrorCode, FeedbackContext, FeedbackKind, GameSummary, LeaderRow, LiveGame, LiveSummary, ModelRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
-import { pack, PackedMove, Ply, randomSeed, replay, RULES_VERSION } from './engine/replay';
+import { pack, PackedMove, Ply, randomSeed, replay, replayable, RULES_VERSION } from './engine/replay';
 import { CLAIM_AFTER_MS, ROBOT_RATING } from './net/rating';
 import { paperDataURL, skyDataURL } from './textures';
 import { ICON, maki, onigiri, robot } from './icons';
@@ -145,6 +146,8 @@ interface RobotLog {
   moves: PackedMove[];
   /** Níveis que o robô usou (trocar no meio = "mixed"). */
   levels: Difficulty[];
+  /** Versão das regras com que a partida começou (ausente = 1). */
+  rules?: number;
   sent?: boolean;
 }
 let robotLog: RobotLog | null = null;
@@ -169,7 +172,7 @@ function uploadRobotGame() {
   if (mode !== 'ai' || !log || log.sent || !state.winner) return;
   log.sent = true;
   const level: RobotLevel = log.levels.length === 1 ? log.levels[0] : log.levels.length ? 'mixed' : gameLevel;
-  net.send({ t: 'save-robot-game', v: VERSION, session: session ?? undefined, seed: log.seed, difficulty: level, style: styleOf(state), moves: log.moves });
+  net.send({ t: 'save-robot-game', v: VERSION, session: session ?? undefined, seed: log.seed, difficulty: level, style: styleOf(state), moves: log.moves, rules: log.rules ?? 1 });
 }
 
 /** Fila de animações vindas do servidor (para não atropelar uma na outra). */
@@ -557,17 +560,27 @@ function renderQueue(who: 'me' | 'opp', c: Color) {
 
 /** Contagem em lances (não em rodadas): uma bolinha por lance, que enche a cada jogada. */
 function renderEvent(kind: 'conveyor' | 'spawn', s: GameState, every: number, offset: number) {
-  // o evento acontece no fim da rodada, depois do lance das pretas
   const total = 2 * every;
-  const left = 2 - (s.ply % 2) + 2 * roundsUntil(s, every, offset); // 1..total
+  const tr = t();
+  let left: number; // 1..total
+  let what: string;
+  if (kind === 'conveyor') {
+    // a esteira pode andar depois do lance de qualquer um (cada metade antes da vez do seu lado)
+    const next = nextConveyor(s);
+    left = next.moves;
+    what = next.half === 'both' ? tr.conveyorEvent : tr.conveyorSide[next.half];
+  } else {
+    // peças novas chegam no fim da rodada, depois do lance das pretas
+    left = 2 - (s.ply % 2) + 2 * roundsUntil(s, every, offset);
+    what = tr.spawnEvent;
+  }
   const box = $(`bar-${kind}`);
   if (box.childElementCount !== total) box.innerHTML = '<span class="pip"></span>'.repeat(total);
   [...box.children].forEach((pip, i) => {
     pip.classList.toggle('on', i < total - left);
     pip.classList.toggle('soon', left === 1 && i === total - 1);
   });
-  const tr = t();
-  let text = tr.eventIn(kind === 'conveyor' ? tr.conveyorEvent : tr.spawnEvent, left);
+  let text = tr.eventIn(what, left);
   if (kind === 'spawn') {
     // competitivo: as peças acabam
     const mine = piecesLeft(s, myColor);
@@ -646,7 +659,7 @@ async function animateStep(step: Step) {
     toast(t().toastConveyor, 'green');
     audio.play('conveyor');
     await sleep(250);
-    board.pulseConveyor();
+    board.pulseConveyor(step.half);
     state = step.state;
     render('conveyor');
     await sleep(700);
@@ -726,7 +739,7 @@ function resetBoard(s: GameState, color: Color) {
 function startLocalGame() {
   const seed = randomSeed();
   gameLevel = difficulty;
-  robotLog = { seed, moves: [], levels: [] };
+  robotLog = { seed, moves: [], levels: [], rules: RULES_VERSION };
   resetBoard(newGame(seed, configFor(robotStyle)), 'w');
   saveLocal();
 }
@@ -1565,7 +1578,7 @@ function updateLive(rp: ReplayView, l: LiveGame) {
   const following = rp.at >= shown;
   rp.game = liveToSaved(l);
   rp.live = l.status;
-  if (l.moves.length !== shown && l.rules === RULES_VERSION) {
+  if (l.moves.length !== shown && replayable(l.rules)) {
     const r = replay(l.seed, l.config, l.moves);
     if (r) {
       rp.plies = r.plies;
@@ -1649,7 +1662,7 @@ function startReplay(game: SavedGame, live?: LiveGame['status']) {
   if (!live) stopLive();
   if (mode === 'online' && onlinePhase !== 'idle') leaveRoom();
   for (const id of ['history', 'leaderboard', 'account', 'agents', 'rules', 'news']) $(id).classList.add('hidden');
-  const r = game.rules === RULES_VERSION ? replay(game.seed, game.config, game.moves) : null;
+  const r = replayable(game.rules) ? replay(game.seed, game.config, game.moves) : null;
   // eu joguei essa partida (ou é do meu agente)? então vejo do meu lado
   const mine = (['w', 'b'] as Color[]).find((c) => profile?.username && game.players[c].username === profile.username);
   replaying = { game, plies: r?.plies ?? null, start: r?.start ?? null, at: 0, playing: false, ...(live ? { live } : {}) };
