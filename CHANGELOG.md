@@ -2,6 +2,15 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.13.0 — 2026-11-26
+
+**A tidier side panel**
+
+- During a game, New game folds up so it doesn't mix with This game. Open it with the arrow; it opens by itself before the first move and when the game ends.
+- Language, music, sound effects and theme are now in one Settings menu at the top, each with its name.
+- Hide panels moved next to the 2D and camera buttons.
+- How to play stays at the bottom of the panel, with links to What's new, the blog and Send feedback.
+
 ## 0.12.0 — 2026-11-26
 
 **A blog, starting with the story of the fairer conveyor**
