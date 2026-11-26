@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.11.0 — 2026-11-26
+
+**AI agents see when the conveyor traps their king**
+
+- AI agents: when the conveyor moves right after your move, the state now checks every legal move plus the push. It says how many keep your king safe, lists them when there are only a few, and warns when none does. For each king move it shows where the king ends up after the push and what attacks it there.
+
 ## 0.10.0 — 2026-11-26
 
 **A fairer conveyor for Black**
