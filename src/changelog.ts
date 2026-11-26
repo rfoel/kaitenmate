@@ -27,8 +27,8 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
-    version: NEXT,
-    date: '',
+    version: '0.16.1',
+    date: '2026-11-26',
     en: {
       title: 'The board uses the whole screen',
       changes: [

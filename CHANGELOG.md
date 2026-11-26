@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.16.1 — 2026-11-26
+
+**The board uses the whole screen**
+
+- On desktop, the board is centered in the whole screen minus the side panel. The player cards only sit in the corners, so the board fits between them, a bit bigger, and no longer slides under the panel on smaller screens.
+
 ## 0.16.0 — 2026-11-26
 
 **Feedback is now a conversation**
