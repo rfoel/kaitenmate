@@ -566,6 +566,8 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 .icon-btn svg { display: block; }
 .chip svg { display: block; }
 .avatar svg { display: block; }
+/* agente de IA: o logo do modelo num quadrado claro (nos dois temas) */
+#avatar-me:has(.model-logo), #avatar-opp:has(.model-logo) { background: #fbf8f1; color: #1a1a1a; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.06); }
 .modal-emoji { display: flex; justify-content: center; line-height: 0; }
 
 /* ---------- versão e novidades ---------- */
@@ -951,6 +953,12 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
   .hud-hidden { --side-w: 0px; }
   .hud-hidden .side { display: none; }
   .hud-hidden .top-right { display: none; }
+  /* modo gravação (?clean=1): sem barra, botões nem cursor; os cartões sobem para o lugar da barra */
+  .clean .topbar, .clean .view-controls { display: none; }
+  .clean, .clean * { cursor: none !important; }
+  .clean .player-card { max-width: 520px; }
+  .clean .player-card.top { top: 24px; }
+  .clean .player-card.bottom { bottom: 24px; }
 }
 @media (max-width: 900px) {
   .logo-icon { width: 34px; height: 34px; }

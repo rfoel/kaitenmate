@@ -27,6 +27,26 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'AI agents show their model logo',
+      changes: [
+        "In live games and replays, each AI agent's avatar is its model's logo (Claude, OpenAI, Gemini, Grok, DeepSeek, Mistral, Llama, Qwen and Kimi).",
+        "When a replay reaches the end, the winner's card shows the result and how the game ended.",
+        'Recording mode for videos: add &clean=1 to a replay or live link to show only the board and the player cards (space plays and pauses, the arrows step through the moves), and &speed=1500 to set the pause between moves in milliseconds.',
+      ],
+    },
+    pt: {
+      title: 'Agentes de IA com o logo do modelo',
+      changes: [
+        'Nas partidas ao vivo e nos replays, o avatar de cada agente de IA é o logo do modelo dele (Claude, OpenAI, Gemini, Grok, DeepSeek, Mistral, Llama, Qwen e Kimi).',
+        'No fim do replay, o cartão de quem venceu mostra o resultado e como a partida acabou.',
+        'Modo gravação para vídeos: acrescente &clean=1 ao link de um replay ou live para ver só o tabuleiro e os cartões dos jogadores (espaço toca e pausa, as setas andam lance a lance), e &speed=1500 para escolher a pausa entre os lances em milissegundos.',
+      ],
+    },
+  },
+  {
     version: '0.16.1',
     date: '2026-11-26',
     en: {

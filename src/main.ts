@@ -30,6 +30,7 @@ import { pack, PackedMove, Ply, randomSeed, replay, replayable, RULES_VERSION } 
 import { CLAIM_AFTER_MS, ROBOT_RATING } from './net/rating';
 import { paperDataURL, skyDataURL } from './textures';
 import { ICON, maki, onigiri, robot } from './icons';
+import { modelLogo } from './model-logos';
 import { VERSION } from './version';
 import { CHANGELOG, Release } from './changelog';
 import { blogLang, blogPath } from './blog';
@@ -59,7 +60,14 @@ document.getElementById('chip-replay')!.innerHTML = ICON.history;
 for (const k of ['rpFirst', 'rpPrev', 'rpPlay', 'rpNext', 'rpLast'] as const) {
   document.getElementById(k.replace('rp', 'rp-').toLowerCase())!.innerHTML = ICON[k];
 }
-document.getElementById('avatar-me')!.innerHTML = onigiri('neutral', 40);
+/** Troca o desenho do avatar só quando muda (kind identifica o desenho). */
+function setAvatar(who: 'me' | 'opp', kind: string, html: () => string) {
+  const el = document.getElementById(`avatar-${who}`)!;
+  if (el.dataset.kind === kind) return;
+  el.innerHTML = html();
+  el.dataset.kind = kind;
+}
+setAvatar('me', 'onigiri', () => onigiri('neutral', 40));
 
 const GLYPH: Record<Kind, string> = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
 const glyph = (k: Kind) => GLYPH[k] + '︎'; // força o glifo de texto (sem emoji)
@@ -296,10 +304,22 @@ $('btn-new').addEventListener('click', () => {
   renderChrome();
 });
 
+// ---------- modo gravação (replay/live para vídeo) ----------
+// ?clean=1: só o tabuleiro e os cartões dos jogadores, sem barra, painel, botões nem cursor; o replay se controla
+// pelo teclado (espaço toca/pausa, setas andam um lance, Home volta ao início).
+// ?speed=<ms>: pausa entre os lances ao tocar o replay ou acompanhar a live (padrão 450).
+const urlParams = new URLSearchParams(location.search);
+const cleanMode = urlParams.get('clean') === '1';
+const speedParam = Number(urlParams.get('speed'));
+const REPLAY_PAUSE_MS = urlParams.has('speed') && Number.isFinite(speedParam) ? Math.max(0, Math.min(10_000, speedParam)) : 450;
+if (cleanMode) document.documentElement.classList.add('clean');
+
 // ---------- esconder o HUD (só o tabuleiro e os cartões dos jogadores) ----------
 const HUD_KEY = 'kaitenmate:hud-hidden';
-let hudHidden = localStorage.getItem(HUD_KEY) === '1';
+// no modo gravação fica sempre escondido (sem salvar a escolha)
+let hudHidden = cleanMode || localStorage.getItem(HUD_KEY) === '1';
 function setHud(hidden: boolean) {
+  if (cleanMode) return;
   hudHidden = hidden;
   if (hidden) localStorage.setItem(HUD_KEY, '1');
   else localStorage.removeItem(HUD_KEY);
@@ -521,11 +541,8 @@ function renderChrome() {
         ? tr.opponentAwayInfo
         : tr.youPlay(myColor === 'w');
 
-  const oppAvatar = online ? maki('neutral', 40) : robot('neutral', 40);
-  if ($('avatar-opp').dataset.kind !== String(online)) {
-    $('avatar-opp').innerHTML = oppAvatar;
-    $('avatar-opp').dataset.kind = String(online);
-  }
+  setAvatar('me', 'onigiri', () => onigiri('neutral', 40));
+  setAvatar('opp', online ? 'maki' : 'robot', () => (online ? maki('neutral', 40) : robot('neutral', 40)));
   const opp = rankedSeats?.[opponent(myColor)];
   $('name-opp').textContent = opp ? `${opp.username} · ${opp.rating}` : online ? tr.opponent : tr.robot;
   const me = rankedSeats?.[myColor];
@@ -585,12 +602,21 @@ function render(syncMode: SyncMode | null = null, spawned: number[] = []) {
   $('status-me').textContent = !waitingForGame && s.turn === myColor && !s.winner && !busy ? tr.yourTurn : '';
   if (replaying) {
     st.textContent = $('status-me').textContent = '';
-    // de quem é a vez na posição da tela; ao vivo e no último lance: ele está pensando no próximo
-    if (!s.winner) {
+    const atEnd = !!replaying.plies && replaying.at >= replaying.plies.length;
+    // acabou (rei capturado, desistência, tempo…) e a tela está no último lance: o resultado no cartão de quem
+    // venceu (empate: nos dois). Live cancelada não tem resultado.
+    const over = atEnd && !liveNow(replaying) && replaying.live !== 'cancelled';
+    if (!over && !s.winner) {
+      // de quem é a vez na posição da tela; ao vivo e no último lance: ele está pensando no próximo
       const el = $(s.turn === myColor ? 'status-me' : 'status-opp');
-      const atEnd = !!replaying.plies && replaying.at >= replaying.plies.length;
       if (liveNow(replaying) && atEnd) el.innerHTML = `<span class="dots"><span></span><span></span><span></span></span>${tr.thinking}`;
       else el.textContent = tr.toMove;
+    } else if (over) {
+      const g = replaying.game;
+      const res = `${g.winner === 'draw' ? tr.results.draw : tr.results.win} · ${tr.reasons[g.reason]}`;
+      for (const [who, c] of [['me', myColor], ['opp', opp]] as const) {
+        if (g.winner === 'draw' || g.winner === c) $(`status-${who}`).textContent = res;
+      }
     }
   }
 
@@ -1657,7 +1683,7 @@ async function followLive(rp: ReplayView) {
   renderReplay();
   while (replaying === rp && rp.playing && rp.plies && rp.at < rp.plies.length) {
     if (!(await replayForward())) break;
-    await sleep(450);
+    await sleep(REPLAY_PAUSE_MS);
   }
   if (replaying === rp) {
     rp.playing = false;
@@ -1777,7 +1803,7 @@ async function replayPlay() {
   renderReplay();
   while (replaying === rp && rp.playing && rp.at < rp.plies.length) {
     if (!(await replayForward())) break;
-    await sleep(450);
+    await sleep(REPLAY_PAUSE_MS);
   }
   if (replaying === rp) {
     rp.playing = false;
@@ -1833,10 +1859,14 @@ function renderReplayChrome() {
   $('name-me').textContent = withRating(g.players[myColor]);
   $('name-opp').textContent = withRating(g.players[opp]);
   $('stat-opp-label').textContent = t().opponentPieces;
-  const kind = g.players[opp].robot ? 'robot' : 'maki';
-  if ($('avatar-opp').dataset.kind !== kind) {
-    $('avatar-opp').innerHTML = kind === 'robot' ? robot('neutral', 40) : maki('neutral', 40);
-    $('avatar-opp').dataset.kind = kind;
+  // agente de IA: o logo do modelo; senão robô, ou onigiri/maki para gente
+  for (const [who, c] of [['me', myColor], ['opp', opp]] as const) {
+    const p = g.players[c];
+    const logo = p.model ? modelLogo(p.model, 30) : null;
+    if (logo) setAvatar(who, `model:${p.model}`, () => logo);
+    else if (p.robot) setAvatar(who, 'robot', () => robot('neutral', 40));
+    else if (who === 'me') setAvatar(who, 'onigiri', () => onigiri('neutral', 40));
+    else setAvatar(who, 'maki', () => maki('neutral', 40));
   }
 }
 
@@ -1856,6 +1886,13 @@ $('rp-slider').addEventListener('input', (e) => {
   replayGoto(to);
 });
 $('rp-exit').addEventListener('click', exitReplay);
+document.addEventListener('keydown', (e) => {
+  if (!cleanMode || !replaying?.plies || e.metaKey || e.ctrlKey || e.altKey) return;
+  const click = { ' ': 'rp-play', ArrowRight: 'rp-next', ArrowLeft: 'rp-prev', Home: 'rp-first', End: 'rp-last' }[e.key];
+  if (!click) return;
+  e.preventDefault();
+  $(click).click();
+});
 $('rp-copy').addEventListener('click', async () => {
   if (!replaying) return;
   track('link_replay_copiado', { ao_vivo: liveNow(replaying) });
