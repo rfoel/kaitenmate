@@ -65,7 +65,16 @@ export default $config({
     // então 1 vCPU inteira (1769 MB) e até 30 s por lance (limite do API Gateway HTTP)
     const api = new sst.aws.ApiGatewayV2('Api', {
       domain: isProd ? `api.${DOMAIN}` : undefined,
-      cors: false, // a própria função responde o CORS
+      // CORS respondido pelo API Gateway. Não dá para deixar só com a função: "cors: false" no SST vira uma
+      // configuração vazia, e aí o API Gateway responde o preflight sozinho, sem cabeçalho nenhum, e o navegador
+      // barra. Com CORS configurado, ele ignora o CORS que a função devolve.
+      cors: {
+        allowOrigins: ['*'],
+        allowMethods: ['GET', 'POST'],
+        allowHeaders: ['authorization', 'content-type', 'mcp-protocol-version', 'mcp-session-id'],
+        exposeHeaders: ['www-authenticate', 'mcp-session-id'],
+        maxAge: '1 day',
+      },
     });
     api.route('$default', {
       handler: 'server/api.handler',

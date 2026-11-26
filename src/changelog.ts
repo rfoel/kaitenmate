@@ -27,6 +27,22 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'Screenshots in feedback, now for real',
+      changes: ['Fixed: sending feedback with a screenshot failed with "Couldn\'t reach the server".'],
+    },
+    pt: {
+      title: 'Prints no feedback, agora de verdade',
+      changes: ['Corrigido: mandar feedback com print falhava com "Não deu para falar com o servidor".'],
+    },
+    ja: {
+      title: 'フィードバックへのスクリーンショット添付を修正',
+      changes: ['修正：スクリーンショット付きのフィードバックを送ると「サーバーに接続できませんでした」と表示されて送れませんでした。'],
+    },
+  },
+  {
     version: '0.15.0',
     date: '2026-11-26',
     en: {
