@@ -2,6 +2,14 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.16.0 — 2026-11-26
+
+**Feedback is now a conversation**
+
+- After you send feedback, our reply shows up right there, and you can answer back. If you leave your email, the reply goes there too.
+- When a new reply arrives, the Feedback link gets a dot.
+- Signed in, your email is already filled in.
+
 ## 0.15.1 — 2026-11-26
 
 **Screenshots in feedback, now for real**
