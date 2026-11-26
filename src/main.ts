@@ -40,16 +40,16 @@ import { track } from './analytics';
 document.getElementById('paper')!.style.backgroundImage = `url(${paperDataURL()})`;
 
 // ícones desenhados (sem emoji)
-document.getElementById('btn-music')!.innerHTML = ICON.music;
-document.getElementById('btn-sfx')!.innerHTML = ICON.speaker;
+document.getElementById('btn-settings')!.innerHTML = ICON.settings;
+document.getElementById('music-icon')!.innerHTML = ICON.music18;
+document.getElementById('sfx-icon')!.innerHTML = ICON.speaker18;
+document.getElementById('theme-icon')!.innerHTML = ICON.themeAuto18;
 document.getElementById('btn-camera')!.innerHTML = ICON.camera;
 document.getElementById('chip-conveyor')!.innerHTML = ICON.conveyor;
 document.getElementById('chip-spawn')!.innerHTML = ICON.sparkle;
 document.getElementById('lang-icon')!.innerHTML = ICON.globe;
 document.getElementById('rules-icon')!.innerHTML = ICON.book;
 document.getElementById('btn-rules-close')!.innerHTML = ICON.close;
-document.getElementById('news-icon')!.innerHTML = ICON.sparkle18;
-document.getElementById('feedback-icon')!.innerHTML = ICON.chat;
 document.getElementById('chip-new')!.innerHTML = ICON.plus;
 document.getElementById('account-icon')!.innerHTML = ICON.user;
 document.getElementById('chip-ranked')!.innerHTML = ICON.trophy;
@@ -81,6 +81,8 @@ let thinking = false;
 let gameToken = 0;
 /** Nível escolhido para o PRÓXIMO jogo (card "Novo jogo"); a partida em andamento usa gameLevel. */
 let difficulty: Difficulty = (localStorage.getItem('difficulty') as Difficulty) || 'medium';
+/** O cartão "Novo jogo" aberto durante uma partida (ver renderNewGame). */
+let newGameOpen = false;
 let gameLevel: Difficulty = difficulty;
 /** Estilo das partidas contra o robô (o ranqueado é sempre competitivo). */
 let robotStyle: GameStyle = localStorage.getItem('kaitenmate:style') === 'competitive' ? 'competitive' : 'random';
@@ -184,11 +186,11 @@ const board = new Board3D($('stage'), onSquare);
 board.onSound = (name) => audio.play(name);
 
 // ---------- tema claro/escuro ----------
-// "auto" segue o aparelho (prefers-color-scheme); o botão do topo alterna auto → claro → escuro.
+// "auto" segue o aparelho (prefers-color-scheme); escolhido nos Ajustes do topo.
 type ThemePref = 'auto' | 'light' | 'dark';
 const THEME_KEY = 'kaitenmate:theme';
-const THEME_ORDER: ThemePref[] = ['auto', 'light', 'dark'];
-let themePref: ThemePref = THEME_ORDER.find((x) => x === localStorage.getItem(THEME_KEY)) ?? 'auto';
+const THEME_PREFS: ThemePref[] = ['auto', 'light', 'dark'];
+let themePref: ThemePref = THEME_PREFS.find((x) => x === localStorage.getItem(THEME_KEY)) ?? 'auto';
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 const skies: Partial<Record<'light' | 'dark', string>> = {};
 function applyTheme() {
@@ -200,13 +202,33 @@ function applyTheme() {
 }
 darkQuery.addEventListener('change', applyTheme);
 applyTheme();
-$('btn-theme').addEventListener('click', () => {
-  themePref = THEME_ORDER[(THEME_ORDER.indexOf(themePref) + 1) % THEME_ORDER.length];
-  if (themePref === 'auto') localStorage.removeItem(THEME_KEY);
-  else localStorage.setItem(THEME_KEY, themePref);
-  track('tema_trocado', { tema: themePref });
-  applyTheme();
-  renderChrome();
+document.querySelectorAll<HTMLButtonElement>('#theme .pill').forEach((b) => {
+  b.addEventListener('click', () => {
+    const pref = b.dataset.t as ThemePref;
+    if (pref === themePref) return;
+    themePref = pref;
+    if (themePref === 'auto') localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, themePref);
+    track('tema_trocado', { tema: themePref });
+    applyTheme();
+    renderChrome();
+  });
+});
+
+// ---------- ajustes (idioma, música, som, tema): um menu no topo, com nome em cada opção ----------
+const settingsOpen = () => !$('settings-panel').hidden;
+function setSettings(open: boolean) {
+  $('settings-panel').hidden = !open;
+  $('btn-settings').setAttribute('aria-expanded', String(open));
+  $('btn-settings').classList.toggle('active', open);
+}
+$('btn-settings').addEventListener('click', () => {
+  setSettings(!settingsOpen());
+  if (settingsOpen()) track('ajustes_abertos');
+});
+// clicar fora fecha (dentro do menu, não: trocar o tema ou o som não deve fechá-lo)
+document.addEventListener('pointerdown', (e) => {
+  if (settingsOpen() && !(e.target as HTMLElement).closest('.settings')) setSettings(false);
 });
 const net = new OnlineClient(onServer, onDisconnect);
 
@@ -248,6 +270,23 @@ $('btn-music').addEventListener('click', () => {
 $('btn-sfx').addEventListener('click', () => {
   audio.setSfx(!audio.sfxOn);
   renderChrome();
+});
+
+// "Novo jogo" fica recolhido enquanto a partida contra o robô está em andamento: o que vale para a próxima
+// (estilo e nível) não se mistura com o cartão "Esta partida". Antes do 1º lance e no fim, fica aberto.
+function renderNewGame() {
+  const collapsible = mode === 'ai' && !replaying && !state.winner && state.ply > 0;
+  const open = !collapsible || newGameOpen;
+  $('newgame-form').hidden = !open;
+  const toggle = $<HTMLButtonElement>('btn-newgame-toggle');
+  toggle.disabled = !collapsible;
+  toggle.setAttribute('aria-expanded', String(open));
+  $('newgame-card').classList.toggle('collapsed', !open);
+}
+$('btn-newgame-toggle').addEventListener('click', () => {
+  newGameOpen = !newGameOpen;
+  if (newGameOpen) track('novo_jogo_aberto');
+  renderNewGame();
 });
 
 $('btn-new').addEventListener('click', () => {
@@ -424,10 +463,11 @@ function renderChrome() {
     meta.textContent = finished ? tr.viewResult : mode === 'ai' && !replaying ? `${cap(tr.levels[gameLevel])} · ${st}` : st;
     meta.classList.toggle('link', finished);
   }
-  $('btn-music').classList.toggle('off', !audio.musicOn);
-  $('btn-sfx').classList.toggle('off', !audio.sfxOn);
-  $('btn-theme').innerHTML = themePref === 'auto' ? ICON.themeAuto : themePref === 'light' ? ICON.sun : ICON.moon;
-  $('btn-theme').title = themePref === 'auto' ? t().themeAuto : themePref === 'light' ? t().themeLight : t().themeDark;
+  $('btn-music').setAttribute('aria-checked', String(audio.musicOn));
+  $('btn-sfx').setAttribute('aria-checked', String(audio.sfxOn));
+  document.querySelectorAll<HTMLButtonElement>('#theme .pill').forEach((b) => {
+    b.classList.toggle('active', b.dataset.t === themePref);
+  });
   $('btn-hud').innerHTML = hudHidden ? ICON.eye : ICON.eyeOff;
   $('btn-hud').title = hudHidden ? t().showHud : t().hideHud;
 
@@ -539,6 +579,7 @@ function render(syncMode: SyncMode | null = null, spawned: number[] = []) {
   renderEvent('conveyor', s, cfg.conveyorEvery, cfg.conveyorOffset);
   renderEvent('spawn', s, cfg.spawnEvery, cfg.spawnOffset);
   $('stat-round').textContent = String(round(s) + 1);
+  renderNewGame();
 }
 
 function renderQueue(who: 'me' | 'opp', c: Color) {
@@ -740,6 +781,7 @@ function resetBoard(s: GameState, color: Color) {
 function startLocalGame() {
   const seed = randomSeed();
   gameLevel = difficulty;
+  newGameOpen = false;
   robotLog = { seed, moves: [], levels: [], rules: RULES_VERSION };
   resetBoard(newGame(seed, configFor(robotStyle)), 'w');
   saveLocal();
@@ -1886,7 +1928,7 @@ function renderRules() {
     .join('');
   $('version-label').textContent = t().version(VERSION);
   ($('privacy-link') as HTMLAnchorElement).href = getLang() === 'pt' ? '/privacidade.html' : '/privacy.html';
-  ($('blog-link') as HTMLAnchorElement).href = blogPath(getLang());
+  for (const id of ['blog-link', 'blog-side']) ($(id) as HTMLAnchorElement).href = blogPath(getLang());
 }
 
 function openRules() {
@@ -1909,7 +1951,10 @@ $('rules').addEventListener('click', (e) => e.target === e.currentTarget && clos
 $('news').addEventListener('click', (e) => e.target === e.currentTarget && infoDismissable && closeInfo());
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (feedbackOpen()) closeFeedback();
+  if (settingsOpen()) {
+    setSettings(false);
+    $('btn-settings').focus();
+  } else if (feedbackOpen()) closeFeedback();
   else if (accountOpen()) closeAccount();
   else if (agentsOpen()) closeAgents();
   else if (!$('history').classList.contains('hidden')) closeHistory();

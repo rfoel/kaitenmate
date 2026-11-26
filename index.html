@@ -76,14 +76,32 @@
         <div class="logo"><img class="logo-icon" src="/favicon.svg" alt="" width="42" height="42" /><span class="logo-name">kaiten<span class="logo-accent">mate</span></span></div>
         <div class="top-right">
           <button class="account-btn" id="btn-account"><span class="account-icon" id="account-icon"></span><span class="account-label" id="account-label"></span></button>
-          <label class="lang-select">
-            <span class="lang-icon" id="lang-icon"></span>
-            <select id="lang" data-i18n-title="language"></select>
-          </label>
-          <button class="icon-btn" id="btn-music" data-i18n-title="music"></button>
-          <button class="icon-btn" id="btn-sfx" data-i18n-title="sfx"></button>
-          <button class="icon-btn" id="btn-theme"></button>
-          <button class="icon-btn hud-btn" id="btn-hud"></button>
+          <div class="settings">
+            <button class="icon-btn" id="btn-settings" aria-haspopup="true" aria-expanded="false" aria-controls="settings-panel" data-i18n-title="settings"></button>
+            <div class="settings-panel" id="settings-panel" role="group" aria-labelledby="settings-title" hidden>
+              <div class="settings-title" id="settings-title" data-i18n="settings"></div>
+              <label class="set-row">
+                <span class="set-label"><span class="set-icon" id="lang-icon"></span><span data-i18n="language"></span></span>
+                <select class="set-select" id="lang"></select>
+              </label>
+              <button class="set-row" id="btn-music" role="switch">
+                <span class="set-label"><span class="set-icon" id="music-icon"></span><span data-i18n="music"></span></span>
+                <span class="switch"></span>
+              </button>
+              <button class="set-row" id="btn-sfx" role="switch">
+                <span class="set-label"><span class="set-icon" id="sfx-icon"></span><span data-i18n="sfx"></span></span>
+                <span class="switch"></span>
+              </button>
+              <div class="set-row set-stack">
+                <span class="set-label"><span class="set-icon" id="theme-icon"></span><span data-i18n="theme"></span></span>
+                <div class="pills" id="theme">
+                  <button class="pill" data-t="auto" data-i18n="themeAuto"></button>
+                  <button class="pill" data-t="light" data-i18n="themeLight"></button>
+                  <button class="pill" data-t="dark" data-i18n="themeDark"></button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -110,8 +128,11 @@
           </div>
 
           <div class="toast" id="toast"></div>
-          <button class="icon-btn cam-btn" id="btn-camera" data-i18n-title="resetCamera"></button>
-          <button class="icon-btn btn-2d" id="btn-2d" data-i18n-title="view2d">2D</button>
+          <div class="view-controls">
+            <button class="icon-btn btn-2d" id="btn-2d" data-i18n-title="view2d">2D</button>
+            <button class="icon-btn cam-btn" id="btn-camera" data-i18n-title="resetCamera"></button>
+            <button class="icon-btn hud-btn" id="btn-hud"></button>
+          </div>
         </div>
 
         <aside class="side">
@@ -206,7 +227,8 @@
           </div>
 
           <div class="card newgame-card" id="newgame-card">
-            <div class="card-title"><span class="chip chip-coral" id="chip-new"></span><span data-i18n="newGameTitle"></span></div>
+            <button class="card-title newgame-toggle" id="btn-newgame-toggle" aria-expanded="true" aria-controls="newgame-form"><span class="chip chip-coral" id="chip-new"></span><span data-i18n="newGameTitle"></span><span class="chev"></span></button>
+            <div class="newgame-form" id="newgame-form">
             <div class="field-label" data-i18n="styleLabel"></div>
             <div class="pills" id="style">
               <button class="pill" data-s="random" data-i18n="styleRandom"></button>
@@ -220,14 +242,18 @@
               <button class="pill" data-d="hard" data-i18n="hard">Hard</button>
             </div>
             <button class="btn" id="btn-new" data-i18n="startGame"></button>
+            </div>
           </div>
           <button class="btn btn-ghost" id="btn-leave" data-i18n="leaveRoom" hidden></button>
 
-          <div class="info-row">
+          <div class="help">
             <button class="btn btn-ghost btn-rules" id="btn-rules"><span class="btn-icon" id="rules-icon"></span><span data-i18n="howToPlay"></span></button>
-            <button class="btn btn-ghost btn-rules" id="btn-news-side"><span class="btn-icon" id="news-icon"></span><span data-i18n="newsTitle"></span></button>
+            <nav class="help-links">
+              <button class="link-btn" id="btn-news-side" data-i18n="newsTitle"></button>
+              <a class="link-btn" id="blog-side" href="/blog/" target="_blank" rel="noopener" data-i18n="blogTitle"></a>
+              <button class="link-btn" id="btn-feedback" data-i18n="feedbackTitle"></button>
+            </nav>
           </div>
-          <button class="link-btn feedback-link" id="btn-feedback"><span class="btn-icon" id="feedback-icon"></span><span data-i18n="feedbackTitle"></span></button>
         </aside>
       </div>
     </div>

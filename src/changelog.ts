@@ -27,6 +27,28 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'A tidier side panel',
+      changes: [
+        'During a game, New game folds up so it doesn\'t mix with This game. Open it with the arrow; it opens by itself before the first move and when the game ends.',
+        'Language, music, sound effects and theme are now in one Settings menu at the top, each with its name.',
+        'Hide panels moved next to the 2D and camera buttons.',
+        'How to play stays at the bottom of the panel, with links to What\'s new, the blog and Send feedback.',
+      ],
+    },
+    pt: {
+      title: 'Um painel lateral mais arrumado',
+      changes: [
+        'Durante a partida, o Novo jogo fica recolhido para não se misturar com Esta partida. Ele abre pela seta, e abre sozinho antes do primeiro lance e no fim da partida.',
+        'Idioma, música, efeitos sonoros e tema agora ficam num menu de Ajustes no topo, cada um com o seu nome.',
+        'O botão de esconder os painéis foi para perto dos botões de 2D e da câmera.',
+        'O Como jogar continua no fim do painel, com links para as Novidades, o blog e o Mandar feedback.',
+      ],
+    },
+  },
+  {
     version: '0.12.0',
     date: '2026-11-26',
     post: 'fairer-conveyor',
