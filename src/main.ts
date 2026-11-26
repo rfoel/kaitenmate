@@ -291,6 +291,7 @@ $('btn-newgame-toggle').addEventListener('click', () => {
 
 $('btn-new').addEventListener('click', () => {
   if (state.ply > 0 && !state.winner && !confirm(t().newGameConfirm)) return;
+  trackAbandon('nova_partida');
   startLocalGame();
   renderChrome();
 });
@@ -828,6 +829,7 @@ function joinFromInput() {
 }
 
 function leaveRoom() {
+  trackAbandon('saiu_da_sala');
   if (onlinePhase !== 'idle') net.send({ t: 'leave' });
   if (roomCode) clearSeat(roomCode);
   reconnecting = false;
@@ -2092,6 +2094,27 @@ function renderTexts() {
 
 /** Modo da partida atual, para o analytics. */
 const gameMode = () => (mode === 'ai' ? 'robo' : rankedSeats ? 'ranqueada' : 'amigo');
+
+/**
+ * Partida largada no meio (a esteira frustra?): nova partida, sair da sala ou fechar a página, com algum
+ * lance feito e sem vencedor. Uma vez por partida. Contra o robô, fechar a página não perde a partida
+ * (ela volta ao abrir), então "fechou_a_pagina" conta quem saiu no meio, não partidas perdidas.
+ */
+let abandonTracked = -1;
+function trackAbandon(como: 'nova_partida' | 'saiu_da_sala' | 'fechou_a_pagina') {
+  const playing = mode === 'ai' || onlinePhase === 'playing';
+  if (replaying || !playing || state.ply === 0 || state.winner || abandonTracked === gameToken) return;
+  abandonTracked = gameToken;
+  track('partida_abandonada', {
+    modo: gameMode(),
+    como,
+    rodadas: round(state),
+    lances: state.ply,
+    dificuldade: mode === 'ai' ? gameLevel : undefined,
+  });
+}
+// o p.js manda por sendBeacon, que sai mesmo com a aba fechando
+addEventListener('pagehide', () => trackAbandon('fechou_a_pagina'));
 
 /** Conta o fim da partida uma vez só (não reconta ao recarregar ou reconectar). */
 function trackEnd() {

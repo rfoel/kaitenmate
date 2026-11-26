@@ -234,6 +234,12 @@ const profileOf = (u: User): Profile => ({
   draws: u.draws,
 });
 
+/**
+ * Id da sala para o analytics (Pegada): liga sala_criada, sala_partida_iniciada e partida_online_registrada
+ * (funil com join_by prop:sala) sem mandar o código, que serve para entrar na sala.
+ */
+export const salaId = (code: string) => createHash('sha256').update(`kaitenmate-sala:${code}`).digest('hex').slice(0, 12);
+
 export function createApp(b: Backend) {
   const { store, deliver } = b;
   const now = b.now ?? Date.now;
@@ -273,7 +279,7 @@ export function createApp(b: Backend) {
       // nada mudou na sala (ex.: erro só para quem enviou): não precisa gravar
       if (res.room !== cur.room && !(await saveRoom(code, res.room, cur.version))) continue;
       await deliver(res.out);
-      if (res.finished) await onFinished(res.finished, res.room);
+      if (res.finished) await onFinished(res.finished, res.room, code);
       return res;
     }
     throw new Error(`sala ${code}: muitas escritas simultâneas`);
@@ -507,7 +513,7 @@ export function createApp(b: Backend) {
   const infoOf = (u?: RoomUser): PlayerInfo => (u?.username ? { username: u.username } : {});
 
   /** Fim de partida online: notas (ranqueada), salva e manda o link do replay para quem está na sala. */
-  async function onFinished(f: Finished, room: Room | null) {
+  async function onFinished(f: Finished, room: Room | null, code: string) {
     const ratings = f.ranked ? await applyRating(f.ranked, f.winner, room) : undefined;
     const players: Record<Color, PlayerInfo> = f.ranked
       ? { w: { username: f.ranked.w.username, rating: f.ranked.w.rating }, b: { username: f.ranked.b.username, rating: f.ranked.b.rating } }
@@ -528,6 +534,7 @@ export function createApp(b: Backend) {
         lances: f.moves.length,
         com_conta: !!f.users[c]?.userId,
         variacao: ratings ? ratings[c].after - ratings[c].before : undefined,
+        sala: salaId(code),
       });
     }
     await deliver(out);
@@ -811,6 +818,7 @@ export function createApp(b: Backend) {
         const res = await newRoom((code) => createRoom(code, conn, randomUUID(), user));
         if (!res?.room) return fail(conn, 'create-failed');
         await setRoomOf(conn, res.room.code);
+        track(conn, 'sala_criada', { sala: salaId(res.room.code), com_conta: !!user });
         return deliver(res.out);
       }
       case 'join': {
@@ -818,13 +826,17 @@ export function createApp(b: Backend) {
         if ((await roomOf(conn)) !== code) await leave(conn);
         const user = await roomUser(msg.session);
         let joined = false;
+        let started = false;
         const found = await mutate(code, (room) => {
           const res = joinRoom(room, conn, msg.token, randomUUID(), user);
           joined = !!res.room && Object.values(res.room.players).includes(conn);
+          // o segundo jogador chegou: a sala virou partida (não conta quem volta para uma em andamento)
+          started = !room.state && !!res.room?.state;
           return res;
         });
         if (!found) return fail(conn, 'not-found');
         if (joined) await setRoomOf(conn, code);
+        if (started) track(conn, 'sala_partida_iniciada', { sala: salaId(code), com_conta: !!user });
         return;
       }
       case 'move':
