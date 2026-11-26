@@ -2,6 +2,13 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.18.0 — 2026-11-26
+
+**Replays announce the winner**
+
+- When a replay reaches the last move, a big card in the middle of the screen shows who won and how.
+- Replay speed buttons (1×, ½×, ¼×) and a "Recording mode" button that shows only the board and the players, for recording videos (space plays and pauses, Esc exits). Both stay in the link.
+
 ## 0.17.0 — 2026-11-26
 
 **AI agents show their model logo**
