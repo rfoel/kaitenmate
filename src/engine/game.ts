@@ -43,6 +43,17 @@ export interface Config {
    * Ausente nas partidas salvas antes dessa regra (o replay delas continua igual).
    */
   safeSpawn?: boolean;
+  /**
+   * Quando a esteira anda (experimento de equilíbrio entre as cores, ver scripts/balance.ts). Ausente = 'round'.
+   * - 'round': as duas metades andam juntas depois do lance das pretas (as brancas reagem primeiro ao empurrão).
+   * - 'split': a metade das pretas anda depois do lance das brancas e a das brancas depois do lance das pretas;
+   *   cada um reage ao empurrão das próprias peças.
+   * - 'alternate': a esteira inteira anda ora depois do lance das brancas, ora depois do das pretas.
+   * Só o 'round' está ligado à interface (contagem regressiva, conveyor_in_moves dos agentes).
+   */
+  conveyorTiming?: 'round' | 'split' | 'alternate';
+  /** O empurrão nunca leva um rei para uma casa atacada: o rei fica, como se a casa estivesse ocupada. */
+  kingSafePush?: boolean;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -296,17 +307,20 @@ export function makeMove(s0: GameState, m: Move | null): GameState {
 
 /** Efeitos de fim de rodada (esteira e chegada de peças), em etapas para a UI animar. */
 export function endOfTurnSteps(s0: GameState): Step[] {
-  if (s0.winner || s0.ply % 2 !== 0) return [];
-  const rd = round(s0);
+  if (s0.winner || s0.ply === 0) return [];
+  const afterBlack = s0.ply % 2 === 0;
+  // a rodada que o lance das pretas fecha; o lance das brancas pertence a ela também
+  const rd = Math.ceil(s0.ply / 2);
   const cfg = s0.config;
   const steps: Step[] = [];
   let s = s0;
 
-  if (rd % cfg.conveyorEvery === cfg.conveyorOffset % cfg.conveyorEvery) {
-    s = conveyor(s);
+  const half = conveyorHalf(cfg, rd, afterBlack);
+  if (half) {
+    s = conveyor(s, half);
     steps.push({ kind: 'conveyor', state: s });
   }
-  if (rd % cfg.spawnEvery === cfg.spawnOffset % cfg.spawnEvery) {
+  if (afterBlack && rd % cfg.spawnEvery === cfg.spawnOffset % cfg.spawnEvery) {
     const res = spawn(s);
     if (res.spawned.length) {
       s = res.state;
@@ -329,18 +343,32 @@ export function roundsUntil(s: GameState, every: number, offset: number): number
   return (((offset % every) - rd) % every + every) % every;
 }
 
+/** Que parte da esteira anda depois deste lance ('top' = metade das pretas), ou null. */
+type ConveyorHalf = 'both' | 'top' | 'bottom';
+function conveyorHalf(cfg: Config, rd: number, afterBlack: boolean): ConveyorHalf | null {
+  if (rd % cfg.conveyorEvery !== cfg.conveyorOffset % cfg.conveyorEvery) return null;
+  switch (cfg.conveyorTiming ?? 'round') {
+    case 'round':
+      return afterBlack ? 'both' : null;
+    case 'split':
+      return afterBlack ? 'bottom' : 'top';
+    case 'alternate':
+      return (Math.floor(rd / cfg.conveyorEvery) % 2 === 0) === afterBlack ? 'both' : null;
+  }
+}
+
 /**
  * Esteira: a metade de cima desce, a metade de baixo sobe, as 2 linhas centrais ficam paradas.
  * Processa do centro para fora — se a casa da frente está ocupada, a peça não anda.
  */
-export function conveyor(s0: GameState): GameState {
+export function conveyor(s0: GameState, which: ConveyorHalf = 'both'): GameState {
   const s = clone(s0);
   const n = s.config.size;
   const half = n / 2;
   // metade de cima: linhas half-2 .. 0 descem
-  for (let r = half - 2; r >= 0; r--) shiftRow(s, r, +1);
+  if (which !== 'bottom') for (let r = half - 2; r >= 0; r--) shiftRow(s, r, +1);
   // metade de baixo: linhas half+1 .. n-1 sobem
-  for (let r = half + 1; r < n; r++) shiftRow(s, r, -1);
+  if (which !== 'top') for (let r = half + 1; r < n; r++) shiftRow(s, r, -1);
   s.lastMove = null;
   return s;
 }
@@ -350,9 +378,14 @@ function shiftRow(s: GameState, r: number, dir: number) {
   for (let c = 0; c < n; c++) {
     const from = r * n + c;
     const to = (r + dir) * n + c;
-    if (s.board[from] && !s.board[to]) {
-      s.board[to] = s.board[from];
-      s.board[from] = null;
+    const p = s.board[from];
+    if (!p || s.board[to]) continue;
+    s.board[to] = p;
+    s.board[from] = null;
+    // rei empurrado para casa atacada: volta e fica (como se a casa da frente estivesse ocupada)
+    if (p.kind === 'K' && s.config.kingSafePush && isAttacked(s, to, opponent(p.color))) {
+      s.board[from] = p;
+      s.board[to] = null;
     }
   }
 }
