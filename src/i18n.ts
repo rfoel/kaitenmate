@@ -101,6 +101,7 @@ const en = {
   ] as Rule[],
   version: (v: string) => `version ${v}`,
   whatsNew: "what's new",
+  privacy: 'privacy',
   gotIt: 'Got it',
   close: 'Close',
 
@@ -375,6 +376,7 @@ const pt: Strings = {
   ],
   version: (v) => `versão ${v}`,
   whatsNew: 'novidades',
+  privacy: 'privacidade',
   gotIt: 'Entendi',
   close: 'Fechar',
 

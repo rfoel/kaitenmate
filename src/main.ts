@@ -1883,6 +1883,7 @@ function renderRules() {
     .rules.map((r, i) => `<li><span class="rule-n">${i + 1}</span><div><h3>${r.title}</h3><p>${r.html}</p></div></li>`)
     .join('');
   $('version-label').textContent = t().version(VERSION);
+  ($('privacy-link') as HTMLAnchorElement).href = getLang() === 'pt' ? '/privacidade.html' : '/privacy.html';
 }
 
 function openRules() {
