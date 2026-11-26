@@ -82,7 +82,7 @@ const en = {
   newGame: 'New game',
   styleRandom: 'Random',
   styleCompetitive: 'Competitive',
-  styleRandomHint: 'Random pieces keep arriving, each side with its own queue.',
+  styleRandomHint: 'You start with the king and 3 random pieces (the same for both sides). Then random pieces keep arriving, each side with its own queue.',
   styleCompetitiveHint: 'One chess set: both sides get the same 12 pieces, in the same order. Then no more arrive. Ranked games play like this.',
   thisGame: 'This game',
   newGameTitle: 'New game',
@@ -144,6 +144,7 @@ const en = {
     'feedback-invalid': 'Write something first (up to 4000 characters).',
     'feedback-limit': "You've sent a lot of feedback in a row. Try again in a few minutes.",
     'feedback-unavailable': "Couldn't send your feedback right now. Try again in a few minutes.",
+    'feedback-image': "That image couldn't be used. Try a PNG, JPEG or WebP screenshot.",
     'agent-key-limit': 'You already have 5 agent keys. Revoke one to create another.',
   } as Record<ErrorCode, string>,
 
@@ -292,6 +293,9 @@ const en = {
   feedbackThanks: 'Thanks for the feedback!',
   feedbackSending: 'Sending…',
   feedbackOffline: "Couldn't reach the server. Try again in a moment.",
+  feedbackAttach: 'Attach a screenshot',
+  feedbackImageHint: 'or paste / drop it here',
+  feedbackRemoveImage: 'Remove image',
 
   pieceNames: { K: 'King', Q: 'Queen', R: 'Rook', B: 'Bishop', N: 'Knight', P: 'Pawn' } as Record<Kind, string>,
 };
@@ -362,7 +366,7 @@ const pt: Strings = {
   newGame: 'Nova partida',
   styleRandom: 'Aleatório',
   styleCompetitive: 'Competitivo',
-  styleRandomHint: 'Peças sorteadas chegando sem parar, cada lado com a sua fila.',
+  styleRandomHint: 'Você começa com o rei e 3 peças sorteadas (as mesmas para os dois lados). Depois, peças sorteadas chegam sem parar, cada lado com a sua fila.',
   styleCompetitiveHint: 'Um jogo de xadrez só: os dois recebem as mesmas 12 peças, na mesma ordem. Depois não chega mais nada. O ranqueado é assim.',
   thisGame: 'Esta partida',
   newGameTitle: 'Novo jogo',
@@ -424,6 +428,7 @@ const pt: Strings = {
     'feedback-invalid': 'Escreva alguma coisa antes (até 4000 caracteres).',
     'feedback-limit': 'Você mandou muitos feedbacks seguidos. Tente de novo em alguns minutos.',
     'feedback-unavailable': 'Não deu para enviar seu feedback agora. Tente de novo em alguns minutos.',
+    'feedback-image': 'Não deu para usar essa imagem. Tente um print em PNG, JPEG ou WebP.',
     'agent-key-limit': 'Você já tem 5 chaves de agente. Revogue uma para criar outra.',
   },
 
@@ -571,6 +576,9 @@ const pt: Strings = {
   feedbackThanks: 'Valeu pelo feedback!',
   feedbackSending: 'Enviando…',
   feedbackOffline: 'Não deu para falar com o servidor. Tente de novo daqui a pouco.',
+  feedbackAttach: 'Anexar um print',
+  feedbackImageHint: 'ou cole / arraste aqui',
+  feedbackRemoveImage: 'Tirar a imagem',
 
   pieceNames: { K: 'Rei', Q: 'Dama', R: 'Torre', B: 'Bispo', N: 'Cavalo', P: 'Peão' },
 };
@@ -638,7 +646,7 @@ const ja: Strings = {
   newGame: '新しい対局',
   styleRandom: 'ランダム',
   styleCompetitive: '競技',
-  styleRandomHint: 'ランダムな駒が次々と届きます。届く順番は白と黒で別々です。',
+  styleRandomHint: 'キングと、ランダムに選ばれた3つの駒（白も黒も同じ）で始まります。そのあともランダムな駒が次々と届きます。届く順番は白と黒で別々です。',
   styleCompetitiveHint: 'チェス1セット分：白も黒も同じ12個の駒が同じ順番で届き、そのあとはもう届きません。ランク戦はこのスタイルです。',
   thisGame: 'この対局',
   newGameTitle: '新しい対局',
@@ -700,6 +708,7 @@ const ja: Strings = {
     'feedback-invalid': '先に内容を書いてください（4000文字まで）。',
     'feedback-limit': 'フィードバックを続けて送りすぎました。数分後にもう一度お試しください。',
     'feedback-unavailable': '今はフィードバックを送れませんでした。数分後にもう一度お試しください。',
+    'feedback-image': 'その画像は使えません。PNG、JPEG、WebP のスクリーンショットをお試しください。',
     'agent-key-limit': 'エージェントキーはすでに5個あります。新しく作るには、どれかを無効にしてください。',
   },
 
@@ -846,6 +855,9 @@ const ja: Strings = {
   feedbackThanks: 'フィードバックをありがとうございます！',
   feedbackSending: '送信中…',
   feedbackOffline: 'サーバーに接続できませんでした。少ししてからもう一度お試しください。',
+  feedbackAttach: 'スクリーンショットを添付',
+  feedbackImageHint: '貼り付けやドラッグでも追加できます',
+  feedbackRemoveImage: '画像を削除',
 
   pieceNames: { K: 'キング', Q: 'クイーン', R: 'ルーク', B: 'ビショップ', N: 'ナイト', P: 'ポーン' },
 };

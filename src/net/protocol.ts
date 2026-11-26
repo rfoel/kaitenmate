@@ -240,6 +240,7 @@ export type ErrorCode =
   | 'feedback-invalid'
   | 'feedback-limit'
   | 'feedback-unavailable'
+  | 'feedback-image'
   | 'agent-key-limit';
 
 export const WS_PATH = '/ws';

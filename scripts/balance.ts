@@ -11,6 +11,7 @@
 //   round      a das regras v1: a esteira inteira anda depois do lance das pretas
 //   alternate  a esteira inteira anda ora depois das brancas, ora depois das pretas
 //   kingsafe   a v1, mas o empurrão nunca leva o rei para uma casa atacada
+//   pawns      a atual, mas o aleatório começa com rei + 3 peões (regras v2) em vez do começo sorteado (v3)
 //
 // Os mesmos seeds valem para todas as regras (partidas pareadas) e o sorteio do robô também usa seed,
 // então rodar de novo com os mesmos argumentos dá o mesmo resultado.
@@ -25,6 +26,7 @@ const RULES = {
   round: { conveyorTiming: 'round' },
   alternate: { conveyorTiming: 'alternate' },
   kingsafe: { conveyorTiming: 'round', kingSafePush: true },
+  pawns: { conveyorTiming: 'split', randomStart: false },
 } satisfies Record<string, Partial<Config>>;
 type Rule = keyof typeof RULES;
 

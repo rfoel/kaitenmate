@@ -344,6 +344,15 @@
           <button type="button" class="pill" data-k="other"></button>
         </div>
         <textarea class="acc-input fb-text" id="fb-text" maxlength="4000" rows="5" required data-i18n-placeholder="feedbackPlaceholder"></textarea>
+        <div class="fb-attach" id="fb-attach">
+          <button type="button" class="link-btn" id="btn-fb-attach" data-i18n="feedbackAttach"></button>
+          <span class="fb-hint" data-i18n="feedbackImageHint"></span>
+          <input type="file" id="fb-file" accept="image/png,image/jpeg,image/webp,image/*" hidden />
+        </div>
+        <div class="fb-preview" id="fb-preview" hidden>
+          <img id="fb-preview-img" alt="" />
+          <button type="button" class="icon-btn fb-remove" id="btn-fb-remove" data-i18n-title="feedbackRemoveImage"></button>
+        </div>
         <input class="acc-input fb-contact" id="fb-contact" type="email" autocomplete="email" data-i18n-placeholder="feedbackContact" />
         <button class="btn" type="submit" id="btn-fb-send" data-i18n="feedbackSend"></button>
         <div class="acc-error" id="fb-error"></div>

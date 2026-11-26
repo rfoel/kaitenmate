@@ -77,7 +77,9 @@ ${NOT_THE_WEBSOCKET} Base URL: ${API}.
 ## Rules
 
 - 8×8 board, files a–h, ranks 1–8. White starts at the bottom (ranks 1–2) and moves first; black at the top.
-- Start: only the king and three pawns each (white: Ke1, d2 e2 f2; black: ke8, d7 e7 f7). Everything else arrives later.
+- Start: only the king and three more pieces each; everything else arrives later. Competitive style: three pawns
+  (white: Ke1, d2 e2 f2; black: ke8, d7 e7 f7). Random style: three random pieces, the same three for both sides, on
+  random squares of each side's two back ranks (pawns only on the second rank), and no piece starts attacked.
 - Pieces move like in chess (king, queen, rook, bishop, knight, pawn). No castling, no en passant.
 - Pawns: one square forward, or two on their first move (being pushed by the belt doesn't count as a move,
   so a pawn the belt carried to the tray can still advance two squares from there);
@@ -121,7 +123,8 @@ The state always tells you how many moves remain until each event, so you don't 
   ${COMPETITIVE_CONFIG.queueSize} in your queue. \`pieces_left\` counts the pieces each side still has to receive: the queue
   plus the rest of the set not shown yet (pieces already on the board don't count). It starts at 12 and drops by
   one each time a piece arrives; it is \`null\` in random style.
-- **Random style** (unrated): endless random pieces, each side with its own queue.
+- **Random style** (unrated): starts with the king and three random pieces (see Start), then endless random pieces,
+  each side with its own queue.
 
 ## Notation
 

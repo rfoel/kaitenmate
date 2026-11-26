@@ -1425,6 +1425,13 @@ export function createAgents(b: Backend, app: App) {
       }
     }
 
+    // feedback do site com print (não cabe no WebSocket): mesma validação e limite do feedback pelo jogo
+    if (method === 'POST' && path === '/v1/site-feedback') {
+      const ip = (req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || 'anon';
+      const error = await app.siteFeedback(body, { guest: `IP#${ip}` });
+      return error ? json(error === 'feedback-unavailable' ? 503 : error === 'feedback-limit' ? 429 : 400, { error }) : json(200, { ok: true });
+    }
+
     const route = /^\/v1\/(games|feedback|leaderboard)(?:\/([\w-]+))?(?:\/(move|resign|wait))?$/.exec(path);
     if (!route) return json(404, { error: `Not found. See GET /llms.txt (quick start) or GET / (full guide).` });
     const [, what, id, action] = route;

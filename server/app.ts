@@ -194,12 +194,25 @@ export interface FeedbackInput {
   limitKey: string;
   /** Conexão WebSocket de quem mandou (site), para o Pegada ligar à visita. */
   conn?: string;
+  /** Print anexado (data URL PNG/JPEG/WebP). Do site vem pela API HTTP: não cabe numa mensagem do WebSocket. */
+  image?: unknown;
+}
+
+/** Feedback do site: pelo WebSocket (só texto) ou pela API HTTP (com print). */
+export interface SiteFeedbackMsg {
+  session?: unknown;
+  v?: unknown;
+  kind?: unknown;
+  text?: unknown;
+  contact?: unknown;
+  context?: unknown;
+  image?: unknown;
 }
 
 const PEGADA_KIND = { bug: 'problema', idea: 'ideia', other: 'outro' } as const;
 
 /** O feedback no formato da caixa de entrada do Pegada: contexto em uma linha, link do replay quando houver. */
-function toPegada(f: FeedbackInput, kind: FeedbackKind, text: string, contact: string, ctx: FeedbackContext, version: string): PegadaFeedback {
+function toPegada(f: FeedbackInput, kind: FeedbackKind, text: string, contact: string, ctx: FeedbackContext, version: string, image?: string): PegadaFeedback {
   const account = f.user?.username ? `@${f.user.username}` : f.user ? 'conta sem username' : 'convidado';
   const who = f.agent ? `agente ${f.agent} (${account})` : account;
   const { ua: _ua, ...rest } = ctx; // o navegador inteiro só ocupa espaço (tela e idioma já vão)
@@ -207,10 +220,13 @@ function toPegada(f: FeedbackInput, kind: FeedbackKind, text: string, contact: s
   const context = [f.source === 'agent' ? 'MCP' : 'site', who, `v${version}`, ...extra].join(' · ').slice(0, 1000);
   const game = (rest.replay ?? rest.lastGame) as string | undefined;
   const where = game ? `https://kaitenmate.com/?replay=${encodeURIComponent(game)}` : 'https://kaitenmate.com/';
-  return { kind: PEGADA_KIND[kind], message: text, context, where, ...(contact ? { contact } : {}) };
+  return { kind: PEGADA_KIND[kind], message: text, context, where, ...(contact ? { contact } : {}), ...(image ? { image } : {}) };
 }
 
 const FEEDBACK_KINDS: FeedbackKind[] = ['bug', 'idea', 'other'];
+/** O Pegada aceita até 2 MB de imagem; em base64 isso dá uns 2,8 milhões de caracteres. */
+const FEEDBACK_IMAGE_MAX = Math.ceil((2 * 1024 * 1024 * 4) / 3) + 40;
+const FEEDBACK_IMAGE_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
 
 /** Só pares simples e curtos (até 20 chaves, textos de até 200 caracteres). */
 function cleanContext(raw: unknown): FeedbackContext {
@@ -620,12 +636,18 @@ export function createApp(b: Backend) {
 
   /**
    * Manda um feedback para a caixa de entrada do Pegada (não fica guardado aqui).
-   * 'invalid' = texto vazio/longo demais; 'limit' = muitos envios seguidos; 'unavailable' = o Pegada não recebeu.
+   * 'invalid' = texto vazio/longo demais; 'image' = print que não é PNG/JPEG/WebP ou passa de 2 MB;
+   * 'limit' = muitos envios seguidos; 'unavailable' = o Pegada não recebeu.
    */
-  async function sendFeedback(f: FeedbackInput): Promise<{ ok: true; id: string } | { ok: false; error: 'invalid' | 'limit' | 'unavailable' }> {
+  async function sendFeedback(
+    f: FeedbackInput,
+  ): Promise<{ ok: true; id: string } | { ok: false; error: 'invalid' | 'image' | 'limit' | 'unavailable' }> {
     const text = typeof f.text === 'string' ? f.text.trim() : '';
     const kind = FEEDBACK_KINDS.includes(f.kind as FeedbackKind) ? (f.kind as FeedbackKind) : 'other';
     if (!text || text.length > FEEDBACK_MAX) return { ok: false, error: 'invalid' };
+    const image = f.image === undefined || f.image === null || f.image === '' ? undefined : f.image;
+    if (image !== undefined && (typeof image !== 'string' || image.length > FEEDBACK_IMAGE_MAX || !FEEDBACK_IMAGE_RE.test(image)))
+      return { ok: false, error: 'image' };
     // limite nosso, por conta/conexão/chave (o do Pegada, sem visitante, é só por site)
     const at = now();
     const window = Math.floor(at / FEEDBACK_WINDOW);
@@ -636,15 +658,20 @@ export function createApp(b: Backend) {
     const version = typeof f.version === 'string' ? f.version.slice(0, 20) : VERSION;
     let id: string | null = null;
     try {
-      id = (await b.feedback?.(f.conn ?? null, toPegada(f, kind, text, contact, cleanContext(f.context), version))) ?? null;
+      id = (await b.feedback?.(f.conn ?? null, toPegada(f, kind, text, contact, cleanContext(f.context), version, image))) ?? null;
     } catch {
       id = null;
     }
     return id ? { ok: true, id } : { ok: false, error: 'unavailable' };
   }
 
-  async function webFeedback(conn: string, msg: Extract<ClientMsg, { t: 'feedback' }>) {
+  /**
+   * Feedback do site, pelo WebSocket (conn) ou pela API HTTP (sem conn; guest = quem mandou, ex.: o IP,
+   * para o limite de envios). Devolve null se deu certo, ou o código de erro para mostrar.
+   */
+  async function siteFeedback(msg: SiteFeedbackMsg, from: { conn: string } | { guest: string }): Promise<ErrorCode | null> {
     const user = await userOf(msg.session);
+    const conn = 'conn' in from ? from.conn : undefined;
     const res = await sendFeedback({
       source: 'web',
       kind: msg.kind,
@@ -653,14 +680,27 @@ export function createApp(b: Backend) {
       context: msg.context,
       user: user ? { id: user.id, username: user.username } : null,
       version: msg.v,
-      limitKey: user ? `USER#${user.id}` : `CONN#${conn}`,
+      limitKey: user ? `USER#${user.id}` : conn ? `CONN#${conn}` : `GUEST#${'guest' in from ? from.guest : ''}`,
       conn,
+      image: msg.image,
     });
     if (res.ok) {
-      track(conn, 'feedback_recebido', { tipo: FEEDBACK_KINDS.includes(msg.kind) ? msg.kind : 'other', com_conta: !!user });
-      return send(conn, { t: 'feedback-ok' });
+      const tipo = FEEDBACK_KINDS.includes(msg.kind as FeedbackKind) ? (msg.kind as FeedbackKind) : 'other';
+      track(conn ?? null, 'feedback_recebido', { tipo, com_conta: !!user, com_imagem: !!msg.image });
+      return null;
     }
-    return fail(conn, res.error === 'limit' ? 'feedback-limit' : res.error === 'unavailable' ? 'feedback-unavailable' : 'feedback-invalid');
+    return res.error === 'limit'
+      ? 'feedback-limit'
+      : res.error === 'unavailable'
+        ? 'feedback-unavailable'
+        : res.error === 'image'
+          ? 'feedback-image'
+          : 'feedback-invalid';
+  }
+
+  async function webFeedback(conn: string, msg: Extract<ClientMsg, { t: 'feedback' }>) {
+    const error = await siteFeedback(msg, { conn });
+    return error ? fail(conn, error) : send(conn, { t: 'feedback-ok' });
   }
 
   /** Conta de quem está na sala com amigos (para o histórico); sem sessão = convidado. */
@@ -904,6 +944,8 @@ export function createApp(b: Backend) {
     handle,
     /** Para outras entradas além do WebSocket (ex.: o MCP dos agentes de IA). */
     sendFeedback,
+    /** Feedback do site com print, pela API HTTP (POST /v1/site-feedback). */
+    siteFeedback,
     saveGame,
     getUser,
     track,

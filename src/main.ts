@@ -35,6 +35,7 @@ import { CHANGELOG, Release } from './changelog';
 import { blogLang, blogPath } from './blog';
 import { applyStatic, getLang, Lang, LANGS, setLang, t } from './i18n';
 import { track } from './analytics';
+import { shrinkImage } from './image';
 
 // céu pintado ao fundo (ver applyTheme) e papel de aquarela por cima de tudo
 document.getElementById('paper')!.style.backgroundImage = `url(${paperDataURL()})`;
@@ -54,7 +55,7 @@ document.getElementById('chip-new')!.innerHTML = ICON.plus;
 document.getElementById('account-icon')!.innerHTML = ICON.user;
 document.getElementById('chip-ranked')!.innerHTML = ICON.trophy;
 document.getElementById('lb-art')!.innerHTML = ICON.trophyBig;
-for (const id of ['btn-account-close', 'btn-lb-close', 'btn-hist-close', 'btn-fb-close', 'btn-ag-close']) document.getElementById(id)!.innerHTML = ICON.close;
+for (const id of ['btn-account-close', 'btn-lb-close', 'btn-hist-close', 'btn-fb-close', 'btn-ag-close', 'btn-fb-remove']) document.getElementById(id)!.innerHTML = ICON.close;
 document.getElementById('chip-replay')!.innerHTML = ICON.history;
 for (const k of ['rpFirst', 'rpPrev', 'rpPlay', 'rpNext', 'rpLast'] as const) {
   document.getElementById(k.replace('rp', 'rp-').toLowerCase())!.innerHTML = ICON[k];
@@ -390,8 +391,10 @@ for (const id of ['btn-leave', 'btn-modal-leave']) {
 $('btn-camera').addEventListener('click', () => board.resetCamera());
 
 // o tabuleiro é enquadrado no espaço que a interface deixa livre
-/** Largura da coluna dos cartões dos jogadores no desktop (cartão de até 360px + margem e folga; ver style.css). */
+/** Largura da coluna dos cartões dos jogadores no desktop, se não der para medir (cartão de até 360px + margem). */
 const CARDS_W = 384;
+/** Folga entre o tabuleiro e a interface dos lados (cartões à esquerda, painel à direita). */
+const SIDE_GAP = 16;
 // visão 2D (de cima, peças deitadas): sempre no celular; no computador é uma escolha que fica salva
 const VIEW_2D_KEY = 'kaitenmate:2d';
 let view2d = localStorage.getItem(VIEW_2D_KEY) === '1';
@@ -407,7 +410,14 @@ function updateInsets() {
   // do topo e embaixo uma folga (o 3D, em perspectiva, guarda mais espaço para a mesa em volta)
   if (desktop) {
     const v = view2d ? { top: 84, bottom: 28 } : { top: 150, bottom: 100 };
-    return board.setInsets({ ...v, left: CARDS_W, right: side.offsetWidth });
+    // mede as bordas de verdade (os cartões encolhem em telas menores e o painel tem margem): o tabuleiro fica
+    // no meio do espaço entre eles, com a mesma folga dos dois lados
+    const stage = $('stage').getBoundingClientRect();
+    const cards = Math.max($('card-opp').getBoundingClientRect().right, $('card-me').getBoundingClientRect().right);
+    const panel = side.getBoundingClientRect();
+    const left = cards > stage.left ? cards - stage.left + SIDE_GAP : CARDS_W;
+    const right = panel.width && panel.left < stage.right ? stage.right - panel.left + SIDE_GAP : side.offsetWidth;
+    return board.setInsets({ ...v, left, right });
   }
   // no celular os cartões dos jogadores ficam por cima do palco: enquadra o tabuleiro entre eles
   const stage = $('stage').getBoundingClientRect();
@@ -435,6 +445,7 @@ window.addEventListener('resize', updateInsets);
   };
   const watch = new ResizeObserver(again);
   for (const id of ['stage', 'card-opp', 'card-me']) watch.observe($(id));
+  watch.observe(document.querySelector<HTMLElement>('.side')!);
   document.fonts?.ready.then(again);
 }
 renderView2d();
@@ -998,7 +1009,7 @@ function onServer(msg: ServerMsg) {
         $('ag-error').textContent = t().errors[msg.code];
         break;
       }
-      if (msg.code === 'feedback-invalid' || msg.code === 'feedback-limit' || msg.code === 'feedback-unavailable') {
+      if (msg.code === 'feedback-invalid' || msg.code === 'feedback-limit' || msg.code === 'feedback-unavailable' || msg.code === 'feedback-image') {
         onFeedbackError(() => t().errors[msg.code]);
         break;
       }
@@ -1977,6 +1988,8 @@ document.addEventListener('keydown', (e) => {
 
 let fbKind: FeedbackKind = 'idea';
 let fbSending = false;
+/** Print anexado, já reduzido (data URL). Com ele, o feedback vai pela API HTTP: não cabe no WebSocket. */
+let fbImage: string | null = null;
 let fbError: (() => string) | null = null;
 const feedbackOpen = () => !$('feedback').classList.contains('hidden');
 
@@ -1992,6 +2005,21 @@ function renderFeedback() {
   $('btn-fb-send').textContent = fbSending ? tr.feedbackSending : tr.feedbackSend;
   $<HTMLButtonElement>('btn-fb-send').disabled = fbSending;
   $('fb-error').textContent = fbError ? fbError() : '';
+  $('fb-preview').hidden = !fbImage;
+  $('fb-attach').hidden = !!fbImage;
+  if (fbImage) $<HTMLImageElement>('fb-preview-img').src = fbImage;
+}
+
+async function attachImage(file: Blob | null | undefined) {
+  if (!file) return;
+  try {
+    fbImage = await shrinkImage(file);
+    fbError = null;
+  } catch {
+    fbImage = null;
+    fbError = () => t().errors['feedback-image'];
+  }
+  renderFeedback();
 }
 
 function openFeedback() {
@@ -2022,8 +2050,9 @@ function feedbackContext(): FeedbackContext {
 
 function onFeedbackSent() {
   fbSending = false;
-  track('feedback_enviado', { tipo: fbKind });
+  track('feedback_enviado', { tipo: fbKind, com_imagem: !!fbImage });
   $<HTMLTextAreaElement>('fb-text').value = '';
+  fbImage = null;
   closeFeedback();
   toast(t().feedbackThanks, 'green');
 }
@@ -2047,15 +2076,64 @@ $('fb-form').addEventListener('submit', (e) => {
   fbSending = true;
   fbError = null;
   renderFeedback();
-  net.send({
-    t: 'feedback',
+  const msg = {
     v: VERSION,
     session: session ?? undefined,
     kind: fbKind,
     text,
     contact: profile ? undefined : $<HTMLInputElement>('fb-contact').value.trim() || undefined,
     context: feedbackContext(),
-  });
+  };
+  if (!fbImage) {
+    net.send({ t: 'feedback', ...msg });
+    return;
+  }
+  // com print: pela API HTTP (uma mensagem do WebSocket na AWS vai só até 128 KB)
+  fetch(`${AGENT_API}/v1/site-feedback`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...msg, image: fbImage }),
+  })
+    .then(async (res) => {
+      if (res.ok) return onFeedbackSent();
+      const code = ((await res.json().catch(() => ({}))) as { error?: ErrorCode }).error;
+      onFeedbackError(() => (code && t().errors[code]) || t().errors['feedback-unavailable']);
+    })
+    .catch(() => onFeedbackError(() => t().feedbackOffline));
+});
+$('btn-fb-attach').addEventListener('click', () => $<HTMLInputElement>('fb-file').click());
+$('fb-file').addEventListener('change', () => {
+  const input = $<HTMLInputElement>('fb-file');
+  attachImage(input.files?.[0]);
+  input.value = '';
+});
+$('btn-fb-remove').addEventListener('click', () => {
+  fbImage = null;
+  renderFeedback();
+});
+// colar um print (Ctrl/Cmd+V) em qualquer lugar do formulário
+$('fb-form').addEventListener('paste', (e) => {
+  const item = [...(e.clipboardData?.items ?? [])].find((i) => i.kind === 'file' && i.type.startsWith('image/'));
+  if (!item) return;
+  e.preventDefault();
+  attachImage(item.getAsFile());
+});
+// arrastar um arquivo de imagem para o cartão
+const fbCard = $('fb-form');
+fbCard.addEventListener('dragover', (e) => {
+  if (![...(e.dataTransfer?.types ?? [])].includes('Files')) return;
+  e.preventDefault();
+  fbCard.classList.add('dragging');
+});
+fbCard.addEventListener('dragleave', (e) => {
+  if (e.target === fbCard) fbCard.classList.remove('dragging');
+});
+fbCard.addEventListener('drop', (e) => {
+  fbCard.classList.remove('dragging');
+  const file = [...(e.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/'));
+  if (!file) return;
+  e.preventDefault();
+  attachImage(file);
 });
 $('btn-feedback').addEventListener('click', openFeedback);
 $('btn-rules-feedback').addEventListener('click', openFeedback);

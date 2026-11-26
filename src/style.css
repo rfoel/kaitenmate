@@ -696,6 +696,12 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 .fb-kinds { align-self: center; }
 .fb-text { text-align: left; font-size: 16px; font-weight: 500; resize: vertical; min-height: 110px; line-height: 1.45; }
 .fb-contact { text-align: left; font-size: 15px; font-weight: 500; }
+.fb-attach { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 14px; }
+.fb-hint { color: var(--muted); font-size: 13px; }
+.fb-preview { position: relative; align-self: flex-start; }
+.fb-preview img { display: block; max-width: 100%; max-height: 140px; border-radius: 12px; border: 2px solid var(--line); }
+.fb-remove { position: absolute; top: -10px; right: -10px; width: 30px; height: 30px; }
+.fb-card.dragging { outline: 3px dashed var(--sage); outline-offset: 4px; }
 
 /* ---------- ranqueada ---------- */
 

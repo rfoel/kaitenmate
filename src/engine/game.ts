@@ -54,9 +54,16 @@ export interface Config {
   conveyorTiming?: 'round' | 'split' | 'alternate';
   /** O empurrão nunca leva um rei para uma casa atacada: o rei fica, como se a casa estivesse ocupada. */
   kingSafePush?: boolean;
+  /**
+   * Começo sorteado (regras v3, estilo aleatório): em vez de rei + 3 peões, rei + 3 peças sorteadas (pesos de
+   * `weights`), as mesmas para os dois lados, em casas sorteadas das duas fileiras de trás de cada um, sem nenhuma
+   * peça começando atacada (placeRandomStart). Ausente = rei + 3 peões.
+   */
+  randomStart?: boolean;
 }
 
-export const DEFAULT_CONFIG: Config = {
+/** O que os dois estilos têm em comum (regras atuais). */
+const BASE_CONFIG: Config = {
   size: 8,
   conveyorEvery: 2,
   conveyorOffset: 0,
@@ -69,9 +76,12 @@ export const DEFAULT_CONFIG: Config = {
   conveyorTiming: 'split',
 };
 
+/** Estilo aleatório: começo sorteado e peças sorteadas sem fim. */
+export const DEFAULT_CONFIG: Config = { ...BASE_CONFIG, randomStart: true };
+
 /** Um jogo de xadrez completo, tirando o que já começa no tabuleiro (rei + 3 peões): 12 peças. */
 export const COMPETITIVE_CONFIG: Config = {
-  ...DEFAULT_CONFIG,
+  ...BASE_CONFIG,
   deck: { P: 5, N: 2, B: 2, R: 2, Q: 1 },
 };
 
@@ -82,15 +92,23 @@ export type GameStyle = 'random' | 'competitive';
  * Versão das regras. Suba sempre que uma regra (ou o DEFAULT_CONFIG) mudar, e faça configFor dar a config
  * antiga para as versões anteriores: partidas em andamento e salvas continuam com as regras com que começaram.
  * 1: esteira inteira depois do lance das pretas. 2: cada metade anda antes da vez do seu lado (split).
+ * 3: o estilo aleatório começa com rei + 3 peças sorteadas (randomStart); o competitivo é igual ao da v2.
  */
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
-/** Versão das regras de uma config (o contrário de configFor). */
-export const rulesOf = (cfg: Config): number => (cfg.conveyorTiming === 'split' ? 2 : 1);
+/**
+ * Versão das regras de uma config (o contrário de configFor). O competitivo da v2 e o da v3 são iguais:
+ * conta como v3, que é a que configFor devolve igual.
+ */
+export const rulesOf = (cfg: Config): number => (cfg.conveyorTiming !== 'split' ? 1 : cfg.randomStart || cfg.deck ? 3 : 2);
 
 /** Config de um estilo nas regras `rules` (padrão: as atuais). */
 export function configFor(style: GameStyle, rules = RULES_VERSION): Config {
-  const cfg = style === 'competitive' ? COMPETITIVE_CONFIG : DEFAULT_CONFIG;
+  let cfg = style === 'competitive' ? COMPETITIVE_CONFIG : DEFAULT_CONFIG;
+  if (rules < 3) {
+    const { randomStart: _, ...before } = cfg;
+    cfg = before;
+  }
   return rules < 2 ? { ...cfg, conveyorTiming: 'round' } : cfg;
 }
 export const styleOf = (s: GameState): GameStyle => (s.config.deck ? 'competitive' : 'random');
@@ -183,12 +201,14 @@ export function newGame(seed = (Math.random() * 2 ** 32) >>> 0, config: Config =
     s.board[r * n + c] = { id: s.nextId++, kind, color };
   };
   const mid = Math.floor(n / 2);
-  // Começo enxuto: rei + 3 peões. O resto chega pela fila.
+  // Começo enxuto: rei + 3 peças (peões, ou sorteadas no estilo aleatório). O resto chega pela fila.
   put(n - 1, mid, 'K', 'w');
   put(0, mid, 'K', 'b');
-  for (const dc of [-1, 0, 1]) {
-    put(n - 2, mid + dc, 'P', 'w');
-    put(1, mid + dc, 'P', 'b');
+  if (!config.randomStart || !placeRandomStart(s)) {
+    for (const dc of [-1, 0, 1]) {
+      put(n - 2, mid + dc, 'P', 'w');
+      put(1, mid + dc, 'P', 'b');
+    }
   }
   if (config.deck) {
     // um embaralhamento só, copiado para os dois: mesma ordem para brancas e pretas
@@ -207,6 +227,41 @@ export function newGame(seed = (Math.random() * 2 ** 32) >>> 0, config: Config =
     s.queues.b.push(randomKind(s));
   }
   return s;
+}
+
+/**
+ * Começo sorteado (config.randomStart): as mesmas 3 peças sorteadas para os dois lados, cada lado em casas
+ * sorteadas das suas duas fileiras de trás (peão só na da frente). As casas não são espelhadas: espelhadas, toda
+ * coluna teria peça dos dois lados e uma torre ou dama sempre começaria atacando. Sorteia de novo enquanto alguma
+ * peça começar atacada, porque as brancas jogam primeiro e capturariam de graça. false se não achar.
+ */
+function placeRandomStart(s: GameState): boolean {
+  const n = s.config.size;
+  const free = (color: Color, kind: SpawnKind) => {
+    const back = color === 'w' ? n - 1 : 0;
+    const front = color === 'w' ? n - 2 : 1;
+    const out: number[] = [];
+    for (const r of kind === 'P' ? [front] : [front, back]) for (let c = 0; c < n; c++) if (!s.board[r * n + c]) out.push(r * n + c);
+    return out;
+  };
+  for (let tries = 0; tries < 200; tries++) {
+    const kinds = [randomKind(s), randomKind(s), randomKind(s)];
+    const placed: number[] = [];
+    for (const color of ['w', 'b'] as Color[]) {
+      for (const kind of kinds) {
+        const options = free(color, kind);
+        const sq = options[Math.floor(rand(s) * options.length)];
+        s.board[sq] = { id: s.nextId + placed.length, kind, color };
+        placed.push(sq);
+      }
+    }
+    if (!s.board.some((p, sq) => p && isAttacked(s, sq, opponent(p.color)))) {
+      s.nextId += placed.length;
+      return true;
+    }
+    for (const sq of placed) s.board[sq] = null;
+  }
+  return false;
 }
 
 /** Modo competitivo: quantas peças ainda vão chegar para `color` (fila + resto do jogo). null no modo aleatório. */

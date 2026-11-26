@@ -37,7 +37,7 @@ const backend = {
   devCodes: process.env.DEV_LOGIN_CODES === '1',
   // em produção o feedback vai para o Pegada; aqui só aparece no terminal
   feedback: async (_conn: string | null, f: PegadaFeedback) => {
-    console.log(`[feedback ${f.kind}] ${f.context}\n${f.message}`);
+    console.log(`[feedback ${f.kind}] ${f.context}${f.image ? ` · print ${Math.round(f.image.length / 1024)} KB` : ''}\n${f.message}`);
     return 'local';
   },
 };

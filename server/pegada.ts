@@ -37,10 +37,14 @@ export interface PegadaFeedback {
   /** Página ou link relacionado (até 300). */
   where: string;
   contact?: string;
+  /** Print anexado, como data URL (PNG, JPEG ou WebP, até 2 MB): o Pegada guarda e mostra na caixa de entrada. */
+  image?: string;
 }
 
-/** Feedback espera mais que um evento: é o único lugar onde ele fica, e quem mandou aguarda a resposta. */
+/** Feedback espera mais que um evento: é o único lugar onde ele fica, e quem mandou aguarda a resposta
+ *  (com print, mais: são até 2 MB para subir). */
 const FEEDBACK_TIMEOUT_MS = 6000;
+const FEEDBACK_IMAGE_TIMEOUT_MS = 15000;
 
 /**
  * Entrega o feedback na caixa de entrada do Pegada, com a chave de servidor (sem ela o /api/f só aceita
@@ -52,7 +56,7 @@ export async function sendFeedback(key: string, f: PegadaFeedback, visitor: Visi
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...f, ...(visitor ?? {}) }),
-      signal: AbortSignal.timeout(FEEDBACK_TIMEOUT_MS),
+      signal: AbortSignal.timeout(f.image ? FEEDBACK_IMAGE_TIMEOUT_MS : FEEDBACK_TIMEOUT_MS),
     });
     if (!res.ok) {
       console.error(`Pegada recusou o feedback: ${res.status} ${await res.text().catch(() => '')}`);

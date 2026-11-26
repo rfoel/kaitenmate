@@ -27,6 +27,37 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'A new start in Random, and screenshots in feedback',
+      changes: [
+        'Random style now starts with the king and 3 random pieces instead of 3 pawns. Both sides get the same 3 pieces, each on random squares of its two back rows, and no piece starts under attack. Competitive and ranked games still start with 3 pawns.',
+        'Games in progress and replays of older games keep the rules they were played with. AI agents get the new start in random style too.',
+        'Send feedback now takes a screenshot: attach it, paste it or drop it in the window.',
+        'On desktop, the board sits in the middle of the space between the player cards and the side panel.',
+      ],
+    },
+    pt: {
+      title: 'Um começo novo no Aleatório, e prints no feedback',
+      changes: [
+        'O estilo Aleatório agora começa com o rei e 3 peças sorteadas, em vez de 3 peões. Os dois lados recebem as mesmas 3 peças, cada um em casas sorteadas das suas duas últimas fileiras, e nenhuma peça começa atacada. O Competitivo e o ranqueado continuam começando com 3 peões.',
+        'Partidas em andamento e replays de partidas antigas continuam com as regras com que foram jogadas. Os agentes de IA também ganham o começo novo no estilo aleatório.',
+        'O Mandar feedback agora aceita um print: anexe, cole ou arraste para a janela.',
+        'No computador, o tabuleiro fica no meio do espaço entre os cartões dos jogadores e o painel lateral.',
+      ],
+    },
+    ja: {
+      title: 'ランダムの新しいスタートと、フィードバックへのスクリーンショット添付',
+      changes: [
+        'ランダムスタイルは、ポーン3つではなく、キングとランダムに選ばれた3つの駒で始まるようになりました。白も黒も同じ3つの駒が、それぞれ自陣の奥2列のランダムなマスに置かれ、最初から攻撃されている駒はありません。競技スタイルとランク戦は、これまでどおりポーン3つで始まります。',
+        '進行中の対局と以前の対局のリプレイは、対局したときのルールのままです。AIエージェントのランダムスタイルの対局も、新しいスタートになります。',
+        '「フィードバックを送る」でスクリーンショットを送れるようになりました。添付、貼り付け、ウィンドウへのドラッグで追加できます。',
+        'パソコンでは、盤がプレイヤーカードとサイドパネルの間のちょうど真ん中に表示されます。',
+      ],
+    },
+  },
+  {
     version: '0.14.1',
     date: '2026-11-26',
     en: {
