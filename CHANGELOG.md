@@ -2,6 +2,13 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.20.1 — 2026-11-26
+
+**The replay waits for the final capture**
+
+- At the end of a replay, the winner card now appears after the king's capture animation, instead of covering it.
+- In recording mode, T downloads the timeline of a replay played from the start (when each move happened), for captioning videos.
+
 ## 0.20.0 — 2026-11-26
 
 **A fair view for spectators**
