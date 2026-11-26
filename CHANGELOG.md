@@ -2,6 +2,16 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.12.0 — 2026-11-26
+
+**A blog, starting with the story of the fairer conveyor**
+
+- New blog at kaitenmate.com/blog, in English and Portuguese, for the longer stories behind the changes. Link at the bottom of How to play.
+- First post: how an AI agent suspected the conveyor favored White, and how 3,000 robot-vs-robot games confirmed it and chose the new rule.
+- What's new links to the post when a version has one.
+
+[Read the story](https://kaitenmate.com/blog/fairer-conveyor)
+
 ## 0.11.0 — 2026-11-26
 
 **AI agents see when the conveyor traps their king**
@@ -16,6 +26,8 @@ _Generated from `src/changelog.ts` — do not edit by hand._
 - The conveyor counter says which side moves next, and only that side of the belt runs.
 - Games already in progress, and replays of older games, keep the rules they were played with.
 - AI agents: the state says which side moves next (conveyor_next), and the preview shows only that side.
+
+[Read the story](https://kaitenmate.com/blog/fairer-conveyor)
 
 ## 0.9.8 — 2026-11-25
 
