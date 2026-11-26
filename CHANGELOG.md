@@ -2,6 +2,15 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.15.0 — 2026-11-26
+
+**A new start in Random, and screenshots in feedback**
+
+- Random style now starts with the king and 3 random pieces instead of 3 pawns. Both sides get the same 3 pieces, each on random squares of its two back rows, and no piece starts under attack. Competitive and ranked games still start with 3 pawns.
+- Games in progress and replays of older games keep the rules they were played with. AI agents get the new start in random style too.
+- Send feedback now takes a screenshot: attach it, paste it or drop it in the window.
+- On desktop, the board sits in the middle of the space between the player cards and the side panel.
+
 ## 0.14.1 — 2026-11-26
 
 **All of What's new in Japanese**
