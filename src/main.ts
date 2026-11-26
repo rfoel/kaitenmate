@@ -305,19 +305,44 @@ $('btn-new').addEventListener('click', () => {
 });
 
 // ---------- modo gravação (replay/live para vídeo) ----------
-// ?clean=1: só o tabuleiro e os cartões dos jogadores, sem barra, painel, botões nem cursor; o replay se controla
-// pelo teclado (espaço toca/pausa, setas andam um lance, Home volta ao início).
-// ?speed=<ms>: pausa entre os lances ao tocar o replay ou acompanhar a live (padrão 450).
+// Modo gravação (?clean=1, ou o botão no cartão do replay): só o tabuleiro e os cartões dos jogadores, sem barra,
+// painel, botões nem cursor; o replay se controla pelo teclado (espaço toca/pausa, setas andam um lance, Home volta
+// ao início, Esc sai do modo). Velocidade (?speed=<ms>, ou os botões 1× ½× ¼×): pausa entre os lances ao tocar o
+// replay ou acompanhar a live. Os dois ficam no link enquanto o replay está aberto.
 const urlParams = new URLSearchParams(location.search);
-const cleanMode = urlParams.get('clean') === '1';
+let cleanMode = urlParams.get('clean') === '1';
+const DEFAULT_PAUSE_MS = 450;
+/** Velocidades dos botões do replay: rótulo e pausa entre os lances. */
+const REPLAY_SPEEDS = [
+  { label: '1×', ms: DEFAULT_PAUSE_MS },
+  { label: '½×', ms: 1200 },
+  { label: '¼×', ms: 2400 },
+];
 const speedParam = Number(urlParams.get('speed'));
-const REPLAY_PAUSE_MS = urlParams.has('speed') && Number.isFinite(speedParam) ? Math.max(0, Math.min(10_000, speedParam)) : 450;
+let replayPauseMs = urlParams.has('speed') && Number.isFinite(speedParam) ? Math.max(0, Math.min(10_000, speedParam)) : DEFAULT_PAUSE_MS;
 if (cleanMode) document.documentElement.classList.add('clean');
+
+/** Link do replay/live com as opções de gravação (?clean, ?speed) que estiverem ligadas. */
+function replayQuery(kind: 'replay' | 'live', id: string) {
+  return `?${kind}=${encodeURIComponent(id)}${cleanMode ? '&clean=1' : ''}${replayPauseMs !== DEFAULT_PAUSE_MS ? `&speed=${replayPauseMs}` : ''}`;
+}
 
 // ---------- esconder o HUD (só o tabuleiro e os cartões dos jogadores) ----------
 const HUD_KEY = 'kaitenmate:hud-hidden';
 // no modo gravação fica sempre escondido (sem salvar a escolha)
 let hudHidden = cleanMode || localStorage.getItem(HUD_KEY) === '1';
+/** Liga/desliga o modo gravação (sem mexer na escolha salva de esconder o painel). */
+function setClean(on: boolean) {
+  if (cleanMode === on) return;
+  cleanMode = on;
+  document.documentElement.classList.toggle('clean', on);
+  hudHidden = on || localStorage.getItem(HUD_KEY) === '1';
+  document.documentElement.classList.toggle('hud-hidden', hudHidden);
+  if (replaying) history.replaceState(null, '', replayQuery(liveNow(replaying) ? 'live' : 'replay', replaying.game.id));
+  renderChrome();
+  updateInsets();
+  render();
+}
 function setHud(hidden: boolean) {
   if (cleanMode) return;
   hudHidden = hidden;
@@ -618,7 +643,8 @@ function render(syncMode: SyncMode | null = null, spawned: number[] = []) {
         if (g.winner === 'draw' || g.winner === c) $(`status-${who}`).textContent = res;
       }
     }
-  }
+    renderResultBanner(over ? s : null);
+  } else renderResultBanner(null);
 
   const cfg = s.config;
   renderEvent('conveyor', s, cfg.conveyorEvery, cfg.conveyorOffset);
@@ -682,10 +708,12 @@ function renderEvent(kind: 'conveyor' | 'spawn', s: GameState, every: number, of
   $(`txt-${kind}`).textContent = text;
 }
 
-function toast(text: string, color: 'green' | 'gold') {
+/** ms: quanto tempo fica na tela (padrão: a animação curta de sempre). */
+function toast(text: string, color: 'green' | 'gold', ms?: number) {
   const t = $('toast');
   t.textContent = text;
   t.className = `toast ${color === 'gold' ? 'gold' : ''}`;
+  t.style.animationDuration = ms ? `${ms}ms` : '';
   void t.offsetWidth; // reinicia a animação
   t.classList.add('show');
 }
@@ -1669,7 +1697,7 @@ function updateLive(rp: ReplayView, l: LiveGame) {
     }
   }
   if (wasLive && !liveNow(rp)) {
-    history.replaceState(null, '', `?replay=${encodeURIComponent(l.replayId ?? l.id)}`);
+    history.replaceState(null, '', replayQuery('replay', l.replayId ?? l.id));
     track('live_terminou', { status: l.status, lances: l.moves.length });
   }
   renderChrome();
@@ -1683,7 +1711,7 @@ async function followLive(rp: ReplayView) {
   renderReplay();
   while (replaying === rp && rp.playing && rp.plies && rp.at < rp.plies.length) {
     if (!(await replayForward())) break;
-    await sleep(REPLAY_PAUSE_MS);
+    await sleep(replayPauseMs);
   }
   if (replaying === rp) {
     rp.playing = false;
@@ -1752,7 +1780,7 @@ function startReplay(game: SavedGame, live?: LiveGame['status']) {
   if (!live) track('replay_aberto', { propria: !!mine, regras_antigas: !r });
   resetBoard(r ? r.start : newGame(game.seed, game.config), mine ?? 'w');
   const inProgress = live === 'waiting' || live === 'playing';
-  history.replaceState(null, '', `?${inProgress ? 'live' : 'replay'}=${encodeURIComponent(game.id)}`);
+  history.replaceState(null, '', replayQuery(inProgress ? 'live' : 'replay', game.id));
   renderChrome();
   renderReplay();
 }
@@ -1763,6 +1791,7 @@ function exitReplay() {
   replaying.playing = false;
   replaying = null;
   history.replaceState(null, '', location.pathname);
+  setClean(false);
   restoreGame();
 }
 
@@ -1803,7 +1832,7 @@ async function replayPlay() {
   renderReplay();
   while (replaying === rp && rp.playing && rp.at < rp.plies.length) {
     if (!(await replayForward())) break;
-    await sleep(REPLAY_PAUSE_MS);
+    await sleep(replayPauseMs);
   }
   if (replaying === rp) {
     rp.playing = false;
@@ -1845,10 +1874,44 @@ function renderReplay() {
   slider.max = String(total);
   slider.value = String(rp.at);
   $('rp-pos').textContent = tr.movePos(rp.at, total);
+  $('rp-speed').innerHTML = REPLAY_SPEEDS.map(
+    (v) => `<button class="pill${v.ms === replayPauseMs ? ' active' : ''}" data-ms="${v.ms}">${v.label}</button>`,
+  ).join('');
   const play = $('rp-play');
   play.innerHTML = rp.playing ? ICON.rpPause : ICON.rpPlay;
   play.title = rp.playing ? tr.rpPause : tr.rpPlay;
   play.setAttribute('aria-label', play.title);
+}
+
+/**
+ * Aviso grande de resultado no meio da tela, no último lance de um replay (ou de uma live que acabou): quem venceu,
+ * com o avatar, e como. s = posição final na tela; null esconde.
+ */
+function renderResultBanner(s: GameState | null) {
+  const el = $('result-banner');
+  const g = replaying?.game;
+  if (!s || !g) {
+    el.hidden = true;
+    return;
+  }
+  const tr = t();
+  const draw = g.winner === 'draw';
+  const w = draw ? null : g.players[g.winner as Color];
+  const avatar = w ? (w.model && modelLogo(w.model, 44)) || (w.robot ? robot('happy', 56) : onigiri('happy', 56)) : onigiri('neutral', 56);
+  const sub = draw ? tr.drawSub : g.reason === 'king' ? tr.kingCapturedAt(round(s)) : tr.reasons[g.reason].charAt(0).toUpperCase() + tr.reasons[g.reason].slice(1);
+  const html =
+    `<div class="rb-avatar">${avatar}</div>` +
+    `<div class="rb-text"><div class="rb-title">${escapeHtml(draw ? tr.draw : `${tr.wonBy(playerName(w!))}!`)}</div>` +
+    `<div class="rb-sub">${escapeHtml(sub)}</div></div>`;
+  const appearing = el.hidden;
+  if (el.innerHTML !== html) el.innerHTML = html;
+  if (!appearing) return;
+  el.hidden = false;
+  el.classList.remove('show');
+  void el.offsetWidth; // reinicia a animação de entrada
+  el.classList.add('show');
+  // tocando (ou acompanhando a live) até o fim: comemora; abrir o replay já no fim fica quieto
+  if (replaying?.playing) audio.play('win');
 }
 
 /** Painel e cartões dos jogadores durante o replay. */
@@ -1886,8 +1949,23 @@ $('rp-slider').addEventListener('input', (e) => {
   replayGoto(to);
 });
 $('rp-exit').addEventListener('click', exitReplay);
+$('rp-speed').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-ms]');
+  if (!b || !replaying) return;
+  replayPauseMs = Number(b.dataset.ms);
+  history.replaceState(null, '', replayQuery(liveNow(replaying) ? 'live' : 'replay', replaying.game.id));
+  track('replay_velocidade', { ms: replayPauseMs });
+  renderReplay();
+});
+$('rp-record').addEventListener('click', () => {
+  track('modo_gravacao_ligado');
+  setClean(true);
+  toast(t().recordHint, 'green', 3000);
+});
 document.addEventListener('keydown', (e) => {
-  if (!cleanMode || !replaying?.plies || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!cleanMode || !replaying || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Escape') return setClean(false);
+  if (!replaying.plies) return;
   const click = { ' ': 'rp-play', ArrowRight: 'rp-next', ArrowLeft: 'rp-prev', Home: 'rp-first', End: 'rp-last' }[e.key];
   if (!click) return;
   e.preventDefault();

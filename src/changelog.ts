@@ -27,6 +27,24 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'Replays announce the winner',
+      changes: [
+        'When a replay reaches the last move, a big card in the middle of the screen shows who won and how.',
+        'Replay speed buttons (1×, ½×, ¼×) and a "Recording mode" button that shows only the board and the players, for recording videos (space plays and pauses, Esc exits). Both stay in the link.',
+      ],
+    },
+    pt: {
+      title: 'Replays anunciam o vencedor',
+      changes: [
+        'Quando o replay chega ao último lance, um cartão grande no meio da tela mostra quem venceu e como.',
+        'Botões de velocidade do replay (1×, ½×, ¼×) e um botão "Modo gravação", que mostra só o tabuleiro e os jogadores, para gravar vídeos (espaço toca e pausa, Esc sai). Os dois ficam no link.',
+      ],
+    },
+  },
+  {
     version: '0.17.0',
     date: '2026-11-26',
     en: {

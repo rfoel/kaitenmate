@@ -831,6 +831,39 @@ html[data-theme='dark'] .paper::after { background: radial-gradient(ellipse at 5
 .rp-slider { width: 100%; margin: 12px 0 0; accent-color: var(--coral); }
 .rp-pos { text-align: center; margin-top: 4px; }
 .replay-actions { display: flex; gap: 8px; margin-top: 14px; }
+.rp-extra { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.rp-speed .pill { padding: 5px 9px; font-size: 14px; }
+.rp-extra .btn { flex: 1; white-space: nowrap; padding-left: 10px; padding-right: 10px; }
+
+/* fim do replay: quem venceu, grande no meio da tela (fica até sair do último lance) */
+.result-banner {
+  position: absolute;
+  left: 50%;
+  top: 20%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 28px 14px 14px;
+  border-radius: 26px;
+  background: var(--card-strong);
+  border: 3px solid var(--gold);
+  box-shadow: 0 6px 0 #b8862b;
+  z-index: 3;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.result-banner[hidden] { display: none; }
+.result-banner.show { animation: banner-in 0.6s var(--bounce); }
+@keyframes banner-in {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) rotate(-4deg); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0); }
+}
+.rb-avatar { width: 64px; height: 64px; border-radius: 20px; display: grid; place-items: center; background: #fbf8f1; color: #1a1a1a; flex: none; }
+.rb-title { font-family: var(--font-display); font-size: 30px; font-weight: 700; line-height: 1.15; }
+.rb-sub { color: var(--muted); font-size: 17px; margin-top: 2px; }
+@media (min-width: 901px) { .result-banner { left: calc(50% - var(--side-w) / 2); } }
+@media (prefers-reduced-motion: reduce) { .result-banner.show { animation: none; } }
 .replay-actions .btn { flex: 1; }
 .saved-note { margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); text-align: center; }
 
