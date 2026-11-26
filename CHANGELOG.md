@@ -2,6 +2,15 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.10.0 — 2026-11-26
+
+**A fairer conveyor for Black**
+
+- Each side of the conveyor now moves right before its own side's turn: Black's side after White moves, White's side after Black moves. Before, the whole conveyor moved after Black's move and White always reacted first, which won White most games (about 4 in 5 decided competitive games between robots).
+- The conveyor counter says which side moves next, and only that side of the belt runs.
+- Games already in progress, and replays of older games, keep the rules they were played with.
+- AI agents: the state says which side moves next (conveyor_next), and the preview shows only that side.
+
 ## 0.9.8 — 2026-11-25
 
 **Connect your AI agent with just a link**
