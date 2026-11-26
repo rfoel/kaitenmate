@@ -408,15 +408,23 @@ function updateInsets() {
   // no desktop os cartões ficam à esquerda, em coluna (topo e base). Em 2D, só o tabuleiro: em cima só a barra
   // do topo e embaixo uma folga (o 3D, em perspectiva, guarda mais espaço para a mesa em volta)
   if (desktop) {
-    const v = view2d ? { top: 84, bottom: 28 } : { top: 150, bottom: 100 };
-    // mede as bordas de verdade (os cartões encolhem em telas menores e o painel tem margem): o tabuleiro fica
-    // no meio do espaço entre eles, com a mesma folga dos dois lados
+    // mede as bordas de verdade (os cartões encolhem em telas menores e o painel tem margem)
     const stage = $('stage').getBoundingClientRect();
-    const cards = Math.max($('card-opp').getBoundingClientRect().right, $('card-me').getBoundingClientRect().right);
+    const opp = $('card-opp').getBoundingClientRect();
+    const me = $('card-me').getBoundingClientRect();
     const panel = side.getBoundingClientRect();
-    const left = cards > stage.left ? cards - stage.left + SIDE_GAP : CARDS_W;
     const right = panel.width && panel.left < stage.right ? stage.right - panel.left + SIDE_GAP : side.offsetWidth;
-    return board.setInsets({ ...v, left, right });
+    if (view2d) {
+      // 2D: o tabuleiro ocupa a altura toda, então fica entre os cartões (à esquerda) e o painel
+      const cards = Math.max(opp.right, me.right);
+      const left = cards > stage.left ? cards - stage.left + SIDE_GAP : CARDS_W;
+      return board.setInsets({ top: 84, bottom: 28, left, right });
+    }
+    // 3D: os cartões ficam só nos cantos de cima e de baixo, então o tabuleiro usa a largura toda até o painel
+    // e, na altura, fica entre os cartões (pelo menos a folga da barra do topo e da mesa embaixo)
+    const top = Math.max(150, opp.height ? opp.bottom - stage.top : 0);
+    const bottom = Math.max(100, me.height ? stage.bottom - me.top : 0);
+    return board.setInsets({ top, bottom, left: SIDE_GAP, right });
   }
   // no celular os cartões dos jogadores ficam por cima do palco: enquadra o tabuleiro entre eles
   const stage = $('stage').getBoundingClientRect();

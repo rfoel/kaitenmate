@@ -27,6 +27,28 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'The board uses the whole screen',
+      changes: [
+        'On desktop, the board is centered in the whole screen minus the side panel. The player cards only sit in the corners, so the board fits between them, a bit bigger, and no longer slides under the panel on smaller screens.',
+      ],
+    },
+    pt: {
+      title: 'O tabuleiro usa a tela toda',
+      changes: [
+        'No computador, o tabuleiro fica no meio da tela toda, menos o painel lateral. Os cartões dos jogadores ficam só nos cantos, então o tabuleiro cabe entre eles, um pouco maior, e não entra mais embaixo do painel em telas menores.',
+      ],
+    },
+    ja: {
+      title: '盤が画面いっぱいに',
+      changes: [
+        'パソコンでは、盤がサイドパネルを除いた画面全体の真ん中に表示されるようになりました。プレイヤーカードは隅にあるだけなので、盤はその間に少し大きく収まり、小さめの画面でもサイドパネルの下に隠れなくなりました。',
+      ],
+    },
+  },
+  {
     version: '0.16.0',
     date: '2026-11-26',
     en: {
