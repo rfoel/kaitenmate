@@ -12,7 +12,8 @@
     "deploy": "sst deploy --stage production",
     "changelog": "tsx scripts/changelog.ts",
     "emails": "pnpm --filter @kaitenmate/emails dev",
-    "ai-stats": "sst shell --stage production -- tsx scripts/ai-stats.ts"
+    "ai-stats": "sst shell --stage production -- tsx scripts/ai-stats.ts",
+    "agent-match": "tsx scripts/agent-match.ts"
   },
   "type": "module",
   "devDependencies": {
