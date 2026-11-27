@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.20.2 — 2026-11-27
+
+**Safer sign-in**
+
+- Signing in with an email code is better protected: each email gets up to 10 codes and 30 tries per day, and each code still allows 5 tries.
+
 ## 0.20.1 — 2026-11-26
 
 **The replay waits for the final capture**
