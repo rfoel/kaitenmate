@@ -237,6 +237,7 @@ export type ErrorCode =
   | 'bad-code'
   | 'code-expired'
   | 'too-many-attempts'
+  | 'login-limit'
   | 'name-invalid'
   | 'name-taken'
   | 'login-required'

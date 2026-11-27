@@ -27,6 +27,22 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'Safer sign-in',
+      changes: [
+        'Signing in with an email code is better protected: each email gets up to 10 codes and 30 tries per day, and each code still allows 5 tries.',
+      ],
+    },
+    pt: {
+      title: 'Login mais seguro',
+      changes: [
+        'O login com código por email ficou mais protegido: cada email recebe até 10 códigos e 30 tentativas por dia, e cada código continua com 5 tentativas.',
+      ],
+    },
+  },
+  {
     version: '0.20.1',
     date: '2026-11-26',
     en: {

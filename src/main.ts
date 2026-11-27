@@ -1139,7 +1139,7 @@ let pendingQueue = false;
 let lbData: { top: LeaderRow[]; me: LeaderRow | null } | null = null;
 
 const ACCOUNT_ERRORS: ErrorCode[] = [
-  'bad-email', 'wait-to-resend', 'email-failed', 'bad-code', 'code-expired', 'too-many-attempts',
+  'bad-email', 'wait-to-resend', 'email-failed', 'bad-code', 'code-expired', 'too-many-attempts', 'login-limit',
   'name-invalid', 'name-taken', 'login-required', 'need-username',
 ];
 

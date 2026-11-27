@@ -751,6 +751,7 @@ export function createAgents(b: Backend, app: App) {
     'bad-code': 'Wrong code.',
     'code-expired': 'The code expired (10 min) or was never sent: call register again.',
     'too-many-attempts': 'Too many wrong codes: call register again for a new one.',
+    'login-limit': 'Too many codes or tries for this email today (limit per day, UTC): try again tomorrow.',
     'name-invalid': 'Invalid username: 3–16 characters, letters, digits and _ only.',
     'name-taken': 'That username is taken: choose another.',
     'need-username': 'This account has no username yet: pass "username" (3–16 letters, digits or _).',
@@ -760,7 +761,7 @@ export function createAgents(b: Backend, app: App) {
 
   async function register(_key: AgentKey | null, args: Record<string, unknown>) {
     const r = await app.sendCode(args.email, args.lang);
-    if ('error' in r) throw accountError(r.error, r.error === 'wait-to-resend' ? 429 : 400);
+    if ('error' in r) throw accountError(r.error, r.error === 'wait-to-resend' || r.error === 'login-limit' ? 429 : 400);
     app.track(null, 'agente_cadastro_iniciado', {});
     const text =
       `A 6-digit code was sent to ${r.email} (valid for 10 minutes). Read it from that inbox and call verify with ` +
@@ -778,7 +779,7 @@ export function createAgents(b: Backend, app: App) {
       if (await app.nameTaken(args.username)) throw accountError('name-taken');
     }
     const checked = await app.checkCode(args.email, args.code, null);
-    if ('error' in checked) throw accountError(checked.error);
+    if ('error' in checked) throw accountError(checked.error, checked.error === 'login-limit' ? 429 : 400);
     let user = checked.user;
     if (!user.username) {
       const named = await app.setUsername(user, args.username, null);

@@ -7,7 +7,9 @@
 //   usuário     USER#<id>           USER      email, username, rating, games, wins, losses, draws, lb?
 //   email       EMAIL#<email>       EMAIL     userId (um usuário por email)
 //   username    NAME#<minúsculo>    NAME      userId (username único)
-//   login       LOGIN#<email>       LOGIN     codeHash, attempts, sentAt, expiresAt (código de 10 min)
+//   login       LOGIN#<email>       LOGIN     codeHash, sentAt, expiresAt (código de 10 min)
+//   tentativas  LOGINTRY#<codeHash> LOGINTRY  count, expiresAt (palpites de um código, contados antes de conferir)
+//   limite      LOGINLIMIT#<email>#<dia>  LOGINLIMIT  codes, tries, expiresAt (códigos mandados e palpites por dia)
 //   sessão      SESSION#<hash>      SESSION   userId, expiresAt (o token em si fica só no navegador)
 //   fila        QUEUE               <conexão> userId, username, rating, at, expiresAt
 //   partida     GAME#<id>           GAME      game (JSON: seed, lances, jogadores, resultado — ver SavedGame)
@@ -130,6 +132,8 @@ const K = {
   email: (email: string) => ({ pk: `EMAIL#${email}`, sk: 'EMAIL' }),
   name: (name: string) => ({ pk: `NAME#${name.toLowerCase()}`, sk: 'NAME' }),
   login: (email: string) => ({ pk: `LOGIN#${email}`, sk: 'LOGIN' }),
+  loginTry: (codeHash: string) => ({ pk: `LOGINTRY#${codeHash}`, sk: 'LOGINTRY' }),
+  loginLimit: (email: string, day: number) => ({ pk: `LOGINLIMIT#${email}#${day}`, sk: 'LOGINLIMIT' }),
   session: (hash: string) => ({ pk: `SESSION#${hash}`, sk: 'SESSION' }),
   queue: (conn: string) => ({ pk: 'QUEUE', sk: conn }),
   game: (id: string) => ({ pk: `GAME#${id}`, sk: 'GAME' }),
@@ -152,7 +156,14 @@ const DAY = 24 * 60 * MIN;
 const ROOM_TTL = DAY;
 const CODE_TTL = 10 * MIN;
 const RESEND_AFTER = 30_000;
+/** Palpites por código. */
 const MAX_ATTEMPTS = 5;
+/**
+ * Por email e por dia (UTC): códigos mandados e palpites, somando todos os códigos. Segura spam pelo SES e a
+ * força bruta lenta (pedir código novo a cada 5 palpites): 30 palpites por dia em 1 milhão de códigos.
+ */
+const CODES_PER_DAY = 10;
+const TRIES_PER_DAY = 30;
 const SESSION_TTL = 180 * DAY;
 const QUEUE_TTL = 30 * MIN;
 const FEEDBACK_MAX = 4000; // caracteres
@@ -325,6 +336,13 @@ export function createApp(b: Backend) {
     return getUser(s!.userId as string);
   }
 
+  /** Soma 1 no contador do dia desse email (códigos mandados ou palpites) e devolve o total. */
+  async function bumpLoginLimit(email: string, field: 'codes' | 'tries'): Promise<number> {
+    const k = K.loginLimit(email, Math.floor(now() / DAY));
+    const item = await store.update(k.pk, k.sk, { add: { [field]: 1 }, set: { expiresAt: ttl(now(), 2 * DAY) } });
+    return item[field] as number;
+  }
+
   /** Manda o código de login para o email (site e agentes). devCode: só no servidor local. */
   async function sendCode(rawEmail: unknown, lang: unknown): Promise<{ email: string; devCode?: string } | { error: ErrorCode }> {
     const email = normEmail(rawEmail);
@@ -332,8 +350,9 @@ export function createApp(b: Backend) {
     const key = K.login(email);
     const prev = await store.get(key.pk, key.sk);
     if (!expired(prev, now()) && now() - (prev!.sentAt as number) < RESEND_AFTER) return { error: 'wait-to-resend' };
+    if ((await bumpLoginLimit(email, 'codes')) > CODES_PER_DAY) return { error: 'login-limit' };
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await store.put({ ...key, codeHash: sha256(`${email}:${code}`), attempts: 0, sentAt: now(), expiresAt: ttl(now(), CODE_TTL) });
+    await store.put({ ...key, codeHash: sha256(`${email}:${code}`), sentAt: now(), expiresAt: ttl(now(), CODE_TTL) });
     try {
       await b.mailer.sendLoginCode(email, code, lang === 'pt' || lang === 'ja' ? lang : 'en');
     } catch (e) {
@@ -357,12 +376,15 @@ export function createApp(b: Backend) {
     const key = K.login(email);
     const item = await store.get(key.pk, key.sk);
     if (expired(item, now())) return { error: 'code-expired' };
-    if ((item!.attempts as number) >= MAX_ATTEMPTS) return { error: 'too-many-attempts' };
-    if (item!.codeHash !== sha256(`${email}:${code}`)) {
-      await store.update(key.pk, key.sk, { add: { attempts: 1 } });
-      return { error: 'bad-code' };
-    }
-    await store.remove(key.pk, key.sk);
+    // Conta o palpite ANTES de conferir, com soma atômica: palpites em paralelo (várias conexões, lote do MCP)
+    // não leem todos o mesmo contador zerado. Só o valor devolvido pela soma decide.
+    if ((await bumpLoginLimit(email, 'tries')) > TRIES_PER_DAY) return { error: 'login-limit' };
+    const tries = K.loginTry(item!.codeHash as string);
+    const counted = await store.update(tries.pk, tries.sk, { add: { count: 1 }, set: { expiresAt: ttl(now(), CODE_TTL) } });
+    if ((counted.count as number) > MAX_ATTEMPTS) return { error: 'too-many-attempts' };
+    if (item!.codeHash !== sha256(`${email}:${code}`)) return { error: 'bad-code' };
+    // uso único: só quem apaga primeiro leva (dois palpites certos ao mesmo tempo não viram duas sessões)
+    if (!(await store.remove(key.pk, key.sk, { field: 'codeHash', equals: item!.codeHash }))) return { error: 'code-expired' };
 
     // acha a conta pelo email, ou cria uma nova
     let user: User | null = null;
