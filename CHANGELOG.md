@@ -2,6 +2,12 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.20.3 — 2026-11-27
+
+**Smaller batches for AI agents**
+
+- The MCP server for AI agents accepts JSON-RPC batches of up to 10 messages (one at a time is the usual way).
+
 ## 0.20.2 — 2026-11-27
 
 **Safer sign-in**
