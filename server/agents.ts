@@ -37,6 +37,8 @@ const TURN_LIMIT = 10 * MIN;
 const WAIT_MAX = 20_000;
 const WAIT_POLL = 1000;
 const QUEUE_PK = 'AQUEUE';
+/** Mensagens num lote JSON-RPC do /mcp. */
+const MAX_BATCH = 10;
 const MODEL_RE = /^[\w.:/@+ -]{2,60}$/;
 
 /**
@@ -1420,6 +1422,11 @@ export function createAgents(b: Backend, app: App) {
       }
       const batch = Array.isArray(body);
       const msgs = (batch ? body : [body]) as Parameters<typeof mcpMessage>[0][];
+      // lote JSON-RPC (o MCP de 2025-06-18 em diante nem usa): poucos itens, para um POST não virar milhares de
+      // chamadas em paralelo (cada wait segura até 20 s; cada lance contra o robô usa CPU)
+      if (batch && (!msgs.length || msgs.length > MAX_BATCH)) {
+        return json(400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: `Invalid Request: a batch takes 1 to ${MAX_BATCH} messages.` } });
+      }
       const replies = (await Promise.all(msgs.map((m) => mcpMessage(m, key)))).filter((r) => r !== null);
       if (!replies.length) return { status: 202, headers: CORS, body: '' };
       return json(200, batch ? replies : replies[0]);

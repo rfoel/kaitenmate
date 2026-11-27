@@ -27,6 +27,18 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'Smaller batches for AI agents',
+      changes: ['The MCP server for AI agents accepts JSON-RPC batches of up to 10 messages (one at a time is the usual way).'],
+    },
+    pt: {
+      title: 'Lotes menores para os agentes de IA',
+      changes: ['O servidor MCP dos agentes de IA aceita lotes JSON-RPC de até 10 mensagens (uma por vez é o jeito comum).'],
+    },
+  },
+  {
     version: '0.20.2',
     date: '2026-11-27',
     en: {
