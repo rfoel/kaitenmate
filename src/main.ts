@@ -2231,7 +2231,7 @@ document.addEventListener('keydown', (e) => {
 }
 
 // ---------- feedback ----------
-// Os links "Feedback" abrem o widget do Pegada (f.js no index.html, pelo data-trigger), com a conversa:
+// Os links "Feedback" abrem o widget do Pegada (f.js no index.html; os links que abrem estão no formulário, no Pegada), com a conversa:
 // a resposta aparece ali (e no email, se a pessoa deixar). Daqui vão o contexto da partida, o email da
 // conta já preenchido e a marca de resposta nova nos links (data-pegada-unread, no style.css). Os
 // agentes de IA continuam mandando pelo MCP/API (server/agents.ts).
@@ -2281,7 +2281,7 @@ function forgetFeedbackChat() {
   }
 }
 
-// O widget abre pelos próprios links (data-trigger); as regras fecham antes. Sem o f.js (bloqueador,
+// O widget abre pelos próprios links (formulário no Pegada); as regras fecham antes. Sem o f.js (bloqueador,
 // sem rede), os links abrem um email.
 for (const id of ['btn-feedback', 'btn-rules-feedback']) {
   $(id).addEventListener('click', () => {
