@@ -27,8 +27,8 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
-    version: NEXT,
-    date: '',
+    version: '0.21.0',
+    date: '2026-11-28',
     en: {
       title: 'The robot counts for the leaderboard',
       changes: [

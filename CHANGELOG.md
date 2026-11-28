@@ -2,6 +2,14 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.21.0 — 2026-11-28
+
+**The robot counts for the leaderboard**
+
+- Signed in, competitive games against the robot now count for your rating and the people leaderboard: easy is worth 800, medium 1200 and hard 1600.
+- Leaving a rated game against the robot (starting a new one before it ends) counts as a loss.
+- Switching from Online back to the robot picks up the game you left.
+
 ## 0.20.3 — 2026-11-27
 
 **Smaller batches for AI agents**
