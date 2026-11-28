@@ -58,7 +58,21 @@ const DEPTH: Record<Difficulty, number> = { easy: 1, medium: 2, hard: 4 };
 /** Margem (em centipeões) dentro da qual a IA escolhe aleatoriamente — deixa o jogo menos robótico. */
 const SLACK: Record<Difficulty, number> = { easy: 150, medium: 40, hard: 10 };
 
-export function chooseMove(s: GameState, difficulty: Difficulty): Move | null {
+/**
+ * Sorteio do robô fixo pelo seed da partida e pelo número do lance: a mesma posição dá sempre o mesmo lance.
+ * Assim o servidor refaz as jogadas do robô de uma partida que rodou no navegador e confere se são dele.
+ */
+export function robotRandom(seed: number, ply: number): () => number {
+  let a = (seed ^ Math.imul(ply + 1, 0x9e3779b1)) | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function chooseMove(s: GameState, difficulty: Difficulty, random: () => number = Math.random): Move | null {
   const moves = ordered(s, allMoves(s));
   if (!moves.length) return null;
   const depth = DEPTH[difficulty];
@@ -70,5 +84,5 @@ export function chooseMove(s: GameState, difficulty: Difficulty): Move | null {
   // nunca ignora uma vitória ou uma derrota iminente
   const slack = Math.abs(best) > WIN / 2 ? 0 : SLACK[difficulty];
   const pool = scored.filter((x) => x.v >= best - slack);
-  return pool[Math.floor(Math.random() * pool.length)].m;
+  return pool[Math.floor(random() * pool.length)].m;
 }

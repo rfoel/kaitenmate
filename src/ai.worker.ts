@@ -1,7 +1,8 @@
-import { chooseMove, Difficulty } from './engine/ai';
+import { chooseMove, Difficulty, robotRandom } from './engine/ai';
 import type { GameState } from './engine/game';
 
-self.onmessage = (e: MessageEvent<{ id: number; state: GameState; difficulty: Difficulty }>) => {
-  const { id, state, difficulty } = e.data;
-  self.postMessage({ id, move: chooseMove(state, difficulty) });
+/** seed: o da partida (o robô sorteia por ele, para o servidor conferir); sem ele, sorteio livre. */
+self.onmessage = (e: MessageEvent<{ id: number; state: GameState; difficulty: Difficulty; seed?: number }>) => {
+  const { id, state, difficulty, seed } = e.data;
+  self.postMessage({ id, move: chooseMove(state, difficulty, seed === undefined ? Math.random : robotRandom(seed, state.ply)) });
 };

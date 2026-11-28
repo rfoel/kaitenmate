@@ -25,7 +25,7 @@ import AiWorker from './ai.worker?worker';
 import { Board3D, SyncMode } from './scene3d';
 import { audio } from './audio';
 import { OnlineClient } from './net/client';
-import type { AgentKeyInfo, ErrorCode, FeedbackContext, GameSummary, LeaderRow, LiveGame, LiveSummary, ModelRow, PlayerInfo, Profile, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
+import type { AgentKeyInfo, ErrorCode, FeedbackContext, GameSummary, LeaderRow, LiveGame, LiveSummary, ModelRow, PlayerInfo, Profile, RobotGameMsg, RobotLevel, SavedGame, Seat, ServerMsg } from './net/protocol';
 import { pack, PackedMove, Ply, randomSeed, replay, replayable, RULES_VERSION } from './engine/replay';
 import { moveName } from './engine/notation';
 import { CLAIM_AFTER_MS, ROBOT_RATING } from './net/rating';
@@ -162,6 +162,8 @@ interface RobotLog {
   /** Versão das regras com que a partida começou (ausente = 1). */
   rules?: number;
   sent?: boolean;
+  /** O servidor confirmou que esta partida vale nota (robot-rated). */
+  rated?: boolean;
 }
 let robotLog: RobotLog | null = null;
 function saveLocal() {
@@ -179,13 +181,17 @@ function loadLocal(): { state: GameState; log: RobotLog | null } | null {
   }
 }
 
+function robotSaveMsg(log: RobotLog, style: GameStyle = styleOf(state)): RobotGameMsg {
+  const level: RobotLevel = log.levels.length === 1 ? log.levels[0] : log.levels.length ? 'mixed' : gameLevel;
+  return { t: 'save-robot-game', v: VERSION, session: session ?? undefined, seed: log.seed, difficulty: level, style, moves: log.moves, rules: log.rules ?? 1 };
+}
+
 /** Fim de partida contra o robô: manda para o histórico (anônima se não tiver conta). */
 function uploadRobotGame() {
   const log = robotLog;
   if (mode !== 'ai' || !log || log.sent || !state.winner) return;
   log.sent = true;
-  const level: RobotLevel = log.levels.length === 1 ? log.levels[0] : log.levels.length ? 'mixed' : gameLevel;
-  net.send({ t: 'save-robot-game', v: VERSION, session: session ?? undefined, seed: log.seed, difficulty: level, style: styleOf(state), moves: log.moves, rules: log.rules ?? 1 });
+  net.send(robotSaveMsg(log));
 }
 
 /** Fila de animações vindas do servidor (para não atropelar uma na outra). */
@@ -300,7 +306,7 @@ $('btn-newgame-toggle').addEventListener('click', () => {
 });
 
 $('btn-new').addEventListener('click', () => {
-  if (state.ply > 0 && !state.winner && !confirm(t().newGameConfirm)) return;
+  if (state.ply > 0 && !state.winner && !confirm(robotLog?.rated ? t().newGameRatedConfirm : t().newGameConfirm)) return;
   trackAbandon('nova_partida');
   startLocalGame();
   renderChrome();
@@ -531,7 +537,11 @@ function renderChrome() {
     const st = styleOf(state) === 'competitive' ? tr.styleCompetitive : tr.styleRandom;
     const meta = $('game-meta');
     const finished = !!state.winner && !replaying;
-    meta.textContent = finished ? tr.viewResult : mode === 'ai' && !replaying ? `${cap(tr.levels[gameLevel])} · ${st}` : st;
+    meta.textContent = finished
+      ? tr.viewResult
+      : mode === 'ai' && !replaying
+        ? `${cap(tr.levels[gameLevel])} · ${st}${robotLog?.rated ? ` · ${tr.ratedTag}` : ''}`
+        : st;
     meta.classList.toggle('link', finished);
   }
   $('btn-music').setAttribute('aria-checked', String(audio.musicOn));
@@ -821,7 +831,10 @@ async function afterTurn() {
 // ---------- modo contra o robô ----------
 
 async function playLocal(m: Move | null) {
-  if (robotLog && !robotLog.moves.length) track('partida_iniciada', { modo: 'robo', dificuldade: gameLevel });
+  if (robotLog && !robotLog.moves.length) {
+    track('partida_iniciada', { modo: 'robo', dificuldade: gameLevel });
+    startRated();
+  }
   robotLog?.moves.push(pack(m));
   const after = makeMove(state, m);
   if (await animateTurn(after, endOfTurnSteps(after))) afterTurn();
@@ -841,12 +854,13 @@ function aiTurn() {
     playLocal(e.data.move);
   };
   if (robotLog && !robotLog.levels.includes(gameLevel)) robotLog.levels.push(gameLevel);
-  worker.postMessage({ id: token, state, difficulty: gameLevel });
+  worker.postMessage({ id: token, state, difficulty: gameLevel, seed: robotLog?.seed });
 }
 
 function resetBoard(s: GameState, color: Color) {
   gameToken++;
   lastSavedId = null;
+  rated = null;
   thinking = false;
   busy = false;
   selected = null;
@@ -861,13 +875,28 @@ function resetBoard(s: GameState, color: Color) {
   render('reset');
 }
 
+/** A partida anterior valia nota e terminou: vai junto no robot-start, caso o salvamento dela não tenha chegado. */
+let prevRated: RobotGameMsg | undefined;
+
 function startLocalGame() {
   const seed = randomSeed();
+  // sent = terminou e foi mandada (só a competitiva vale nota)
+  if (robotLog?.rated && robotLog.sent) prevRated = robotSaveMsg(robotLog, 'competitive');
   gameLevel = difficulty;
   newGameOpen = false;
   robotLog = { seed, moves: [], levels: [], rules: RULES_VERSION };
   resetBoard(newGame(seed, configFor(robotStyle)), 'w');
   saveLocal();
+}
+
+/**
+ * No primeiro lance de uma competitiva com conta, avisa o servidor: a partida passa a valer nota (ele responde
+ * robot-rated) e abandoná-la conta como derrota. Só no lance, para trocar de partida antes dele não custar nada.
+ */
+function startRated() {
+  if (!robotLog || !session || !profile?.username || styleOf(state) !== 'competitive' || robotLog.rules !== RULES_VERSION) return;
+  net.send({ t: 'robot-start', v: VERSION, session, seed: robotLog.seed, difficulty: gameLevel, rules: RULES_VERSION, prev: prevRated });
+  prevRated = undefined;
 }
 
 /** Volta para a partida de antes (robô salvo no navegador, ou o tabuleiro de enfeite do online). */
@@ -892,7 +921,8 @@ function setMode(m: Mode) {
   if (mode === 'online') leaveRoom();
   mode = m;
   renderChrome();
-  if (m === 'ai') startLocalGame();
+  // volta para a partida contra o robô de antes (abandonar uma que vale nota conta como derrota)
+  if (m === 'ai') restoreGame();
   else {
     // tabuleiro de enfeite enquanto não começa a partida
     resetBoard(newGame(), 'w');
@@ -1038,6 +1068,13 @@ function onServer(msg: ServerMsg) {
     case 'queued':
       onlinePhase = 'queue';
       renderChrome();
+      break;
+    case 'robot-rated':
+      if (robotLog && robotLog.seed === msg.seed) {
+        robotLog.rated = true;
+        saveLocal();
+        renderChrome();
+      }
       break;
     case 'game-saved':
       // pode chegar antes do modal de resultado aparecer (ele abre com um atraso)
@@ -1471,6 +1508,8 @@ function renderLeaderboard() {
   const tr = t();
   document.querySelectorAll<HTMLButtonElement>('#lb-tabs .tab').forEach((b) => b.classList.toggle('active', b.dataset.b === lbBoard));
   $('lb-models-foot').hidden = lbBoard !== 'models';
+  $('lb-people-note').hidden = lbBoard !== 'people';
+  $('lb-people-note').textContent = tr.lbPeopleNote(ROBOT_RATING.easy, ROBOT_RATING.medium, ROBOT_RATING.hard);
   if (lbBoard === 'models') {
     $('lb-me').innerHTML = '';
     $('lb-models-note').textContent = tr.lbModelsNote(ROBOT_RATING.easy, ROBOT_RATING.medium, ROBOT_RATING.hard);

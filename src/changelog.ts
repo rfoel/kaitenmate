@@ -27,6 +27,34 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'The robot counts for the leaderboard',
+      changes: [
+        'Signed in, competitive games against the robot now count for your rating and the people leaderboard: easy is worth 800, medium 1200 and hard 1600.',
+        'Leaving a rated game against the robot (starting a new one before it ends) counts as a loss.',
+        'Switching from Online back to the robot picks up the game you left.',
+      ],
+    },
+    pt: {
+      title: 'O robô vale para o ranking',
+      changes: [
+        'Com conta, as partidas competitivas contra o robô agora valem nota e entram no ranking de pessoas: o fácil vale 800, o médio 1200 e o difícil 1600.',
+        'Abandonar uma partida valendo nota contra o robô (começar outra antes do fim) conta como derrota.',
+        'Voltar do Online para o robô continua a partida que você deixou.',
+      ],
+    },
+    ja: {
+      title: 'ロボット戦もランキングに',
+      changes: [
+        'ログインしていれば、ロボットとのコンペティティブ対局がレートとプレイヤーランキングに反映されます（初級 800、中級 1200、上級 1600）。',
+        'レート対象のロボット戦を途中でやめて新しい対局を始めると、負けになります。',
+        'オンラインからロボット戦に戻ると、やりかけの対局から再開します。',
+      ],
+    },
+  },
+  {
     version: '0.20.3',
     date: '2026-11-27',
     en: {

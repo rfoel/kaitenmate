@@ -44,10 +44,13 @@ export default $config({
     const socket = new sst.aws.ApiGatewayWebSocket('Socket', {
       domain: isProd ? `ws.${DOMAIN}` : undefined,
     });
+    // no fim de uma partida valendo nota contra o robô, o servidor refaz as jogadas dele (o difícil pesa):
+    // 1 vCPU inteira (1769 MB) e folga no tempo
     const handler = {
       handler: 'server/socket.handler',
       runtime: 'nodejs22.x' as const,
-      memory: '512 MB' as const,
+      memory: '1769 MB' as const,
+      timeout: '30 seconds' as const,
       link: [table, socket, email, pegadaKey],
       // permissão para responder aos jogadores conectados
       permissions: [

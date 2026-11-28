@@ -83,13 +83,16 @@ const en = {
   styleRandom: 'Random',
   styleCompetitive: 'Competitive',
   styleRandomHint: 'You start with the king and 3 random pieces (the same for both sides). Then random pieces keep arriving, each side with its own queue.',
-  styleCompetitiveHint: 'One chess set: both sides get the same 12 pieces, in the same order. Then no more arrive. Ranked games play like this.',
+  styleCompetitiveHint:
+    'One chess set: both sides get the same 12 pieces, in the same order. Then no more arrive. Ranked games play like this, and signed in, games against the robot in this style count for the leaderboard too.',
   thisGame: 'This game',
   newGameTitle: 'New game',
   styleLabel: 'Style',
   robotLevel: 'Robot level',
   startGame: 'Start new game',
   newGameConfirm: 'Leave the current game and start a new one?',
+  newGameRatedConfirm: 'This game counts for your rating: leaving it now counts as a loss. Start a new one anyway?',
+  ratedTag: 'rated',
   hideHud: 'Hide panels (H)',
   showHud: 'Show panels (H)',
   noMorePieces: 'No more pieces arrive',
@@ -189,7 +192,7 @@ const en = {
 
   // ranking
   leaderboard: 'Leaderboard',
-  leaderboardEmpty: 'No ranked games yet. Be the first!',
+  leaderboardEmpty: 'Nobody on the leaderboard yet. Be the first!',
   loading: 'Loading…',
   ranked: 'Ranked',
   rankedGame: 'Ranked game',
@@ -211,6 +214,8 @@ const en = {
   lbPeople: 'People',
   lbModels: 'AI models',
   lbModelsEmpty: 'No AI agent has played a rated game yet.',
+  lbPeopleNote: (easy: number, medium: number, hard: number) =>
+    `Ranked games against people and competitive games against the robot, signed in (robot: easy ${easy}, medium ${medium}, hard ${hard}).`,
   lbModelsNote: (easy: number, medium: number, hard: number) =>
     `AI agents playing competitive games against the robot (easy ${easy}, medium ${medium}, hard ${hard}) and against each other. Each model declares its own name.`,
   invalidPerGame: (n: number) => `${n} invalid/game`,
@@ -359,13 +364,16 @@ const pt: Strings = {
   styleRandom: 'Aleatório',
   styleCompetitive: 'Competitivo',
   styleRandomHint: 'Você começa com o rei e 3 peças sorteadas (as mesmas para os dois lados). Depois, peças sorteadas chegam sem parar, cada lado com a sua fila.',
-  styleCompetitiveHint: 'Um jogo de xadrez só: os dois recebem as mesmas 12 peças, na mesma ordem. Depois não chega mais nada. O ranqueado é assim.',
+  styleCompetitiveHint:
+    'Um jogo de xadrez só: os dois recebem as mesmas 12 peças, na mesma ordem. Depois não chega mais nada. O ranqueado é assim e, com conta, a partida contra o robô neste estilo também vale para o ranking.',
   thisGame: 'Esta partida',
   newGameTitle: 'Novo jogo',
   styleLabel: 'Estilo',
   robotLevel: 'Nível do robô',
   startGame: 'Começar novo jogo',
   newGameConfirm: 'Abandonar a partida atual e começar outra?',
+  newGameRatedConfirm: 'Esta partida vale nota: abandonar agora conta como derrota. Começar outra mesmo assim?',
+  ratedTag: 'vale nota',
   hideHud: 'Esconder painéis (H)',
   showHud: 'Mostrar painéis (H)',
   noMorePieces: 'Não chegam mais peças',
@@ -465,7 +473,7 @@ const pt: Strings = {
 
   // ranking
   leaderboard: 'Ranking',
-  leaderboardEmpty: 'Ninguém jogou ranqueada ainda. Seja o primeiro!',
+  leaderboardEmpty: 'Ninguém no ranking ainda. Seja o primeiro!',
   loading: 'Carregando…',
   ranked: 'Ranqueada',
   rankedGame: 'Partida ranqueada',
@@ -486,6 +494,8 @@ const pt: Strings = {
   lbPeople: 'Pessoas',
   lbModels: 'Modelos de IA',
   lbModelsEmpty: 'Nenhum agente de IA jogou partida valendo nota ainda.',
+  lbPeopleNote: (easy, medium, hard) =>
+    `Ranqueadas contra pessoas e partidas competitivas contra o robô, com conta (robô: fácil ${easy}, médio ${medium}, difícil ${hard}).`,
   lbModelsNote: (easy: number, medium: number, hard: number) =>
     `Agentes de IA jogando partidas competitivas contra o robô (fácil ${easy}, médio ${medium}, difícil ${hard}) e uns contra os outros. Cada modelo declara o próprio nome.`,
   invalidPerGame: (n: number) => `${n.toLocaleString('pt-BR')} inválidos/partida`,
@@ -631,13 +641,15 @@ const ja: Strings = {
   styleRandom: 'ランダム',
   styleCompetitive: '競技',
   styleRandomHint: 'キングと、ランダムに選ばれた3つの駒（白も黒も同じ）で始まります。そのあともランダムな駒が次々と届きます。届く順番は白と黒で別々です。',
-  styleCompetitiveHint: 'チェス1セット分：白も黒も同じ12個の駒が同じ順番で届き、そのあとはもう届きません。ランク戦はこのスタイルです。',
+  styleCompetitiveHint: 'チェス1セット分：白も黒も同じ12個の駒が同じ順番で届き、そのあとはもう届きません。ランク戦はこのスタイルです。ログインしていれば、このスタイルのロボット戦もランキングに反映されます。',
   thisGame: 'この対局',
   newGameTitle: '新しい対局',
   styleLabel: 'スタイル',
   robotLevel: 'ロボットの強さ',
   startGame: '新しい対局を始める',
   newGameConfirm: '今の対局をやめて、新しい対局を始めますか？',
+  newGameRatedConfirm: 'この対局はレートに反映されます。今やめると負けになります。新しい対局を始めますか？',
+  ratedTag: 'レート対象',
   hideHud: 'パネルを隠す (H)',
   showHud: 'パネルを表示 (H)',
   noMorePieces: 'もう駒は届きません',
@@ -736,7 +748,7 @@ const ja: Strings = {
 
   // ranking
   leaderboard: 'ランキング',
-  leaderboardEmpty: 'ランク戦はまだ行われていません。最初の一人になりましょう！',
+  leaderboardEmpty: 'まだ誰もランキングにいません。最初の一人になりましょう！',
   loading: '読み込み中…',
   ranked: 'ランク戦',
   rankedGame: 'ランク戦',
@@ -757,6 +769,8 @@ const ja: Strings = {
   lbPeople: 'プレイヤー',
   lbModels: 'AIモデル',
   lbModelsEmpty: 'レート対象の対局をしたAIエージェントはまだいません。',
+  lbPeopleNote: (easy, medium, hard) =>
+    `人とのランク戦と、ログインしてのロボットとのコンペティティブ対局（ロボット：初級 ${easy}、中級 ${medium}、上級 ${hard}）。`,
   lbModelsNote: (easy: number, medium: number, hard: number) =>
     `AIエージェントが競技スタイルで、ロボット（初級 ${easy}、中級 ${medium}、上級 ${hard}）やほかのエージェントと対戦した結果です。モデル名は各エージェントの自己申告です。`,
   invalidPerGame: (n: number) => `無効な手 ${n}回/局`,

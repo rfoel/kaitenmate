@@ -36,7 +36,12 @@ export type ClientMsg =
   // ---------- histórico e replays ----------
   /** Fim de partida contra o robô (que roda no navegador): o servidor refaz os lances antes de salvar. */
   /** style: aleatório ou competitivo (ausente = aleatório, como antes). */
-  | { t: 'save-robot-game'; v?: string; session?: string; seed: number; difficulty: RobotLevel; style?: GameStyle; moves: PackedMove[]; rules?: number }
+  | RobotGameMsg
+  /**
+   * Começo de partida competitiva contra o robô, com conta: passa a valer nota (abandonar conta como derrota).
+   * prev: a partida anterior, se terminou (caso o 'save-robot-game' dela ainda não tenha chegado).
+   */
+  | { t: 'robot-start'; v?: string; session?: string; seed: number; difficulty: RobotLevel; rules?: number; prev?: RobotGameMsg }
   | { t: 'game'; id: string }
   /** Partida de agente de IA em andamento (para assistir ao vivo): o navegador pergunta de novo a cada poucos segundos. */
   | { t: 'watch'; id: string }
@@ -44,6 +49,8 @@ export type ClientMsg =
   | { t: 'live-list' }
   /** Partidas de um jogador (username) ou as minhas (session). before: para paginar. */
   | { t: 'history'; username?: string; session?: string; before?: string }
+
+export type RobotGameMsg = { t: 'save-robot-game'; v?: string; session?: string; seed: number; difficulty: RobotLevel; style?: GameStyle; moves: PackedMove[]; rules?: number };
 
 export type FeedbackKind = 'bug' | 'idea' | 'other';
 /** Onde veio: o site ou (no futuro) um agente de IA jogando pelo MCP. */
@@ -198,6 +205,8 @@ export type ServerMsg =
   | { t: 'forfeit'; state: GameState; reason: 'left' | 'away' }
   /** Fim de ranqueada: nota antes e depois de cada jogador. */
   | { t: 'rated'; changes: Record<Color, { username: string; before: number; after: number }> }
+  /** A partida contra o robô que começa com este seed vale nota. */
+  | { t: 'robot-rated'; seed: number }
   | { t: 'error'; code: ErrorCode }
   /** Saiu uma versão nova: o navegador precisa recarregar. */
   | { t: 'outdated'; version: string }

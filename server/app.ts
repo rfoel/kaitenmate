@@ -15,6 +15,8 @@
 //   partida     GAME#<id>           GAME      game (JSON: seed, lances, jogadores, resultado — ver SavedGame)
 //   histórico   UGAMES#<userId>     <fim>#<id>  summary (JSON: GameSummary do ponto de vista desse jogador)
 //   robô        ROBOT#<AAAA-MM>     <fim>#<id>  difficulty, winner, plies, rules (estatísticas da IA)
+//   vs robô     RGOPEN#<userId>     RGOPEN    seed, level, rules, startedAt (partida contra o robô valendo nota em andamento)
+//   seed usado  RSEED#<userId>#<seed>  RSEED  expiresAt (o mesmo seed não vale nota duas vezes)
 //   limite      FBLIMIT#<quem>#<janela>  FBLIMIT  count, expiresAt (quantos feedbacks nessa janela de 10 min)
 //   chave       AKEY#<hash>         AKEY      id, userId, label (chave de agente de IA; o segredo só fica com o dono)
 //   chaves      UAKEYS#<userId>     <id>      hash, label, prefix, createdAt, lastUsedAt?, oauthApp? (as chaves de uma conta)
@@ -25,7 +27,7 @@
 //   limite      AGLIMIT#<chave>#<dia>  AGLIMIT  count, expiresAt (partidas de agente por dia)
 //   visita      VISIT#<conexão>     VISIT     ip, ua, expiresAt (só na Lambda e com o Pegada ligado: liga os eventos
 //                                             do servidor à visita no site; apagado ao desconectar, ver server/socket.ts)
-// Usuários com lb = "LB" (já jogaram ranqueada) entram no índice Leaderboard (lb + rating); modelos com lb = "MLB".
+// Usuários com lb = "LB" (já jogaram ranqueada ou valendo nota contra o robô) entram no índice Leaderboard (lb + rating); modelos com lb = "MLB".
 // Agentes de IA (API HTTP e MCP): server/agents.ts.
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type {
@@ -40,6 +42,7 @@ import type {
   ModelRow,
   PlayerInfo,
   Profile,
+  RobotGameMsg,
   RobotLevel,
   SavedGame,
   ServerMsg,
@@ -64,9 +67,10 @@ import {
   Room,
   RoomUser,
 } from '../src/net/rooms';
-import { eloDelta, kFactor, START_RATING, validUsername } from '../src/net/rating';
-import { Color, Config, configFor, rulesOf } from '../src/engine/game';
-import { PackedMove, replay, replayable, RULES_VERSION } from '../src/engine/replay';
+import { eloDelta, kFactor, ROBOT_RATING, START_RATING, validUsername } from '../src/net/rating';
+import { chooseMove, Difficulty, robotRandom } from '../src/engine/ai';
+import { Color, Config, configFor, GameState, rulesOf } from '../src/engine/game';
+import { pack, PackedMove, Ply, replay, replayable, RULES_VERSION } from '../src/engine/replay';
 import type { PegadaFeedback, Props } from './pegada';
 import { listLive, readLive } from './live';
 
@@ -139,6 +143,8 @@ const K = {
   game: (id: string) => ({ pk: `GAME#${id}`, sk: 'GAME' }),
   userGames: (userId: string) => `UGAMES#${userId}`,
   robotMonth: (at: number) => `ROBOT#${new Date(at).toISOString().slice(0, 7)}`,
+  robotOpen: (userId: string) => ({ pk: `RGOPEN#${userId}`, sk: 'RGOPEN' }),
+  robotSeed: (userId: string, seed: number) => ({ pk: `RSEED#${userId}#${seed}`, sk: 'RSEED' }),
   feedbackLimit: (who: string, window: number) => ({ pk: `FBLIMIT#${who}#${window}`, sk: 'FBLIMIT' }),
   agentKey: (hash: string) => ({ pk: `AKEY#${hash}`, sk: 'AKEY' }),
   userAgentKeys: (userId: string) => `UAKEYS#${userId}`,
@@ -165,6 +171,8 @@ const MAX_ATTEMPTS = 5;
 const CODES_PER_DAY = 10;
 const TRIES_PER_DAY = 30;
 const SESSION_TTL = 180 * DAY;
+const ROBOT_SEED_TTL = 365 * DAY;
+const RATED_LEVELS: Difficulty[] = ['easy', 'medium', 'hard'];
 const QUEUE_TTL = 30 * MIN;
 const FEEDBACK_MAX = 4000; // caracteres
 const FEEDBACK_WINDOW = 10 * MIN;
@@ -572,8 +580,10 @@ export function createApp(b: Backend) {
   /**
    * Partida contra o robô (roda no navegador): só salva se os lances, refeitos aqui com o mesmo motor,
    * forem todos válidos e a partida tiver terminado. Quem joga contra o robô é sempre as brancas.
+   * Se ela valia nota (robot-start), confere também que cada lance do robô é o que ele jogaria e aplica o Elo
+   * contra a nota fixa do nível. quiet: sem resposta para o navegador (a partida anterior, vinda no robot-start).
    */
-  async function saveRobotGame(conn: string, msg: Extract<ClientMsg, { t: 'save-robot-game' }>) {
+  async function saveRobotGame(conn: string, msg: RobotGameMsg, quiet = false) {
     if (msg.v !== VERSION) return; // outras regras: não dá para conferir
     const style = msg.style === 'competitive' ? 'competitive' : 'random';
     // a partida pode ter começado antes de uma mudança de regras (fica salva no navegador)
@@ -585,8 +595,22 @@ export function createApp(b: Backend) {
     if (!LEVELS.includes(difficulty) || !Array.isArray(moves) || moves.length > config.maxPlies) return;
     const game = replay(seed, config, moves as PackedMove[]);
     const end = game?.plies.at(-1)?.state;
-    if (!end?.winner) return;
+    if (!game || !end?.winner) return;
     const user = await userOf(msg.session);
+    let ratings: SavedGame['ratings'];
+    const open = user ? await store.get(K.robotOpen(user.id).pk, 'RGOPEN') : null;
+    if (user && open && open.seed === seed && style === 'competitive' && open.rules === rules) {
+      const level = open.level as Difficulty;
+      // lances do robô que não são dele = partida adulterada: conta como derrota
+      const fair = difficulty === level && robotPlayedFair(game.start, game.plies, level, seed);
+      const change = await settleRobot(user.id, open, fair ? end.winner : 'b');
+      // outra mensagem (o save ou o robot-start seguinte) já acertou esta: ela salva
+      if (!change) return;
+      if (!fair) return;
+      const robot = ROBOT_RATING[level];
+      ratings = { w: change, b: { before: robot, after: robot } };
+      if (!quiet) await send(conn, { t: 'rated', changes: { w: { username: user.username!, ...change }, b: { username: '', before: robot, after: robot } } });
+    }
     // id vem do conteúdo: mandar a mesma partida de novo não duplica
     const id = createHash('sha256').update(`${seed}:${JSON.stringify(moves)}`).digest('base64url').slice(0, 11);
     await saveGame(
@@ -595,9 +619,10 @@ export function createApp(b: Backend) {
         seed,
         config,
         moves,
-        players: { w: user?.username ? { username: user.username } : {}, b: { robot: difficulty } },
+        players: { w: user?.username ? { username: user.username, ...(ratings ? { rating: ratings.w.before } : {}) } : {}, b: { robot: difficulty } },
         winner: end.winner,
         reason: end.winner === 'draw' ? 'draw' : 'king',
+        ratings,
       },
       { w: user?.id },
       id,
@@ -608,8 +633,60 @@ export function createApp(b: Backend) {
       resultado: end.winner === 'w' ? 'vitoria' : end.winner === 'draw' ? 'empate' : 'derrota',
       lances: moves.length,
       com_conta: !!user,
+      valendo_nota: !!ratings,
+      variacao: ratings ? ratings.w.after - ratings.w.before : undefined,
     });
-    return send(conn, { t: 'game-saved', id });
+    if (!quiet) return send(conn, { t: 'game-saved', id });
+  }
+
+  /** Cada lance das pretas é o que o robô desse nível joga na posição (com o sorteio fixo pelo seed). */
+  function robotPlayedFair(start: GameState, plies: Ply[], level: Difficulty, seed: number): boolean {
+    let s = start;
+    for (const p of plies) {
+      if (s.turn === 'b' && JSON.stringify(pack(chooseMove(s, level, robotRandom(seed, s.ply)))) !== JSON.stringify(pack(p.move))) return false;
+      s = p.state;
+    }
+    return true;
+  }
+
+  /**
+   * Fecha a partida valendo nota contra o robô e aplica o Elo contra a nota fixa do nível. null = já fechada
+   * (por outra mensagem): só uma aplica a nota.
+   */
+  async function settleRobot(userId: string, open: Item, winner: Color | 'draw'): Promise<{ before: number; after: number } | null> {
+    const key = K.robotOpen(userId);
+    if (!(await store.remove(key.pk, key.sk, { field: 'seed', equals: open.seed }))) return null;
+    const user = await getUser(userId);
+    if (!user) return null;
+    const score = winner === 'w' ? 1 : winner === 'draw' ? 0.5 : 0;
+    const delta = eloDelta(user.rating, ROBOT_RATING[open.level as Difficulty], score, kFactor(user.games));
+    const result = score === 1 ? 'wins' : score === 0 ? 'losses' : 'draws';
+    const next = await store.update(user.pk, user.sk, { add: { rating: delta, games: 1, [result]: 1 }, set: { lb: 'LB' } });
+    return { before: user.rating, after: next.rating as number };
+  }
+
+  /**
+   * Começo de partida competitiva contra o robô (com conta e username): passa a valer nota. A anterior ainda
+   * aberta fecha aqui: com o resultado, se veio junto (prev) e terminou; senão, abandonada, como derrota.
+   */
+  async function robotStart(conn: string, msg: Extract<ClientMsg, { t: 'robot-start' }>) {
+    const user = await userOf(msg.session);
+    if (!user?.username) return;
+    if (msg.prev?.t === 'save-robot-game') await saveRobotGame(conn, { ...msg.prev, session: msg.session }, true);
+    const key = K.robotOpen(user.id);
+    const open = await store.get(key.pk, key.sk);
+    if (open) {
+      const change = await settleRobot(user.id, open, 'b');
+      if (change) track(conn, 'partida_robo_abandonada', { dificuldade: open.level as string, variacao: change.after - change.before });
+    }
+    const { seed, difficulty } = msg;
+    const rules = msg.rules ?? RULES_VERSION;
+    if (msg.v !== VERSION || rules !== RULES_VERSION) return;
+    if (!Number.isInteger(seed) || seed < 0 || seed >= 2 ** 32 || !RATED_LEVELS.includes(difficulty as Difficulty)) return;
+    // o robô joga igual com o mesmo seed: cada seed vale nota uma vez só
+    if (!(await store.put({ ...K.robotSeed(user.id, seed), expiresAt: ttl(now(), ROBOT_SEED_TTL) }, { absent: true }))) return;
+    await store.put({ ...key, seed, level: difficulty, rules, startedAt: now() });
+    return send(conn, { t: 'robot-rated', seed });
   }
 
   async function getGame(conn: string, id: unknown) {
@@ -888,6 +965,8 @@ export function createApp(b: Backend) {
         return;
       case 'save-robot-game':
         return saveRobotGame(conn, msg);
+      case 'robot-start':
+        return robotStart(conn, msg);
       case 'game':
         return getGame(conn, msg.id);
       case 'watch':
