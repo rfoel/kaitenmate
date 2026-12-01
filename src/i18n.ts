@@ -3,6 +3,7 @@
 // Textos fixos do index.html usam data-i18n="chave" (textContent), data-i18n-title (title + aria-label)
 // e data-i18n-placeholder. Textos montados no código usam t().chave.
 import type { Kind } from './engine/game';
+import type { ChessEnd } from './engine/chess';
 import type { EndReason, ErrorCode, GameKind, RobotLevel } from './net/protocol';
 
 export type Lang = 'en' | 'pt' | 'ja';
@@ -85,6 +86,13 @@ const en = {
   styleRandomHint: 'You start with the king and 3 random pieces (the same for both sides). Then random pieces keep arriving, each side with its own queue.',
   styleCompetitiveHint:
     'One chess set: both sides get the same 12 pieces, in the same order. Then no more arrive. Ranked games play like this, and signed in, games against the robot in this style count for the leaderboard too.',
+  styleChess: 'Chess',
+  styleChessHint: 'Classic chess, no conveyor: the full starting position and the real rules (check, checkmate, castling, en passant, promotion, draws). Not rated.',
+  createChessRoom: 'Create chess room',
+  promoteTo: 'Promote to',
+  checkmateSub: 'Checkmate!',
+  youLostMate: 'Checkmate. Go again?',
+  chessDraws: { checkmate: 'checkmate', stalemate: 'Stalemate: no legal moves, but not in check.', repetition: 'Same position three times.', fifty: '50 moves with no capture or pawn move.', material: 'Neither side can checkmate.' } as Record<ChessEnd, string>,
   thisGame: 'This game',
   newGameTitle: 'New game',
   styleLabel: 'Style',
@@ -280,7 +288,7 @@ const en = {
   levels: { easy: 'easy', medium: 'medium', hard: 'hard', mixed: 'mixed levels' } as Record<RobotLevel, string>,
   guest: 'Guest',
   results: { win: 'Won', loss: 'Lost', draw: 'Draw' },
-  reasons: { king: 'king captured', draw: 'move limit', left: 'opponent left', away: 'opponent disconnected', resign: 'resigned', illegal: 'too many invalid moves', abandoned: 'abandoned for a new game' } as Record<EndReason, string>,
+  reasons: { king: 'king captured', checkmate: 'checkmate', draw: 'move limit', left: 'opponent left', away: 'opponent disconnected', resign: 'resigned', illegal: 'too many invalid moves', abandoned: 'abandoned for a new game' } as Record<EndReason, string>,
   wonBy: (name: string): string => `${name} won`,
   savedNote: "Finished games are saved for replays (anonymously if you're not signed in) and help us tune the robot.",
   rpFirst: 'Start',
@@ -366,6 +374,13 @@ const pt: Strings = {
   styleRandomHint: 'Você começa com o rei e 3 peças sorteadas (as mesmas para os dois lados). Depois, peças sorteadas chegam sem parar, cada lado com a sua fila.',
   styleCompetitiveHint:
     'Um jogo de xadrez só: os dois recebem as mesmas 12 peças, na mesma ordem. Depois não chega mais nada. O ranqueado é assim e, com conta, a partida contra o robô neste estilo também vale para o ranking.',
+  styleChess: 'Xadrez',
+  styleChessHint: 'Xadrez clássico, sem esteira: o tabuleiro inicial completo e as regras de verdade (xeque, xeque-mate, roque, en passant, promoção, empates). Não vale para o ranking.',
+  createChessRoom: 'Criar sala de xadrez',
+  promoteTo: 'Promover para',
+  checkmateSub: 'Xeque-mate!',
+  youLostMate: 'Xeque-mate. Mais uma?',
+  chessDraws: { checkmate: 'xeque-mate', stalemate: 'Afogamento: sem lances, mas sem xeque.', repetition: 'A mesma posição três vezes.', fifty: '50 lances sem captura nem lance de peão.', material: 'Nenhum dos dois consegue dar mate.' },
   thisGame: 'Esta partida',
   newGameTitle: 'Novo jogo',
   styleLabel: 'Estilo',
@@ -560,7 +575,7 @@ const pt: Strings = {
   levels: { easy: 'fácil', medium: 'médio', hard: 'difícil', mixed: 'níveis variados' },
   guest: 'Convidado',
   results: { win: 'Vitória', loss: 'Derrota', draw: 'Empate' },
-  reasons: { king: 'rei capturado', draw: 'limite de lances', left: 'oponente saiu', away: 'oponente desconectou', resign: 'desistência', illegal: 'lances inválidos demais', abandoned: 'abandonada por uma nova partida' },
+  reasons: { king: 'rei capturado', checkmate: 'xeque-mate', draw: 'limite de lances', left: 'oponente saiu', away: 'oponente desconectou', resign: 'desistência', illegal: 'lances inválidos demais', abandoned: 'abandonada por uma nova partida' },
   wonBy: (name) => `${name} venceu`,
   savedNote: 'Partidas terminadas ficam salvas para replay (anônimas, se você não entrou na conta) e ajudam a calibrar o robô.',
   rpFirst: 'Início',
@@ -642,6 +657,13 @@ const ja: Strings = {
   styleCompetitive: '競技',
   styleRandomHint: 'キングと、ランダムに選ばれた3つの駒（白も黒も同じ）で始まります。そのあともランダムな駒が次々と届きます。届く順番は白と黒で別々です。',
   styleCompetitiveHint: 'チェス1セット分：白も黒も同じ12個の駒が同じ順番で届き、そのあとはもう届きません。ランク戦はこのスタイルです。ログインしていれば、このスタイルのロボット戦もランキングに反映されます。',
+  styleChess: 'チェス',
+  styleChessHint: 'ベルトなしの普通のチェス：初期配置そのままで、本物のルール（チェック、チェックメイト、キャスリング、アンパッサン、昇格、引き分け）。ランキングには反映されません。',
+  createChessRoom: 'チェスのルームを作る',
+  promoteTo: '昇格先',
+  checkmateSub: 'チェックメイト！',
+  youLostMate: 'チェックメイト。もう一局？',
+  chessDraws: { checkmate: 'チェックメイト', stalemate: 'ステイルメイト：指せる手がなく、チェックでもない。', repetition: '同じ局面が3回。', fifty: '50手のあいだ駒取りもポーンの手もなし。', material: 'どちらもチェックメイトできない。' },
   thisGame: 'この対局',
   newGameTitle: '新しい対局',
   styleLabel: 'スタイル',
@@ -835,7 +857,7 @@ const ja: Strings = {
   levels: { easy: '初級', medium: '中級', hard: '上級', mixed: '強さいろいろ' },
   guest: 'ゲスト',
   results: { win: '勝ち', loss: '負け', draw: '引き分け' },
-  reasons: { king: 'キングを取った', draw: '手数の上限', left: '相手が退出', away: '相手の接続切れ', resign: '投了', illegal: '無効な手が多すぎ', abandoned: '新しい対局のため中断' },
+  reasons: { king: 'キングを取った', checkmate: 'チェックメイト', draw: '手数の上限', left: '相手が退出', away: '相手の接続切れ', resign: '投了', illegal: '無効な手が多すぎ', abandoned: '新しい対局のため中断' },
   wonBy: (name) => `${name}の勝ち`,
   savedNote: '終わった対局はリプレイ用に保存され（ログインしていない場合は匿名）、ロボットの調整にも役立てられます。',
   rpFirst: '最初へ',

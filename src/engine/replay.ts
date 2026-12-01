@@ -1,7 +1,7 @@
 // Partidas gravadas: seed inicial + lances. O motor é determinístico, então isso basta para refazer
 // a partida inteira (esteira e peças novas inclusive). Usado no servidor (validar partidas contra o robô,
 // que rodam no navegador) e no navegador (replay).
-import { allMoves, Color, Config, endOfTurnSteps, GameState, makeMove, Move, movesFrom, newGame, RULES_VERSION, Step } from './game';
+import { allMoves, Color, Config, endOfTurnSteps, GameState, Kind, makeMove, Move, movesFrom, newGame, RULES_VERSION, Step } from './game';
 
 export { RULES_VERSION };
 
@@ -11,11 +11,17 @@ export { RULES_VERSION };
  */
 export const replayable = (rules: number) => rules >= 1 && rules <= RULES_VERSION;
 
-/** Lance compacto: [de, para], ou null = passou a vez (sem lances). */
-export type PackedMove = [number, number] | null;
+/** Lance compacto: [de, para], [de, para, peça da promoção] (xadrez), ou null = passou a vez (sem lances). */
+export type PackedMove = [number, number] | [number, number, Kind] | null;
 
-export const pack = (m: Move | null): PackedMove => (m ? [m.from, m.to] : null);
-export const unpack = (p: PackedMove): Move | null => (p ? { from: p[0], to: p[1] } : null);
+export const pack = (m: Move | null): PackedMove => (m ? (m.promo ? [m.from, m.to, m.promo] : [m.from, m.to]) : null);
+export const unpack = (p: PackedMove): Move | null =>
+  p ? { from: p[0], to: p[1], ...(p.length === 3 && { promo: p[2] }) } : null;
+
+const PROMOS = ['Q', 'R', 'B', 'N'];
+/** Lance compacto bem formado (vindo da rede ou do banco)? */
+const wellFormed = (p: unknown): p is PackedMove =>
+  p === null || (Array.isArray(p) && (p.length === 2 || (p.length === 3 && PROMOS.includes(p[2]))));
 
 export const randomSeed = () => (Math.random() * 2 ** 32) >>> 0;
 
@@ -24,9 +30,11 @@ export function isLegal(s: GameState, color: Color, move: Move | null): boolean 
   if (s.winner || s.turn !== color) return false;
   if (move === null) return allMoves(s).length === 0;
   if (!Number.isInteger(move?.from) || !Number.isInteger(move?.to)) return false;
+  if (move.promo !== undefined && !PROMOS.includes(move.promo)) return false;
   const p = s.board[move.from];
   if (!p || p.color !== color) return false;
-  return movesFrom(s, move.from).some((m) => m.to === move.to);
+  // promoção sem peça escolhida vale (vira dama); peça escolhida só num lance de promoção
+  return movesFrom(s, move.from).some((m) => m.to === move.to && (move.promo === undefined || m.promo === move.promo));
 }
 
 export interface Ply {
@@ -45,7 +53,7 @@ export function replay(seed: number, config: Config, moves: PackedMove[]): { sta
   let s = start;
   const plies: Ply[] = [];
   for (const p of moves) {
-    if (p !== null && !(Array.isArray(p) && p.length === 2)) return null;
+    if (!wellFormed(p)) return null;
     const move = unpack(p);
     if (!isLegal(s, s.turn, move)) return null;
     const after = makeMove(s, move);

@@ -1,4 +1,5 @@
 import { allMoves, applyMove, Color, GameState, Kind, Move, opponent, row, col } from './game';
+import { chooseChessMove } from './chess-ai';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
@@ -73,6 +74,7 @@ export function robotRandom(seed: number, ply: number): () => number {
 }
 
 export function chooseMove(s: GameState, difficulty: Difficulty, random: () => number = Math.random): Move | null {
+  if (s.config.chess) return chooseChessMove(s, difficulty, random);
   const moves = ordered(s, allMoves(s));
   if (!moves.length) return null;
   const depth = DEPTH[difficulty];

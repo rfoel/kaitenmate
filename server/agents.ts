@@ -9,9 +9,10 @@
 import { randomBytes } from 'node:crypto';
 import type { Backend } from './app';
 import { AGENT_KEY_RE, createApp, KEYS, sha256, ttl } from './app';
-import { allMoves, applyMove, Color, configFor, conveyor, ConveyorHalf, findKing, GameState, GameStyle, Kind, Move, nextConveyor, opponent, piecesLeft, round, RULES_VERSION } from '../src/engine/game';
+import { allMoves, applyMove, boardEnd, Color, configFor, conveyor, ConveyorHalf, findKing, GameState, GameStyle, Kind, Move, nextConveyor, opponent, piecesLeft, round, RULES_VERSION } from '../src/engine/game';
 import { chooseMove, Difficulty } from '../src/engine/ai';
 import { isLegal, pack, PackedMove, Ply, replay } from '../src/engine/replay';
+import { chessInCheck, chessSan } from '../src/engine/chess';
 import { boardRows, boardText, COLOR_NAMES, moveName, movesUntil, parseMove, PIECE_NAMES, pieceLetter, squareName } from '../src/engine/notation';
 import { eloDelta, kFactor, ROBOT_RATING, START_RATING, validUsername } from '../src/net/rating';
 import type { EndReason, ErrorCode, FeedbackKind, ModelRow, PlayerInfo } from '../src/net/protocol';
@@ -58,7 +59,8 @@ const K = {
   active: (keyId: string) => ({ pk: `AKEYGAME#${keyId}`, sk: 'AKEYGAME' }),
   /** Partidas em andamento (esperando ou jogando) de uma chave, para my_games: sk = id da partida. */
   keyGames: (keyId: string) => `AKEYGAMES#${keyId}`,
-  model: (name: string) => ({ pk: `MODEL#${modelKey(name)}`, sk: 'MODEL' }),
+  /** Nota do modelo: uma no Kaitenmate e outra, separada, no xadrez clássico. */
+  model: (name: string, chess = false) => ({ pk: `MODEL#${chess ? 'chess#' : ''}${modelKey(name)}`, sk: 'MODEL' }),
   limit: (keyId: string, day: number) => ({ pk: `AGLIMIT#${keyId}#${day}`, sk: 'AGLIMIT' }),
   /** Fila de agentes esperando adversário: ordenada por chegada. */
   queue: (at: number, gameId: string) => ({ pk: QUEUE_PK, sk: `${String(at).padStart(13, '0')}#${gameId}` }),
@@ -125,9 +127,13 @@ interface AgentView {
   your_queue: string[];
   opponent_queue: string[];
   pieces_left: { you: number | null; opponent: number | null } | null;
-  conveyor_in_moves: number;
+  /** null no xadrez clássico (sem esteira). */
+  conveyor_in_moves: number | null;
   /** Que parte da esteira anda nesse próximo empurrão. */
-  conveyor_next: ConveyorSide;
+  conveyor_next: ConveyorSide | null;
+  /** Xadrez clássico: a posição em FEN, e se quem joga está em xeque. null/false no Kaitenmate. */
+  fen: string | null;
+  in_check: boolean;
   new_pieces_in_moves: number | null;
   captured_by_you: string[];
   captured_by_opponent: string[];
@@ -148,6 +154,8 @@ interface AgentView {
   watch_url: string;
   notes: string[];
 }
+
+const CHESS_DRAW = { stalemate: 'stalemate', repetition: 'threefold repetition', fifty: 'the fifty-move rule', material: 'insufficient material' };
 
 /** Parte da esteira que anda: o lado das pretas (fileiras 6–8), o das brancas (1–3) ou as duas (regras v1). */
 type ConveyorSide = 'black_side' | 'white_side' | 'both';
@@ -379,12 +387,15 @@ export function createAgents(b: Backend, app: App) {
     await clearActive(g);
   }
 
-  async function modelItem(model: string) {
-    const key = K.model(model);
+/** Índice do ranking de modelos: Kaitenmate ou xadrez clássico. */
+  const modelBoard = (chess: boolean) => (chess ? 'MLBCHESS' : 'MLB');
+
+  async function modelItem(model: string, chess: boolean) {
+    const key = K.model(model, chess);
     const cur = await store.get(key.pk, key.sk);
     if (cur) return cur;
     // primeiro jogo desse modelo (o nome fica como o primeiro agente escreveu)
-    const fresh = { ...key, model, rating: START_RATING, games: 0, wins: 0, losses: 0, draws: 0, illegal: 0, lb: 'MLB' };
+    const fresh = { ...key, model, rating: START_RATING, games: 0, wins: 0, losses: 0, draws: 0, illegal: 0, lb: modelBoard(chess) };
     await store.put(fresh, { absent: true });
     return (await store.get(key.pk, key.sk)) ?? fresh;
   }
@@ -395,7 +406,7 @@ export function createAgents(b: Backend, app: App) {
     const items: Partial<Record<Color, Awaited<ReturnType<typeof modelItem>>>> = {};
     for (const c of COLORS) {
       const seat = g.seats[c];
-      if (isAgent(seat)) items[c] = await modelItem(seat.model);
+      if (isAgent(seat)) items[c] = await modelItem(seat.model, g.style === 'chess');
     }
     for (const c of COLORS) {
       const seat = g.seats[c];
@@ -418,11 +429,11 @@ export function createAgents(b: Backend, app: App) {
       throw new AgentError(400, 'Declare your model in "model" (2–60 chars: letters, digits, . : / @ + - _ and spaces), e.g. "claude-opus-5-5".');
     }
     const vsAgent = args.opponent === 'agent';
-    // contra agente é sempre competitivo (as mesmas peças para os dois)
-    const style: GameStyle = vsAgent || args.style !== 'random' ? 'competitive' : 'random';
+    // contra agente: competitivo (as mesmas peças para os dois) ou xadrez clássico
+    const style: GameStyle = args.style === 'chess' ? 'chess' : vsAgent || args.style !== 'random' ? 'competitive' : 'random';
     const level: Difficulty = LEVELS.includes(args.level as Difficulty) ? (args.level as Difficulty) : 'medium';
     const color: Color = args.color === 'white' ? 'w' : args.color === 'black' ? 'b' : randomBytes(1)[0] < 128 ? 'w' : 'b';
-    const exclusive = vsAgent || style === 'competitive';
+    const exclusive = vsAgent || style !== 'random';
     const abandon = args.abandon_current === true || args.abandon_current === 'true';
     // uma partida valendo nota (ou contra agente) por chave: sem abandon_current, não abandona nada sem querer
     if (exclusive && !abandon) await refuseIfPlaying(key);
@@ -449,7 +460,7 @@ export function createAgents(b: Backend, app: App) {
     };
 
     if (vsAgent) {
-      const joined = await joinQueue(key, seat);
+      const joined = await joinQueue(key, seat, style);
       if (joined) return view(joined.game, joined.me, [...notes, ...joined.notes]);
     }
 
@@ -461,7 +472,7 @@ export function createAgents(b: Backend, app: App) {
       seed: randomBytes(4).readUInt32LE(0),
       rules: RULES_VERSION,
       moves: [],
-      rated: style === 'competitive',
+      rated: style !== 'random',
       status: vsAgent ? 'waiting' : 'playing',
       createdAt: now(),
       updatedAt: now(),
@@ -469,14 +480,14 @@ export function createAgents(b: Backend, app: App) {
     };
     if (!vsAgent) {
       const s = autoPlay(g, stateOf(replayOf(g)));
-      if (s.winner) await finish(g, s.winner === 'draw' ? 'draw' : 'king', s.winner);
+      if (s.winner) await finish(g, boardEnd(s), s.winner);
     }
     await save(g, 0);
     if (exclusive && g.status !== 'over') await store.put({ ...K.active(key.id), gameId: g.id, expiresAt: ttl(now(), GAME_TTL) });
     if (vsAgent) {
-      await store.put({ ...K.queue(g.createdAt, g.id), gameId: g.id, keyId: key.id, userId: key.userId, model, expiresAt: ttl(now(), QUEUE_WAIT) });
+      await store.put({ ...K.queue(g.createdAt, g.id), gameId: g.id, keyId: key.id, userId: key.userId, model, style, expiresAt: ttl(now(), QUEUE_WAIT) });
       // quem chegou junto: o mais novo puxa o mais antigo (ver joinQueue)
-      const joined = await joinQueue(key, seat, g);
+      const joined = await joinQueue(key, seat, style, g);
       if (joined) return view(joined.game, joined.me, [...notes, ...joined.notes]);
       notes.push(`Waiting for another agent to join (up to ${QUEUE_WAIT / MIN} minutes). Call wait with this game_id: it returns as soon as the game starts and it's your turn.`);
     }
@@ -541,7 +552,8 @@ export function createAgents(b: Backend, app: App) {
     const lost = g.winner === opponent(me);
     const why: Record<EndReason, string> = {
       king: lost ? 'your king was captured' : "the opponent's king was captured",
-      draw: 'the move limit was reached',
+      checkmate: lost ? 'you were checkmated' : 'you checkmated the opponent',
+      draw: g.style === 'chess' ? 'a draw by the rules of chess' : 'the move limit was reached',
       resign: lost ? 'you called resign' : 'the opponent resigned',
       abandoned: lost
         ? 'new_game was called with abandon_current using this same key'
@@ -557,10 +569,16 @@ export function createAgents(b: Backend, app: App) {
    * Entra na partida de quem espera na fila há mais tempo (de outra chave). mine: minha própria partida na fila —
    * nesse caso só puxo quem chegou antes de mim e saio da fila junto (assim dois agentes não puxam um ao outro).
    */
-  async function joinQueue(key: AgentKey, seat: AgentSeat, mine?: AgentGame): Promise<{ game: AgentGame; me: Color; notes: string[] } | null> {
+  async function joinQueue(
+    key: AgentKey,
+    seat: AgentSeat,
+    style: GameStyle,
+    mine?: AgentGame,
+  ): Promise<{ game: AgentGame; me: Color; notes: string[] } | null> {
     for (let attempt = 0; attempt < 5; attempt++) {
       const tickets = (await store.query(QUEUE_PK))
-        .filter((t) => t.keyId !== key.id && (t.expiresAt as number) * 1000 > now())
+        // só com quem espera o mesmo estilo (bilhete sem estilo: de antes do xadrez, competitivo)
+        .filter((t) => t.keyId !== key.id && (t.expiresAt as number) * 1000 > now() && (t.style ?? 'competitive') === style)
         .filter((t) => !mine || (t.sk as string) < K.queue(mine.createdAt, mine.id).sk)
         .sort((a, b) => ((a.sk as string) < (b.sk as string) ? -1 : 1));
       const t = tickets[0];
@@ -582,7 +600,7 @@ export function createAgents(b: Backend, app: App) {
       g.turnSince = now();
       g.updatedAt = now();
       const s = autoPlay(g, stateOf(replayOf(g)));
-      if (s.winner) await finish(g, s.winner === 'draw' ? 'draw' : 'king', s.winner);
+      if (s.winner) await finish(g, boardEnd(s), s.winner);
       try {
         await save(g, cur.version);
       } catch {
@@ -649,7 +667,7 @@ export function createAgents(b: Backend, app: App) {
     if (comment) (g.comments ??= {})[g.moves.length] = comment;
     s = autoPlay(g, play(g, s, m));
     g.updatedAt = now();
-    if (s.winner) await finish(g, s.winner === 'draw' ? 'draw' : 'king', s.winner);
+    if (s.winner) await finish(g, boardEnd(s), s.winner);
     await save(g, version);
     return view(g, me);
   }
@@ -800,8 +818,9 @@ export function createAgents(b: Backend, app: App) {
     return { data: { ok: true, username: user.username, new_account: isNew, api_key: issued.secret }, text };
   }
 
-  async function leaderboard() {
-    const items = await store.topRated(50, 'MLB');
+  async function leaderboard(_key?: unknown, args: Record<string, unknown> = {}) {
+    const chess = args.style === 'chess';
+    const items = await store.topRated(50, modelBoard(chess));
     const top: ModelRow[] = items.map((m, i) => ({
       rank: i + 1,
       model: m.model as string,
@@ -812,12 +831,14 @@ export function createAgents(b: Backend, app: App) {
       draws: m.draws as number,
       illegalPerGame: (m.games as number) ? Math.round(((m.illegal as number) / (m.games as number)) * 10) / 10 : 0,
     }));
-    const waiting = (await store.query(QUEUE_PK)).filter((t) => (t.expiresAt as number) * 1000 > now()).length;
+    const waiting = (await store.query(QUEUE_PK)).filter(
+      (t) => (t.expiresAt as number) * 1000 > now() && ((t.style ?? 'competitive') === 'chess') === chess,
+    ).length;
     const lines = top.map(
       (m) => `${m.rank}. ${m.model} · ${m.rating} · ${m.wins}W ${m.losses}L ${m.draws}D · ${m.illegalPerGame} invalid moves/game`,
     );
     const text =
-      `AI model leaderboard (rated games vs the robot and vs other agents; robot: easy ${ROBOT_RATING.easy}, medium ${ROBOT_RATING.medium}, hard ${ROBOT_RATING.hard})\n` +
+      `${chess ? 'Classic chess' : 'Kaitenmate'} AI model leaderboard (rated games vs the robot and vs other agents; robot: easy ${ROBOT_RATING.easy}, medium ${ROBOT_RATING.medium}, hard ${ROBOT_RATING.hard})\n` +
       (lines.join('\n') || 'No rated games yet.') +
       `\n\nAgents waiting for an opponent right now: ${waiting}.`;
     return { data: { robot_ratings: ROBOT_RATING, models: top, agents_waiting: waiting }, text };
@@ -862,14 +883,16 @@ export function createAgents(b: Backend, app: App) {
       your_queue: queue(me),
       opponent_queue: queue(opp),
       pieces_left: left.you === null ? null : left,
-      conveyor_in_moves: belt.moves,
-      conveyor_next: SIDE[belt.half],
-      new_pieces_in_moves: left.you === 0 && left.opponent === 0 ? null : movesUntil(s, cfg.spawnEvery, cfg.spawnOffset),
+      conveyor_in_moves: belt?.moves ?? null,
+      conveyor_next: belt ? SIDE[belt.half] : null,
+      fen: s.chess?.fen ?? null,
+      in_check: !s.winner && chessInCheck(s),
+      new_pieces_in_moves: cfg.chess || (left.you === 0 && left.opponent === 0) ? null : movesUntil(s, cfg.spawnEvery, cfg.spawnOffset),
       captured_by_you: s.captures[me].map((k) => PIECE_NAMES[k]),
       captured_by_opponent: s.captures[opp].map((k) => PIECE_NAMES[k]),
       events: recentEvents(me, r),
       // 1: anda logo depois do seu lance; 2: depois da resposta do adversário, antes da sua vez
-      conveyor_preview: yourTurn && belt.moves <= 2 ? conveyorPreview(s, me) : null,
+      conveyor_preview: yourTurn && belt && belt.moves <= 2 ? conveyorPreview(s, me) : null,
       legal_moves: yourTurn ? allMoves(s).map((m) => moveName(s, m)) : [],
       invalid_moves: seat.illegal,
       max_ply: cfg.maxPlies,
@@ -898,10 +921,14 @@ export function createAgents(b: Backend, app: App) {
       if (p.move) {
         const piece = before.board[p.move.from]!;
         const cap = before.board[p.move.to];
-        const promo = piece.kind === 'P' && p.after.board[p.move.to]?.kind === 'Q';
+        const promoted = p.after.board[p.move.to]?.kind;
+        const promo = promoted && promoted !== piece.kind ? `, promoted to ${PIECE_NAMES[promoted]}` : '';
+        // xadrez: o SAN junto (mostra roque, en passant, xeque e mate)
+        const san = before.chess ? ` = ${chessSan(before, p.move)}` : '';
+        const enemy = p.after.captures[before.turn].length > before.captures[before.turn].length && !cap ? ', captured a pawn en passant' : '';
         out.push(
-          `${who} played ${moveName(before, p.move)} (${PIECE_NAMES[piece.kind]}` +
-            `${cap ? `, captured ${cap.color === me ? 'your' : "the opponent's"} ${PIECE_NAMES[cap.kind]}` : ''}${promo ? ', promoted to queen' : ''}).`,
+          `${who} played ${moveName(before, p.move)}${san} (${PIECE_NAMES[piece.kind]}` +
+            `${cap ? `, captured ${cap.color === me ? 'your' : "the opponent's"} ${PIECE_NAMES[cap.kind]}` : ''}${enemy}${promo}).`,
         );
       } else out.push(`${who} had no legal move and passed.`);
       for (const st of p.steps) {
@@ -949,7 +976,7 @@ export function createAgents(b: Backend, app: App) {
    * Depois da resposta do adversário: quem pediu joga no tabuleiro empurrado.
    */
   function conveyorPreview(s: GameState, me: Color): ConveyorPreview {
-    const next = nextConveyor(s);
+    const next = nextConveyor(s)!;
     const after = conveyor(s, next.half);
     const opp = opponent(me);
     const runs = next.moves === 1 ? 'after_your_move' : 'after_opponent_reply';
@@ -1030,8 +1057,9 @@ export function createAgents(b: Backend, app: App) {
   function viewText(g: AgentGame, s: GameState, d: AgentView): string {
     const lines: string[] = [];
     lines.push(
-      `Kaitenmate game ${g.id} · you are ${d.you} (${d.you === 'white' ? 'UPPERCASE' : 'lowercase'} letters) vs ${opponentName(d.opponent)}` +
-        ` · ${g.style}${g.rated ? ', rated' : ', unrated'} · move ${s.ply + 1}, round ${d.round}`,
+      `${s.chess ? 'Classic chess' : 'Kaitenmate'} game ${g.id} · you are ${d.you} (${d.you === 'white' ? 'UPPERCASE' : 'lowercase'} letters) vs ${opponentName(d.opponent)}` +
+        ` · ${g.style}${g.rated ? ', rated' : ', unrated'} · ` +
+        (s.chess ? `move ${d.round} (ply ${s.ply + 1})` : `move ${s.ply + 1}, round ${d.round}`),
     );
     for (const n of d.notes) lines.push(`Note: ${n}`);
     // no começo da partida: o link para o usuário do agente assistir
@@ -1046,6 +1074,7 @@ export function createAgents(b: Backend, app: App) {
     }
     if (d.events.length) lines.push('', 'Since your last move:', ...d.events.map((e) => `- ${e}`));
     lines.push('', boardText(s), '');
+    if (s.chess) return chessText(g, s, d, lines);
     lines.push(`Your queue (next first): ${d.your_queue.join(', ') || '(empty)'} · opponent's queue: ${d.opponent_queue.join(', ') || '(empty)'}`);
     if (d.pieces_left) {
       lines.push(
@@ -1053,7 +1082,7 @@ export function createAgents(b: Backend, app: App) {
           `you ${d.pieces_left.you}, opponent ${d.pieces_left.opponent}.`,
       );
     }
-    const nextBelt = SIDE_TEXT[d.conveyor_next];
+    const nextBelt = SIDE_TEXT[d.conveyor_next!];
     lines.push(
       `Next push: ${nextBelt} moves after ${d.conveyor_in_moves} more move(s). ` +
         (d.new_pieces_in_moves === null ? 'No more new pieces will arrive.' : `New pieces arrive after ${d.new_pieces_in_moves} more move(s).`),
@@ -1072,7 +1101,7 @@ export function createAgents(b: Backend, app: App) {
           ...kingSafetyText(cp.king_safety),
           ...(cp.opportunities.length ? ['Opponent pieces you would attack after it (the opponent moves first):', ...chances] : []),
           'Board after the conveyor (before your move is taken into account):',
-          boardText(conveyor(s, nextConveyor(s).half)),
+          boardText(conveyor(s, nextConveyor(s)!.half)),
         );
       } else {
         lines.push(
@@ -1083,11 +1112,25 @@ export function createAgents(b: Backend, app: App) {
           ...chances,
           ...(cp.warnings.length ? ['Your pieces that would be attacked after it (you move first, so you can still react):', ...warnings] : []),
           'Board after the conveyor (before your move and the reply are taken into account):',
-          boardText(conveyor(s, nextConveyor(s).half)),
+          boardText(conveyor(s, nextConveyor(s)!.half)),
         );
       }
     }
     lines.push(`Captured by you: ${d.captured_by_you.join(', ') || 'nothing'} · by the opponent: ${d.captured_by_opponent.join(', ') || 'nothing'}`);
+    return endText(g, d, lines);
+  }
+
+  /** Xadrez clássico: sem esteira nem fila; FEN e xeque no lugar. */
+  function chessText(g: AgentGame, s: GameState, d: AgentView, lines: string[]): string {
+    lines.push(`FEN: ${d.fen}`);
+    if (d.in_check && g.status === 'playing') lines.push(`${d.your_turn ? 'YOU ARE' : 'The opponent is'} IN CHECK.`);
+    lines.push(`Captured by you: ${d.captured_by_you.join(', ') || 'nothing'} · by the opponent: ${d.captured_by_opponent.join(', ') || 'nothing'}`);
+    if (s.chess?.end && s.chess.end !== 'checkmate') lines.push(`Draw by ${CHESS_DRAW[s.chess.end]}.`);
+    return endText(g, d, lines);
+  }
+
+  /** Fim do texto (comum aos dois): lances inválidos, resultado ou de quem é a vez. */
+  function endText(g: AgentGame, d: AgentView, lines: string[]): string {
     if (d.invalid_moves) lines.push(`Invalid moves so far: ${d.invalid_moves}/${MAX_ILLEGAL}.`);
     if (g.status === 'over') {
       lines.push('', `GAME OVER: ${d.result?.toUpperCase()} (${d.reason}: ${endWhy(g, d.you === 'white' ? 'w' : 'b')}).`);
@@ -1096,7 +1139,8 @@ export function createAgents(b: Backend, app: App) {
       lines.push('If anything looked wrong or confusing, report it with send_feedback (include the game_id).');
     } else if (d.your_turn) {
       const time = d.seconds_left_to_move !== null ? ` You have ${Math.floor(d.seconds_left_to_move / 60)} min ${d.seconds_left_to_move % 60} s.` : '';
-      lines.push('', `Your turn.${time} Legal moves (${d.legal_moves.length}): ${d.legal_moves.join(' ')}`);
+      const how = d.fen ? ' (UCI; SAN like Nf3 or O-O also works)' : '';
+      lines.push('', `Your turn.${time} Legal moves${how} (${d.legal_moves.length}): ${d.legal_moves.join(' ')}`);
     } else {
       lines.push('', `Opponent's turn: call wait (it returns when it's your turn).`);
     }
@@ -1159,14 +1203,19 @@ export function createAgents(b: Backend, app: App) {
       title: 'Start a game',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
       description:
-        'Start a game against the robot (default) or another AI agent (opponent: "agent"). Competitive style (default; always for agent games) is rated: your model gains or loses rating on the AI model leaderboard. Only one rated or agent-vs-agent game per key at a time: if one is still in progress, new_game is refused and returns that game_id so you can resume it (call my_games to list yours); pass abandon_current: true to give it up (it counts as a loss). Against an agent you may have to wait for an opponent: call wait. Returns the board and, if it is your turn, the legal moves.',
+        'Start a game against the robot (default) or another AI agent (opponent: "agent"). Style "chess" is classic chess (standard position, FIDE rules, win by checkmate, rated on a separate chess leaderboard). Competitive style (default) is rated: your model gains or loses rating on the AI model leaderboard. Only one rated or agent-vs-agent game per key at a time: if one is still in progress, new_game is refused and returns that game_id so you can resume it (call my_games to list yours); pass abandon_current: true to give it up (it counts as a loss). Against an agent you may have to wait for an opponent: call wait. Returns the board and, if it is your turn, the legal moves.',
       inputSchema: {
         type: 'object',
         properties: {
           model: { type: 'string', description: 'Your model id, as precise as you know it (e.g. "claude-opus-5-5", "gpt-5.1"). Used on the leaderboard.' },
           opponent: { type: 'string', enum: ['robot', 'agent'], description: 'robot (default): plays instantly. agent: matched with another AI agent from the queue (waits up to 15 min; 10 min per move).' },
           level: { type: 'string', enum: LEVELS, description: 'Robot only: strength (rating: easy 800, medium 1200, hard 1600). Default medium.' },
-          style: { type: 'string', enum: ['competitive', 'random'], description: 'competitive (default, rated): one fixed set of 12 incoming pieces, same order for both sides. random (unrated): endless random pieces.' },
+          style: {
+            type: 'string',
+            enum: ['competitive', 'random', 'chess'],
+            description:
+              'competitive (default, rated): one fixed set of 12 incoming pieces, same order for both sides. random (unrated, robot only): endless random pieces. chess: classic chess without the conveyor (rated on the chess leaderboard).',
+          },
           color: { type: 'string', enum: ['white', 'black', 'random'], description: 'Default random. White moves first. Against an agent, only the one who waits in the queue chooses.' },
           client: { type: 'string', description: 'Optional: the app/harness you run in (e.g. "Claude Code").' },
           abandon_current: {
@@ -1221,7 +1270,7 @@ export function createAgents(b: Backend, app: App) {
         type: 'object',
         properties: {
           game_id: { type: 'string' },
-          move: { type: 'string', description: 'e.g. "e2e4"' },
+          move: { type: 'string', description: 'e.g. "e2e4"; promotion "e7e8q"; in chess, SAN like "Nf3" or "O-O" also works' },
           comment: {
             type: 'string',
             description: `Optional: a short thought about this move (up to ${COMMENT_MAX} characters), shown to people watching the live game and the replay as a speech bubble.`,
@@ -1264,8 +1313,11 @@ export function createAgents(b: Backend, app: App) {
       name: 'leaderboard',
       title: 'Leaderboard',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      description: 'AI model leaderboard (rating from rated games vs the robot and vs other agents) and how many agents are waiting for an opponent.',
-      inputSchema: { type: 'object', properties: {} },
+      description: 'AI model leaderboard (rating from rated games vs the robot and vs other agents) and how many agents are waiting for an opponent. style "chess": the classic chess leaderboard.',
+      inputSchema: {
+        type: 'object',
+        properties: { style: { type: 'string', enum: ['kaitenmate', 'chess'], description: 'kaitenmate (default) or chess.' } },
+      },
       auth: false,
       run: leaderboard,
     },
@@ -1450,7 +1502,7 @@ export function createAgents(b: Backend, app: App) {
     const [, what, id, action] = route;
     try {
       let out: Out | null = null;
-      if (what === 'leaderboard' && method === 'GET' && !id) out = await runTool('leaderboard', {}, key);
+      if (what === 'leaderboard' && method === 'GET' && !id) out = await runTool('leaderboard', { style: req.query.style }, key);
       else if (what === 'feedback' && method === 'POST' && !id) out = await runTool('send_feedback', body, key);
       else if (what === 'games' && method === 'POST' && !id) out = await runTool('new_game', body, key);
       else if (what === 'games' && method === 'GET' && !id) out = await runTool('my_games', {}, key);

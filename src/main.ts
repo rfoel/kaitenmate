@@ -6,6 +6,7 @@ import {
   findKing,
   GameState,
   GameStyle,
+  GAME_STYLES,
   isAttacked,
   Kind,
   makeMove,
@@ -95,7 +96,10 @@ let difficulty: Difficulty = (localStorage.getItem('difficulty') as Difficulty) 
 let newGameOpen = false;
 let gameLevel: Difficulty = difficulty;
 /** Estilo das partidas contra o robô (o ranqueado é sempre competitivo). */
-let robotStyle: GameStyle = localStorage.getItem('kaitenmate:style') === 'competitive' ? 'competitive' : 'random';
+const savedStyle = localStorage.getItem('kaitenmate:style') as GameStyle | null;
+let robotStyle: GameStyle = savedStyle && GAME_STYLES.includes(savedStyle) ? savedStyle : 'random';
+/** Nome do estilo na língua de quem joga. */
+const styleName = (st: GameStyle) => (st === 'chess' ? t().styleChess : st === 'competitive' ? t().styleCompetitive : t().styleRandom);
 let prevQueues: Record<string, string> = {};
 
 let onlinePhase: OnlinePhase = 'idle';
@@ -423,6 +427,11 @@ $('btn-create').addEventListener('click', () => {
   net.send({ t: 'create', v: VERSION, session: session ?? undefined });
   track('sala_criada');
 });
+$('btn-create-chess').addEventListener('click', () => {
+  setOnlineError('');
+  net.send({ t: 'create', v: VERSION, session: session ?? undefined, chess: true });
+  track('sala_criada', { estilo: 'chess' });
+});
 $('btn-join').addEventListener('click', joinFromInput);
 $<HTMLInputElement>('input-code').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') joinFromInput();
@@ -529,12 +538,12 @@ function renderChrome() {
   document.querySelectorAll<HTMLButtonElement>('#style .pill').forEach((b) => {
     b.classList.toggle('active', b.dataset.s === robotStyle);
   });
-  $('style-hint').textContent = robotStyle === 'competitive' ? t().styleCompetitiveHint : t().styleRandomHint;
+  $('style-hint').textContent = robotStyle === 'chess' ? t().styleChessHint : robotStyle === 'competitive' ? t().styleCompetitiveHint : t().styleRandomHint;
   {
     // resumo da partida em andamento (o card "Novo jogo" mostra o que vale para a próxima)
     const tr = t();
     const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
-    const st = styleOf(state) === 'competitive' ? tr.styleCompetitive : tr.styleRandom;
+    const st = styleName(styleOf(state));
     const meta = $('game-meta');
     const finished = !!state.winner && !replaying;
     meta.textContent = finished
@@ -665,8 +674,12 @@ function render(syncMode: SyncMode | null = null, spawned: number[] = []) {
   } else renderResultBanner(null);
 
   const cfg = s.config;
-  renderEvent('conveyor', s, cfg.conveyorEvery, cfg.conveyorOffset);
-  renderEvent('spawn', s, cfg.spawnEvery, cfg.spawnOffset);
+  // xadrez clássico: sem esteira e sem fila (o CSS esconde os contadores)
+  document.body.classList.toggle('chess', !!cfg.chess);
+  if (!cfg.chess) {
+    renderEvent('conveyor', s, cfg.conveyorEvery, cfg.conveyorOffset);
+    renderEvent('spawn', s, cfg.spawnEvery, cfg.spawnOffset);
+  }
   $('stat-round').textContent = String(round(s) + 1);
   renderNewGame();
 }
@@ -697,7 +710,7 @@ function renderEvent(kind: 'conveyor' | 'spawn', s: GameState, every: number, of
   let what: string;
   if (kind === 'conveyor') {
     // a esteira pode andar depois do lance de qualquer um (cada metade antes da vez do seu lado)
-    const next = nextConveyor(s);
+    const next = nextConveyor(s)!;
     left = next.moves;
     what = next.half === 'both' ? tr.conveyorEvent : tr.conveyorSide[next.half];
   } else {
@@ -746,9 +759,14 @@ function canAct() {
 function onSquare(i: number) {
   if (!canAct()) return;
   if (selected !== null) {
-    const mv = movesFrom(state, selected).find((m) => m.to === i);
-    if (mv) {
-      submitMove(mv);
+    const options = movesFrom(state, selected).filter((m) => m.to === i);
+    if (options.length > 1) {
+      // xadrez: promoção, escolhe a peça
+      choosePromotion(options);
+      return;
+    }
+    if (options[0]) {
+      submitMove(options[0]);
       return;
     }
   }
@@ -759,7 +777,31 @@ function onSquare(i: number) {
   render();
 }
 
+/** Xadrez: o peão chegou à última fileira; quem joga escolhe a peça (os lances diferem só em promo). */
+function choosePromotion(options: Move[]) {
+  const box = $('promo');
+  box.innerHTML = `<div class="promo-title">${escapeHtml(t().promoteTo)}</div>`;
+  for (const m of options) {
+    const b = document.createElement('button');
+    b.className = `token ${myColor}`;
+    b.textContent = glyph(m.promo!);
+    b.title = t().pieceNames[m.promo!];
+    b.addEventListener('click', () => {
+      box.hidden = true;
+      if (canAct()) submitMove(m);
+    });
+    box.appendChild(b);
+  }
+  const cancel = document.createElement('button');
+  cancel.className = 'promo-cancel';
+  cancel.textContent = '×';
+  cancel.addEventListener('click', () => (box.hidden = true));
+  box.appendChild(cancel);
+  box.hidden = false;
+}
+
 function submitMove(m: Move | null) {
+  $('promo').hidden = true;
   selected = null;
   if (mode === 'ai') {
     playLocal(m);
@@ -1953,6 +1995,9 @@ function renderReplay() {
  * Aviso grande de resultado no meio da tela, no último lance de um replay (ou de uma live que acabou): quem venceu,
  * com o avatar, e como. s = posição final na tela; null esconde.
  */
+/** Por que deu empate: no xadrez, cada empate tem o seu motivo; no Kaitenmate, o limite de lances. */
+const drawText = (s: GameState) => (s.chess?.end && s.chess.end !== 'checkmate' ? t().chessDraws[s.chess.end] : t().drawSub);
+
 function renderResultBanner(s: GameState | null) {
   const el = $('result-banner');
   const g = replaying?.game;
@@ -1964,7 +2009,7 @@ function renderResultBanner(s: GameState | null) {
   const draw = g.winner === 'draw';
   const w = draw ? null : g.players[g.winner as Color];
   const avatar = w ? (w.model && modelLogo(w.model, 44)) || (w.robot ? robot('happy', 56) : onigiri('happy', 56)) : onigiri('neutral', 56);
-  const sub = draw ? tr.drawSub : g.reason === 'king' ? tr.kingCapturedAt(round(s)) : tr.reasons[g.reason].charAt(0).toUpperCase() + tr.reasons[g.reason].slice(1);
+  const sub = draw ? drawText(s) : g.reason === 'checkmate' ? tr.checkmateSub : g.reason === 'king' ? tr.kingCapturedAt(round(s)) : tr.reasons[g.reason].charAt(0).toUpperCase() + tr.reasons[g.reason].slice(1);
   const html =
     `<div class="rb-avatar">${avatar}</div>` +
     `<div class="rb-text"><div class="rb-title">${escapeHtml(draw ? tr.draw : `${tr.wonBy(playerName(w!))}!`)}</div>` +
@@ -2390,7 +2435,17 @@ function trackEnd() {
   track('partida_concluida', {
     modo: gameMode(),
     resultado: w === myColor ? 'vitoria' : w === 'draw' ? 'empate' : 'derrota',
-    motivo: w === 'draw' ? undefined : mode === 'online' && wonBy ? (wonBy === 'left' ? 'oponente_saiu' : 'oponente_sumiu') : 'rei_capturado',
+    motivo:
+      w === 'draw'
+        ? state.chess?.end
+        : mode === 'online' && wonBy
+          ? wonBy === 'left'
+            ? 'oponente_saiu'
+            : 'oponente_sumiu'
+          : state.chess
+            ? 'xeque_mate'
+            : 'rei_capturado',
+    estilo: styleOf(state),
     rodadas: round(state),
     dificuldade: mode === 'ai' ? gameLevel : undefined,
   });
@@ -2412,13 +2467,14 @@ function fillResult() {
   const title = $('modal-title');
   if (w === myColor) {
     title.textContent = tr.youWon;
-    $('modal-sub').textContent = wonBy === 'left' ? tr.wonByLeave : wonBy === 'away' ? tr.wonByAway : tr.kingCapturedAt(round(state));
+    $('modal-sub').textContent =
+      wonBy === 'left' ? tr.wonByLeave : wonBy === 'away' ? tr.wonByAway : state.chess ? tr.checkmateSub : tr.kingCapturedAt(round(state));
   } else if (w === 'draw') {
     title.textContent = tr.draw;
-    $('modal-sub').textContent = tr.drawSub;
+    $('modal-sub').textContent = drawText(state);
   } else {
     title.textContent = tr.theyWon(mode === 'ai');
-    $('modal-sub').textContent = tr.youLostSub;
+    $('modal-sub').textContent = state.chess && !wonBy ? tr.youLostMate : tr.youLostSub;
   }
   if (rematchAsked) $('modal-sub').textContent = tr.opponentWantsRematch;
   $('modal-rating').textContent = rated ? tr.ratingChange(rated.before, rated.after) : '';

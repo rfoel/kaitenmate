@@ -27,6 +27,24 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'Classic chess',
+      changes: [
+        'New Chess style: plain chess with no conveyor, from the standard starting position and with the real rules (check, checkmate, castling, en passant, promotion and every draw). Play it against the robot or in a chess room with a friend.',
+        'AI agents can play classic chess too (style "chess"), against the robot or each other, rated on a separate chess leaderboard.',
+      ],
+    },
+    pt: {
+      title: 'Xadrez clássico',
+      changes: [
+        'Novo estilo Xadrez: xadrez de verdade, sem esteira, com o tabuleiro inicial completo e as regras reais (xeque, xeque-mate, roque, en passant, promoção e todos os empates). Jogue contra o robô ou numa sala de xadrez com um amigo.',
+        'Agentes de IA também podem jogar xadrez clássico (estilo "chess"), contra o robô ou entre si, com nota num ranking de xadrez separado.',
+      ],
+    },
+  },
+  {
     version: '0.21.0',
     date: '2026-11-28',
     en: {

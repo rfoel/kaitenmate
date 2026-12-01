@@ -1,5 +1,7 @@
 // Motor do Kaitenmate — lógica pura, sem DOM.
 // Pensado para rodar igual no navegador, no worker da IA e (futuramente) no servidor online.
+// O xadrez clássico (estilo 'chess') usa o mesmo GameState, com as regras em ./chess.
+import { chessAllMoves, chessAttacked, ChessInfo, chessMakeMove, chessMovesFrom, chessSetup } from './chess';
 
 export type Color = 'w' | 'b';
 export type Kind = 'K' | 'Q' | 'R' | 'B' | 'N' | 'P';
@@ -16,6 +18,8 @@ export interface Piece {
 export interface Move {
   from: number;
   to: number;
+  /** Xadrez: peça escolhida na promoção (ausente = dama). */
+  promo?: Kind;
 }
 
 export interface Config {
@@ -60,6 +64,8 @@ export interface Config {
    * peça começando atacada (placeRandomStart). Ausente = rei + 3 peões.
    */
   randomStart?: boolean;
+  /** Xadrez clássico: tabuleiro inicial e regras da FIDE (xeque-mate, roque, en passant, empates); sem esteira nem fila. */
+  chess?: boolean;
 }
 
 /** O que os dois estilos têm em comum (regras atuais). */
@@ -85,8 +91,15 @@ export const COMPETITIVE_CONFIG: Config = {
   deck: { P: 5, N: 2, B: 2, R: 2, Q: 1 },
 };
 
-/** Estilo de partida: aleatório (peças sorteadas sem fim) ou competitivo (mesmas peças, mesma ordem, acabam). */
-export type GameStyle = 'random' | 'competitive';
+/** Xadrez clássico: o resto da config não vale (sem esteira, sem fila); maxPlies é só uma trava. */
+export const CHESS_CONFIG: Config = { ...BASE_CONFIG, queueSize: 0, maxPlies: 1000, safeSpawn: false, chess: true };
+
+/**
+ * Estilo de partida: aleatório (peças sorteadas sem fim), competitivo (mesmas peças, mesma ordem, acabam)
+ * ou xadrez clássico (sem esteira).
+ */
+export type GameStyle = 'random' | 'competitive' | 'chess';
+export const GAME_STYLES: GameStyle[] = ['random', 'competitive', 'chess'];
 
 /**
  * Versão das regras. Suba sempre que uma regra (ou o DEFAULT_CONFIG) mudar, e faça configFor dar a config
@@ -100,10 +113,11 @@ export const RULES_VERSION = 3;
  * Versão das regras de uma config (o contrário de configFor). O competitivo da v2 e o da v3 são iguais:
  * conta como v3, que é a que configFor devolve igual.
  */
-export const rulesOf = (cfg: Config): number => (cfg.conveyorTiming !== 'split' ? 1 : cfg.randomStart || cfg.deck ? 3 : 2);
+export const rulesOf = (cfg: Config): number => (cfg.chess ? RULES_VERSION : cfg.conveyorTiming !== 'split' ? 1 : cfg.randomStart || cfg.deck ? 3 : 2);
 
 /** Config de um estilo nas regras `rules` (padrão: as atuais). */
 export function configFor(style: GameStyle, rules = RULES_VERSION): Config {
+  if (style === 'chess') return CHESS_CONFIG;
   let cfg = style === 'competitive' ? COMPETITIVE_CONFIG : DEFAULT_CONFIG;
   if (rules < 3) {
     const { randomStart: _, ...before } = cfg;
@@ -111,7 +125,10 @@ export function configFor(style: GameStyle, rules = RULES_VERSION): Config {
   }
   return rules < 2 ? { ...cfg, conveyorTiming: 'round' } : cfg;
 }
-export const styleOf = (s: GameState): GameStyle => (s.config.deck ? 'competitive' : 'random');
+/** Como a partida acabou pelo tabuleiro: xeque-mate (xadrez), rei capturado ou empate. */
+export const boardEnd = (s: GameState): 'checkmate' | 'king' | 'draw' =>
+  s.winner === 'draw' ? 'draw' : s.chess ? 'checkmate' : 'king';
+export const styleOf = (s: GameState): GameStyle => (s.config.chess ? 'chess' : s.config.deck ? 'competitive' : 'random');
 
 export type Winner = Color | 'draw' | null;
 
@@ -131,6 +148,8 @@ export interface GameState {
   lastMove: Move | null;
   /** Peças capturadas POR cada cor (os "pratinhos" que cada um pegou). */
   captures: Record<Color, Kind[]>;
+  /** Xadrez clássico: posição (FEN) e histórico para os empates. */
+  chess?: ChessInfo;
 }
 
 export type StepKind = 'conveyor' | 'spawn';
@@ -200,6 +219,10 @@ export function newGame(seed = (Math.random() * 2 ** 32) >>> 0, config: Config =
   const put = (r: number, c: number, kind: Kind, color: Color) => {
     s.board[r * n + c] = { id: s.nextId++, kind, color };
   };
+  if (config.chess) {
+    chessSetup(s);
+    return s;
+  }
   const mid = Math.floor(n / 2);
   // Começo enxuto: rei + 3 peças (peões, ou sorteadas no estilo aleatório). O resto chega pela fila.
   put(n - 1, mid, 'K', 'w');
@@ -278,6 +301,7 @@ const BISHOP = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 
 /** Movimentos pseudo-legais: não existe xeque formal, perder o rei = perder o jogo. */
 export function movesFrom(s: GameState, from: number): Move[] {
+  if (s.config.chess) return chessMovesFrom(s, from);
   const p = s.board[from];
   if (!p) return [];
   const n = s.config.size;
@@ -339,6 +363,7 @@ export function movesFrom(s: GameState, from: number): Move[] {
 }
 
 export function allMoves(s: GameState, color: Color = s.turn): Move[] {
+  if (s.config.chess) return color === s.turn ? chessAllMoves(s) : [];
   const out: Move[] = [];
   for (let i = 0; i < s.board.length; i++) {
     const p = s.board[i];
@@ -352,6 +377,7 @@ export function findKing(s: GameState, color: Color): number {
 }
 
 export function isAttacked(s: GameState, sq: number, by: Color): boolean {
+  if (s.config.chess) return chessAttacked(s, sq, by);
   return allMoves(s, by).some((m) => m.to === sq);
 }
 
@@ -360,7 +386,10 @@ export function isAttacked(s: GameState, sq: number, by: Color): boolean {
 /** Só o lance em si (sem esteira/spawn). Retorna novo estado. */
 export function makeMove(s0: GameState, m: Move | null): GameState {
   const s = clone(s0);
-  if (m) {
+  if (m && s.config.chess) {
+    chessMakeMove(s, m);
+    s.lastMove = { from: m.from, to: m.to };
+  } else if (m) {
     const p = s.board[m.from]!;
     const captured = s.board[m.to];
     let moved: Piece = p.moved ? p : { ...p, moved: true };
@@ -382,7 +411,7 @@ export function makeMove(s0: GameState, m: Move | null): GameState {
 
 /** Efeitos de fim de rodada (esteira e chegada de peças), em etapas para a UI animar. */
 export function endOfTurnSteps(s0: GameState): Step[] {
-  if (s0.winner || s0.ply === 0) return [];
+  if (s0.winner || s0.ply === 0 || s0.config.chess) return [];
   const afterBlack = s0.ply % 2 === 0;
   // a rodada que o lance das pretas fecha; o lance das brancas pertence a ela também
   const rd = Math.ceil(s0.ply / 2);
@@ -422,7 +451,8 @@ export function roundsUntil(s: GameState, every: number, offset: number): number
  * Próximo empurrão da esteira: em quantos lances (1 = logo depois do próximo lance) e que metade anda.
  * Vale para qualquer conveyorTiming (no 'split' as metades andam em lances diferentes).
  */
-export function nextConveyor(s: GameState): { moves: number; half: ConveyorHalf } {
+export function nextConveyor(s: GameState): { moves: number; half: ConveyorHalf } | null {
+  if (s.config.chess) return null;
   for (let k = 1; ; k++) {
     const ply = s.ply + k;
     const half = conveyorHalf(s.config, Math.ceil(ply / 2), ply % 2 === 0);

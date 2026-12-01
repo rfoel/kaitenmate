@@ -1,6 +1,7 @@
 // Notação para quem joga por texto (agentes de IA): casas como no xadrez (a1..h8, brancas embaixo),
 // lances como "e2e4", e o tabuleiro desenhado em texto. Puro, sem DOM.
 import { Color, GameState, Kind, Move, opponent, Piece, roundsUntil } from './game';
+import { parseSan } from './chess';
 
 const FILES = 'abcdefghijklmnopqrstuvwxyz';
 
@@ -21,18 +22,24 @@ export function parseSquare(s: GameState, name: string): number {
   return (n - rank) * n + c;
 }
 
-export const moveName = (s: GameState, m: Move | null) => (m ? `${squareName(s, m.from)}${squareName(s, m.to)}` : 'pass');
+/** "e2e4"; na promoção do xadrez, com a peça no fim ("e7e8q", como no UCI). */
+export const moveName = (s: GameState, m: Move | null) =>
+  m ? `${squareName(s, m.from)}${squareName(s, m.to)}${m.promo?.toLowerCase() ?? ''}` : 'pass';
 
-/** "e2e4", "e2-e4", "E2 E4" → lance. 'pass' → null. undefined = não entendi. */
+/**
+ * "e2e4", "e2-e4", "E2 E4", "e7e8q" → lance. 'pass' → null. undefined = não entendi.
+ * No xadrez, também SAN ("Nf3", "O-O", "exd8=Q+").
+ */
 export function parseMove(s: GameState, raw: unknown): Move | null | undefined {
   if (typeof raw !== 'string') return undefined;
-  const t = raw.trim().toLowerCase().replace(/[\s\-x:]/g, '');
+  const t = raw.trim().toLowerCase().replace(/[\s\-x:=]/g, '');
   if (t === 'pass') return null;
-  const m = /^([a-z]\d{1,2})([a-z]\d{1,2})$/.exec(t);
-  if (!m) return undefined;
+  const m = /^([a-z]\d{1,2})([a-z]\d{1,2})([qrbn])?$/.exec(t);
+  if (!m) return s.config.chess ? parseSan(s, raw.trim()) : undefined;
   const from = parseSquare(s, m[1]);
   const to = parseSquare(s, m[2]);
-  return from < 0 || to < 0 ? undefined : { from, to };
+  if (from < 0 || to < 0) return undefined;
+  return m[3] ? { from, to, promo: m[3].toUpperCase() as Kind } : { from, to };
 }
 
 /** Letra da peça: maiúscula = brancas, minúscula = pretas (como no FEN). */
@@ -66,7 +73,8 @@ export function boardText(s: GameState): string {
   rows.forEach((line, r) => {
     const rank = n - r;
     let note = '';
-    if (r === 0) note = 'black back row (black pieces arrive here) · belt ↓';
+    if (s.config.chess) note = '';
+    else if (r === 0) note = 'black back row (black pieces arrive here) · belt ↓';
     else if (r < half - 1) note = 'belt ↓ (toward the center)';
     else if (r === half - 1 || r === half) note = 'fixed tray (does not move)';
     else if (r === n - 1) note = 'white back row (white pieces arrive here) · belt ↑';

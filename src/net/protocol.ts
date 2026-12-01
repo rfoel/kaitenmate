@@ -5,7 +5,8 @@ import type { PackedMove } from '../engine/replay';
 /** session: token de login (guardado no navegador), enviado nas mensagens que precisam de conta. */
 export type ClientMsg =
   /** v: versão do jogo no navegador (se não bater com a do servidor, recebe 'outdated'). */
-  | { t: 'create'; v?: string; session?: string }
+  /** chess: sala de xadrez clássico. */
+  | { t: 'create'; v?: string; session?: string; chess?: boolean }
   /** token: lugar reservado deste navegador (para voltar após refresh/queda). session: conta (para o histórico). */
   | { t: 'join'; code: string; token?: string; v?: string; session?: string }
   | { t: 'move'; move: Move | null }
@@ -61,8 +62,8 @@ export type FeedbackContext = Record<string, string | number | boolean>;
 export type RobotLevel = 'easy' | 'medium' | 'hard' | 'mixed';
 /** agent: agente de IA (pela API/MCP) contra o robô. */
 export type GameKind = 'ranked' | 'friend' | 'robot' | 'agent';
-/** Como acabou: rei capturado, empate por limite de lances, oponente saiu ou sumiu; agente desistiu ou errou lances demais. */
-export type EndReason = 'king' | 'draw' | 'left' | 'away' | 'resign' | 'illegal' | 'abandoned';
+/** Como acabou: rei capturado, xeque-mate (xadrez), empate por limite de lances, oponente saiu ou sumiu; agente desistiu ou errou lances demais. */
+export type EndReason = 'king' | 'checkmate' | 'draw' | 'left' | 'away' | 'resign' | 'illegal' | 'abandoned';
 
 /** Quem jogou: conta (username), robô (nível), agente de IA (model + username do dono) ou convidado (vazio). */
 export interface PlayerInfo {

@@ -36,6 +36,7 @@
     "@aws-sdk/client-sesv2": "^3.1177.0",
     "@aws-sdk/lib-dynamodb": "^3.1176.0",
     "@kaitenmate/emails": "workspace:*",
+    "chess.js": "1.4.0",
     "three": "^0.187.0",
     "tsx": "^4.23.15",
     "ws": "^8.23.0"

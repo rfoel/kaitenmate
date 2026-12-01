@@ -4,7 +4,7 @@
 // Cada jogador tem um *token* secreto do seu lugar (guardado no navegador). A conexão pode
 // cair e voltar (refresh, internet, limite de 2h do API Gateway): com o token, a pessoa
 // reassume o mesmo lugar e recebe o estado atual. Só "Sair da sala" libera o lugar.
-import { Color, COMPETITIVE_CONFIG, Config, DEFAULT_CONFIG, endOfTurnSteps, GameState, makeMove, Move, newGame, opponent, Step } from '../engine/game';
+import { boardEnd, CHESS_CONFIG, Color, COMPETITIVE_CONFIG, Config, DEFAULT_CONFIG, endOfTurnSteps, GameState, makeMove, Move, newGame, opponent, Step } from '../engine/game';
 import { isLegal, pack, PackedMove, randomSeed } from '../engine/replay';
 import type { EndReason, Seat, ServerMsg } from './protocol';
 import { CLAIM_AFTER_MS } from './rating';
@@ -23,6 +23,8 @@ export interface Room {
   awaySince?: Partial<Record<Color, number>>;
   /** Contas de quem está jogando (salas com amigos; quem joga sem conta não aparece). */
   users?: Partial<Record<Color, RoomUser>>;
+  /** Sala de xadrez clássico (sem esteira); a revanche também. */
+  chess?: boolean;
   /** Partida atual gravada: seed inicial e lances (para salvar e dar replay). */
   seed0?: number;
   moves?: PackedMove[];
@@ -119,8 +121,8 @@ function startMsg(room: Room, c: Color, resumed = false): ServerMsg {
   return { t: 'start', code: room.code, color: c, state: forClient(room.state!), token: room.tokens[c]!, resumed, ranked };
 }
 
-export function createRoom(code: string, conn: string, token: string, user?: RoomUser): Result {
-  const room: Room = { code, players: { w: conn }, tokens: { w: token }, state: null, rematch: [], users: user ? { w: user } : {} };
+export function createRoom(code: string, conn: string, token: string, user?: RoomUser, chess = false): Result {
+  const room: Room = { code, players: { w: conn }, tokens: { w: token }, state: null, rematch: [], users: user ? { w: user } : {}, ...(chess && { chess }) };
   return { room, out: [{ to: conn, msg: { t: 'created', code, token } }] };
 }
 
@@ -141,7 +143,7 @@ export function createRankedRoom(
 
 function start(room: Room): Result {
   const seed = randomSeed();
-  const next: Room = { ...room, state: newGame(seed, room.ranked ? COMPETITIVE_CONFIG : DEFAULT_CONFIG), seed0: seed, moves: [], rematch: [] };
+  const next: Room = { ...room, state: newGame(seed, room.ranked ? COMPETITIVE_CONFIG : room.chess ? CHESS_CONFIG : DEFAULT_CONFIG), seed0: seed, moves: [], rematch: [] };
   return { room: next, out: COLORS.flatMap((c) => tell(next, c, startMsg(next, c))) };
 }
 
@@ -191,7 +193,7 @@ export function playMove(room: Room, conn: string, move: Move | null): Result {
     moves: [...(room.moves ?? []), pack(move)],
   };
   const msg: ServerMsg = { t: 'turn', after: forClient(after), steps: stepsForClient(steps) };
-  const finished = finish(next, after.winner, after.winner === 'draw' ? 'draw' : 'king');
+  const finished = finish(next, after.winner, boardEnd(after));
   return { room: next, out: COLORS.flatMap((p) => tell(next, p, msg)), finished };
 }
 

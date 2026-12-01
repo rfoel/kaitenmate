@@ -69,7 +69,7 @@ import {
 } from '../src/net/rooms';
 import { eloDelta, kFactor, ROBOT_RATING, START_RATING, validUsername } from '../src/net/rating';
 import { chooseMove, Difficulty, robotRandom } from '../src/engine/ai';
-import { Color, Config, configFor, GameState, rulesOf } from '../src/engine/game';
+import { boardEnd, Color, Config, configFor, GameState, GameStyle, rulesOf } from '../src/engine/game';
 import { pack, PackedMove, Ply, replay, replayable, RULES_VERSION } from '../src/engine/replay';
 import type { PegadaFeedback, Props } from './pegada';
 import { listLive, readLive } from './live';
@@ -585,7 +585,7 @@ export function createApp(b: Backend) {
    */
   async function saveRobotGame(conn: string, msg: RobotGameMsg, quiet = false) {
     if (msg.v !== VERSION) return; // outras regras: não dá para conferir
-    const style = msg.style === 'competitive' ? 'competitive' : 'random';
+    const style: GameStyle = msg.style === 'competitive' || msg.style === 'chess' ? msg.style : 'random';
     // a partida pode ter começado antes de uma mudança de regras (fica salva no navegador)
     const rules = msg.rules ?? RULES_VERSION;
     if (!Number.isInteger(rules) || !replayable(rules)) return;
@@ -621,7 +621,7 @@ export function createApp(b: Backend) {
         moves,
         players: { w: user?.username ? { username: user.username, ...(ratings ? { rating: ratings.w.before } : {}) } : {}, b: { robot: difficulty } },
         winner: end.winner,
-        reason: end.winner === 'draw' ? 'draw' : 'king',
+        reason: boardEnd(end),
         ratings,
       },
       { w: user?.id },
@@ -905,10 +905,10 @@ export function createApp(b: Backend) {
       case 'create': {
         await leave(conn);
         const user = await roomUser(msg.session);
-        const res = await newRoom((code) => createRoom(code, conn, randomUUID(), user));
+        const res = await newRoom((code) => createRoom(code, conn, randomUUID(), user, msg.chess === true));
         if (!res?.room) return fail(conn, 'create-failed');
         await setRoomOf(conn, res.room.code);
-        track(conn, 'sala_criada', { sala: salaId(res.room.code), com_conta: !!user });
+        track(conn, 'sala_criada', { sala: salaId(res.room.code), com_conta: !!user, estilo: msg.chess === true ? 'chess' : undefined });
         return deliver(res.out);
       }
       case 'join': {
