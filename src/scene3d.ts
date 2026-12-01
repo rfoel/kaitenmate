@@ -330,7 +330,9 @@ function layPiece(root: THREE.Object3D, flat: boolean, side: 1 | -1) {
 // ---------- utilidades ----------
 /** Vão entre cada esteira e a plataforma fixa do meio. */
 const GAP = 0.3; // grande o bastante para a esteira dar a volta no tambor sem encostar na bandeja
-const rowZ = (r: number) => r - (N - 1) / 2 + (r < N / 2 - 1 ? -GAP : r > N / 2 ? GAP : 0);
+/** Vão em uso: o das esteiras, ou 0 no tabuleiro de xadrez clássico (casas todas juntas). */
+let gap = GAP;
+const rowZ = (r: number) => r - (N - 1) / 2 + (r < N / 2 - 1 ? -gap : r > N / 2 ? gap : 0);
 const sqPos = (i: number) => new THREE.Vector3((i % N) - (N - 1) / 2, 0, rowZ(Math.floor(i / N)));
 // Esteira: cada metade é um laço de placas (uma placa = uma fileira) que dá a volta em dois tambores.
 const BELT_ROWS = N / 2 - 1; // fileiras visíveis por esteira
@@ -441,6 +443,10 @@ export class Board3D {
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
   private belts: Belt[] = [];
+  /** O tabuleiro do Kaitenmate (bloco, bandeja, esteiras) e o de xadrez clássico: um aparece de cada vez. */
+  private kaitenBoard = new THREE.Group();
+  private chessBoard = new THREE.Group();
+  private chess = false;
   private overlays!: { selected: THREE.Mesh; last: THREE.Mesh[]; hover: THREE.Mesh };
   private pieces = new Map<number, PieceObj>();
   private tweens: Tween[] = [];
@@ -585,6 +591,8 @@ export class Board3D {
     table.position.y = TABLE_Y - 0.2;
     table.receiveShadow = true;
     this.scene.add(table);
+    // tudo o que é montado daqui até o fim (inclusive as esteiras) vai para o grupo do tabuleiro do Kaitenmate
+    const before = new Set(this.scene.children);
 
     // plataforma central fixa (as duas linhas do meio)
     // bloco de madeira que levanta o tabuleiro todo (esteiras apoiadas em cima)
@@ -646,6 +654,77 @@ export class Board3D {
     const half = N / 2;
     this.buildBelt(1, -half - GAP, -1 - GAP);
     this.buildBelt(-1, half + GAP, 1 + GAP);
+    for (const o of [...this.scene.children]) if (!before.has(o)) this.kaitenBoard.add(o);
+    this.scene.add(this.kaitenBoard);
+    this.buildChessBoard();
+  }
+
+  /**
+   * Tabuleiro do xadrez clássico: o mesmo bloco de madeira e a mesma laca vermelha, mas com as 64 casas de
+   * cerâmica juntas (sem esteiras e sem vão). Começa escondido (setChess).
+   */
+  private buildChessBoard() {
+    const g = this.chessBoard;
+    const wood = toon(PAL.counter);
+    const lacquer = toon(PAL.lacquer, 0.3);
+    const plinthH = PLINTH_TOP - TABLE_Y;
+    const plinth = part(new RoundedBoxGeometry(8.7, plinthH, 8.7, 4, 0.12), wood);
+    plinth.position.y = TABLE_Y + plinthH / 2;
+    outlineAll(plinth, PROP_OUTLINE);
+    g.add(plinth);
+    const baseH = -0.24 - PLINTH_TOP;
+    const base = part(new RoundedBoxGeometry(8.4, baseH, 8.4, 4, 0.04), lacquer);
+    base.position.y = PLINTH_TOP + baseH / 2;
+    outlineAll(base, PROP_OUTLINE);
+    g.add(base);
+    // borda de laca em volta das casas, com os pinos dourados nos cantos
+    const rimTop = 0.07, E = 4.07;
+    for (const z of [-E, E]) {
+      const rail = part(new RoundedBoxGeometry(8.28, rimTop + 0.3, 0.14, 3, 0.03), lacquer);
+      rail.position.set(0, (rimTop - 0.3) / 2, z);
+      outlineAll(rail, PROP_OUTLINE);
+      g.add(rail);
+    }
+    for (const x of [-E, E]) {
+      const rail = part(new RoundedBoxGeometry(0.14, rimTop + 0.3, 8.28, 3, 0.03), lacquer);
+      rail.position.set(x, (rimTop - 0.3) / 2, 0);
+      outlineAll(rail, PROP_OUTLINE);
+      g.add(rail);
+    }
+    const capMat = toon(0xd9b45a, 0.6);
+    for (const x of [-E, E]) {
+      for (const z of [-E, E]) {
+        const cap = part(new THREE.CylinderGeometry(0.09, 0.1, 0.06, 20), capMat);
+        cap.position.set(x, rimTop + 0.02, z);
+        g.add(cap);
+      }
+    }
+    const ceramic = (color: number) => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness: 0.4 });
+      m.userData.base = color;
+      return m;
+    };
+    const ivory = ceramic(PAL.midLight), black = ceramic(PAL.midDark);
+    const tileGeom = new RoundedBoxGeometry(0.95, 0.24, 0.95, 3, 0.06);
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const tile = new THREE.Mesh(tileGeom, (r + c) % 2 ? black : ivory);
+        tile.position.set(c - (N - 1) / 2, -0.12, r - (N - 1) / 2);
+        tile.receiveShadow = true;
+        g.add(tile);
+      }
+    }
+    g.visible = false;
+    this.scene.add(g);
+  }
+
+  /** Troca para o tabuleiro de xadrez clássico (ou volta para o das esteiras). Depois, sincronize com 'reset'. */
+  setChess(on: boolean) {
+    if (on === this.chess) return;
+    this.chess = on;
+    gap = on ? 0 : GAP;
+    this.kaitenBoard.visible = !on;
+    this.chessBoard.visible = on;
   }
 
   private buildBelt(dir: 1 | -1, zOuter: number, zInner: number) {
@@ -989,8 +1068,8 @@ export class Board3D {
     if (!this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return -1;
     // desfaz o vão das esteiras antes de achar a fileira
     let z = hit.z;
-    if (z < -1 - GAP / 2) z += GAP;
-    else if (z > 1 + GAP / 2) z -= GAP;
+    if (z < -1 - gap / 2) z += gap;
+    else if (z > 1 + gap / 2) z -= gap;
     const c = Math.round(hit.x + (N - 1) / 2), r = Math.round(z + (N - 1) / 2);
     return c >= 0 && c < N && r >= 0 && r < N ? r * N + c : -1;
   }
@@ -1011,6 +1090,11 @@ export class Board3D {
   // ---------- API pública ----------
 
   sync(s: GameState, mode: SyncMode, spawned: number[] = []) {
+    // mudou de tabuleiro (xadrez ⇄ Kaitenmate) sem reset: as casas mudaram de lugar, então reposiciona tudo
+    if (!!s.config.chess !== this.chess) {
+      this.setChess(!!s.config.chess);
+      mode = 'reset';
+    }
     const now = performance.now();
     const alive = new Set<number>();
     s.board.forEach((p, sq) => {

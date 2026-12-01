@@ -911,6 +911,7 @@ function resetBoard(s: GameState, color: Color) {
   prevQueues = {};
   board.setSpectator(false);
   board.setOrbit(false);
+  board.setChess(!!s.config.chess);
   board.setPerspective(color);
   board.clear();
   hideModal();

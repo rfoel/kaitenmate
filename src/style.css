@@ -106,6 +106,9 @@ button { font-family: inherit; }
 }
 .pill:hover { color: var(--ink); }
 .pill.active { background: var(--paper); color: var(--ink); box-shadow: 0 2px 0 var(--line-dark); }
+/* três estilos (Aleatório, Competitivo, Xadrez) dividem a largura do card sem cortar o último */
+#style { gap: 2px; }
+#style .pill { flex: 1 1 auto; min-width: 0; padding: 7px 5px; font-size: 14px; white-space: nowrap; }
 
 /* ---------- palco 3D ---------- */
 

@@ -27,6 +27,24 @@ export const NEXT = 'next';
 /** Todas as entradas, incluindo a NEXT (para os scripts). */
 export const ENTRIES: Release[] = [
   {
+    version: NEXT,
+    date: '',
+    en: {
+      title: 'A real chess board',
+      changes: [
+        'Chess games are now played on their own board: 64 squares side by side, with no conveyor belts.',
+        'Fixed the style buttons in the New game card: Chess no longer spills out of the box.',
+      ],
+    },
+    pt: {
+      title: 'Um tabuleiro de xadrez de verdade',
+      changes: [
+        'As partidas de xadrez agora têm o seu próprio tabuleiro: 64 casas juntas, sem esteiras.',
+        'Corrigidos os botões de estilo no card Novo jogo: o Xadrez não sai mais para fora da caixa.',
+      ],
+    },
+  },
+  {
     version: '0.22.0',
     date: '2026-12-01',
     en: {
