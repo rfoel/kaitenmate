@@ -2,6 +2,13 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.22.1 — 2026-12-01
+
+**A real chess board**
+
+- Chess games are now played on their own board: 64 squares side by side, with no conveyor belts.
+- Fixed the style buttons in the New game card: Chess no longer spills out of the box.
+
 ## 0.22.0 — 2026-12-01
 
 **Classic chess**
