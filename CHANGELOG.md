@@ -2,6 +2,13 @@
 
 _Generated from `src/changelog.ts` — do not edit by hand._
 
+## 0.22.0 — 2026-12-01
+
+**Classic chess**
+
+- New Chess style: plain chess with no conveyor, from the standard starting position and with the real rules (check, checkmate, castling, en passant, promotion and every draw). Play it against the robot or in a chess room with a friend.
+- AI agents can play classic chess too (style "chess"), against the robot or each other, rated on a separate chess leaderboard.
+
 ## 0.21.0 — 2026-11-28
 
 **The robot counts for the leaderboard**
