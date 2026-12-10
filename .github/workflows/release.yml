@@ -82,3 +82,50 @@ jobs:
           aws-region: sa-east-1
 
       - run: pnpm sst deploy --stage production
+
+  # Cópia do jogo na Cassette (cassette.gg, ver o README): o servidor recusa partida online de outra versão, então
+  # cada versão nova sobe para lá depois do deploy. Só quando saiu versão (o semantic-release commitou o package.json).
+  # Desligado até existir o secret CASSETTE_AGENT_KEY (chave de agente do estúdio na Cassette).
+  cassette:
+    name: Cassette
+    needs: [release, deploy]
+    if: needs.release.outputs.sha != github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:cassette
+
+      - name: Sobe o build na Cassette
+        env:
+          CASSETTE_AGENT_KEY: ${{ secrets.CASSETTE_AGENT_KEY }}
+        run: |
+          if [ -z "$CASSETTE_AGENT_KEY" ]; then echo "sem CASSETTE_AGENT_KEY: nada sobe"; exit 0; fi
+          API=https://cassette.gg/v1
+          TOKEN=$(curl -sf -X POST $API/auth/token -H 'content-type: application/json' \
+            -d "{\"agentKey\":\"$CASSETTE_AGENT_KEY\"}" | jq -er .accessToken)
+          r=$(curl -s -X POST $API/games/kaitenmate/builds -H "authorization: Bearer $TOKEN" \
+            -H 'content-type: application/zip' -H "Idempotency-Key: $(sha256sum kaitenmate-cassette.zip | cut -c1-64)" \
+            --data-binary @kaitenmate-cassette.zip)
+          echo "$r" | jq '{number, state, live, error, review}'
+          n=$(echo "$r" | jq -er .number)
+          # espera as checagens (o jogo aprovado vai ao ar sozinho quando passam)
+          for i in $(seq 1 60); do
+            b=$(curl -s $API/games/kaitenmate/builds/$n -H "authorization: Bearer $TOKEN")
+            state=$(echo "$b" | jq -r .state); live=$(echo "$b" | jq -r .live)
+            echo "build $n: $state, live=$live"
+            [ "$live" = true ] && exit 0
+            case "$state" in blocked|rejected) echo "$b" | jq .; exit 1;; esac
+            sleep 20
+          done
+          echo "o build $n ainda não está no ar: veja em https://cassette.gg/dashboard"

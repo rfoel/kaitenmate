@@ -111,8 +111,9 @@ pnpm build:cassette  # gera kaitenmate-cassette.zip (caminhos relativos, script 
 ```
 
 A ficha da loja fica em `cassette/metadata.json`, e as imagens em `cassette/media/` (vão no zip). O servidor recusa
-partidas online de uma versão diferente da dele: a cada versão nova, o zip precisa subir de novo para
-`POST https://cassette.gg/v1/games/kaitenmate/builds`, com um token do estúdio. O passo a passo está em
+partidas online de uma versão diferente da dele, então o job `cassette` do Release sobe o zip a cada versão nova,
+depois do deploy (`POST https://cassette.gg/v1/games/kaitenmate/builds`, com a chave de agente do estúdio no secret
+`CASSETTE_AGENT_KEY`; a chave vale 180 dias desde o último uso). O passo a passo está em
 https://cassette.gg/agents/guide.md.
 
 ## Estrutura
