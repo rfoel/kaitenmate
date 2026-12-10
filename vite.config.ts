@@ -1,4 +1,6 @@
-import { defineConfig } from 'vite';
+import { rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, type Plugin } from 'vite';
 import { AGENT_GUIDE, LLMS_TXT, NOT_THE_WEBSOCKET } from './server/agent-guide';
 import { blogFiles, loadPosts, renderSitemap } from './blog/site';
 import { ENTRIES } from './src/changelog';
@@ -11,8 +13,50 @@ const SITE_URL = (process.env.SITE_URL ?? '').replace(/\/$/, '');
 // gerado a partir de server/agent-guide.ts para não desatualizar.
 const AGENT_FILES: Record<string, string> = { '/llms.txt': LLMS_TXT, '/llms-full.txt': AGENT_GUIDE };
 
-export default defineConfig({
+/**
+ * Build da Cassette (cassette.gg, `pnpm build:cassette`, sai em dist-cassette e vira kaitenmate-cassette.zip): o jogo
+ * roda num frame deles, sem origem e em caminho próprio por build. Por isso caminhos relativos, o script deles primeiro
+ * no <head>, o jogo começando depois de Cassette.ready (src/cassette.ts), o worker do robô embutido
+ * (src/ai-worker.cassette.ts) e sem as tags do site (canonical, manifest, prévia, llms.txt, blog).
+ */
+function cassette(): Plugin {
+  let outDir = '';
+  return {
+    name: 'kaitenmate-cassette',
+    configResolved(c) {
+      outDir = c.build.outDir;
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) =>
+        html
+          .replace('<head>', '<head>\n    <script src="https://cassette.gg/sdk/v2-shim.js"></script>')
+          // o localStorage só vale depois de Cassette.ready: o tema salvo entra pelo main.ts
+          .replace(/var tp = localStorage\.getItem\('kaitenmate:theme'\) \|\| 'auto';/, "var tp = 'auto';")
+          .replace(/\s*<link rel="(canonical|apple-touch-icon|manifest|alternate)"[^>]*>/g, '')
+          .replace(/\s*<meta (property="og:|name="twitter:)[^>]*>/g, '')
+          .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
+          .replace('src="/src/main.ts"', 'src="/src/cassette.ts"')
+          .replace('href="/src/style.css"', 'href="./src/style.css"')
+          .replaceAll(/"\/(favicon\.svg|favicon-32\.png)"/g, '"./$1"'),
+    },
+    closeBundle() {
+      for (const f of ['llms.txt', 'llms-full.txt', 'blog', 'sitemap.xml', 'robots.txt', 'og-image.png', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'privacidade.html', 'privacy.html'])
+        rmSync(`${outDir}/${f}`, { recursive: true, force: true });
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => ({
+  ...(mode === 'cassette'
+    ? {
+        base: './',
+        build: { outDir: 'dist-cassette' },
+        resolve: { alias: [{ find: /^\.\/ai-worker$/, replacement: fileURLToPath(new URL('./src/ai-worker.cassette.ts', import.meta.url)) }] },
+      }
+    : {}),
   plugins: [
+    ...(mode === 'cassette' ? [cassette()] : []),
     {
       name: 'site-url',
       transformIndexHtml: (html) => html.replaceAll('%SITE_URL%', SITE_URL).replaceAll('%AGENT_NOTE%', NOT_THE_WEBSOCKET),
@@ -66,4 +110,4 @@ export default defineConfig({
     // em desenvolvimento o servidor online roda à parte (pnpm dev sobe os dois)
     proxy: { '/ws': { target: 'ws://localhost:8787', ws: true } },
   },
-});
+}));

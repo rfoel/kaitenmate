@@ -9,6 +9,7 @@
     "start": "tsx server/index.ts",
     "preview": "vite preview",
     "build:web": "vite build",
+    "build:cassette": "vite build --mode cassette && cp -R cassette/media dist-cassette/ && cp cassette/cassette.json dist-cassette/ && cd dist-cassette && rm -f ../kaitenmate-cassette.zip && zip -qr ../kaitenmate-cassette.zip .",
     "deploy": "sst deploy --stage production",
     "changelog": "tsx scripts/changelog.ts",
     "emails": "pnpm --filter @kaitenmate/emails dev",

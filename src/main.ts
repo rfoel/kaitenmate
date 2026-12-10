@@ -22,7 +22,7 @@ import {
   styleOf,
 } from './engine/game';
 import type { Difficulty } from './engine/ai';
-import AiWorker from './ai.worker?worker';
+import AiWorker from './ai-worker';
 import { Board3D, SyncMode } from './scene3d';
 import { audio } from './audio';
 import { OnlineClient } from './net/client';
@@ -201,6 +201,9 @@ function uploadRobotGame() {
 /** Fila de animações vindas do servidor (para não atropelar uma na outra). */
 let playback: Promise<void> = Promise.resolve();
 
+/** Build da Cassette (cassette.gg, `pnpm build:cassette`): o jogo roda num frame sem origem, então os links que saem
+ * do jogo (sala, replay, guia dos agentes) apontam para o site */
+const SITE = import.meta.env.MODE === 'cassette' ? 'https://kaitenmate.com' : location.origin;
 const worker = new AiWorker();
 const board = new Board3D($('stage'), onSquare);
 board.onSound = (name) => audio.play(name);
@@ -396,7 +399,7 @@ $('btn-again').addEventListener('click', () => {
 $('btn-copy-replay').addEventListener('click', async () => {
   if (!lastSavedId) return;
   track('link_replay_copiado');
-  const url = `${location.origin}${location.pathname}?replay=${encodeURIComponent(lastSavedId)}`;
+  const url = `${SITE}/?replay=${encodeURIComponent(lastSavedId)}`;
   const b = $('btn-copy-replay');
   try {
     await navigator.clipboard.writeText(url);
@@ -438,7 +441,7 @@ $<HTMLInputElement>('input-code').addEventListener('keydown', (e) => {
 });
 $('btn-copy').addEventListener('click', async () => {
   track('link_sala_copiado');
-  const url = `${location.origin}${location.pathname}?room=${roomCode}`;
+  const url = `${SITE}/?room=${roomCode}`;
   try {
     await navigator.clipboard.writeText(url);
     $('btn-copy').textContent = t().linkCopied;
@@ -1395,7 +1398,7 @@ $('btn-prof-agents').addEventListener('click', () => {
 
 const AGENT_API = import.meta.env.DEV ? 'http://localhost:8787' : 'https://api.kaitenmate.com';
 // porta de entrada dos agentes (llms.txt, gerado no build a partir de server/agent-guide.ts)
-const AGENT_GUIDE_URL = `${location.origin}/llms.txt`;
+const AGENT_GUIDE_URL = `${SITE}/llms.txt`;
 const agentPrompt = () => t().agentPrompt(AGENT_GUIDE_URL, newAgentKey);
 let agentKeys: AgentKeyInfo[] | null = null;
 /** Chave recém-criada (só aparece uma vez). */
@@ -2146,7 +2149,7 @@ function downloadTimeline() {
     about:
       'Kaitenmate replay timeline: t_ms = when each move started animating, in ms since play was pressed; ' +
       'end_t_ms = when the winner banner appeared. Pieces: K Q R B N P.',
-    replay_url: `${location.origin}/?replay=${encodeURIComponent(rp.game.id)}`,
+    replay_url: `${SITE}/?replay=${encodeURIComponent(rp.game.id)}`,
     speed_ms: replayPauseMs,
     players: { white: name('w'), black: name('b') },
     winner: rp.game.winner === 'draw' ? 'draw' : name(rp.game.winner),
@@ -2190,7 +2193,7 @@ document.addEventListener('keydown', (e) => {
 $('rp-copy').addEventListener('click', async () => {
   if (!replaying) return;
   track('link_replay_copiado', { ao_vivo: liveNow(replaying) });
-  const url = `${location.origin}${location.pathname}?${liveNow(replaying) ? 'live' : 'replay'}=${encodeURIComponent(replaying.game.id)}`;
+  const url = `${SITE}/?${liveNow(replaying) ? 'live' : 'replay'}=${encodeURIComponent(replaying.game.id)}`;
   try {
     await navigator.clipboard.writeText(url);
     $('rp-copy').textContent = t().linkCopied;
@@ -2329,7 +2332,7 @@ const pegadaWindow = window as unknown as { pegadaFeedback?: PegadaWidget };
 
 /** Onde a pessoa estava quando mandou (ajuda a reproduzir bugs); vai junto de cada envio. */
 function feedbackContext(): FeedbackContext {
-  const gameLink = (id: string) => `${location.origin}/?replay=${encodeURIComponent(id)}`;
+  const gameLink = (id: string) => `${SITE}/?replay=${encodeURIComponent(id)}`;
   const ctx: FeedbackContext = {
     v: VERSION,
     user: profile?.username ? `@${profile.username}` : profile ? 'conta sem username' : 'convidado',

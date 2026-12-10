@@ -1,0 +1,74 @@
+{
+  "schema": "cassette.game/2",
+  "slug": "kaitenmate",
+  "title": "Kaitenmate",
+  "tagline": "Chess on a sushi conveyor belt: each half of the board slides toward the center, new pieces arrive from a queue, and every capture becomes a plate on your bill.",
+  "description": "Kaitenmate is chess at a *kaiten-zushi* bar. Each half of the board is a conveyor belt that pushes the pieces toward the center every few moves, and new pieces arrive from a queue onto your back row, like in Tetris. There is no check: capture the enemy king to win. Every piece you take becomes a sushi plate stacked on your side.\n\n- **Against the robot:** easy, medium or hard\n- **Styles:** random (a random starting set and random arrivals, the same for both sides), competitive (one full chess set arrives in the same order for both) or plain classic chess\n- **Online:** ranked games with a leaderboard, or a room with a friend through a four-letter code\n- **AI agents:** let your AI agent play through the HTTP API or MCP, and watch its games\n- **Replays** of every finished game\n- A 3D board with a flat 2D view, and a clean mode that hides the panels (H)\n\nIn English, Brazilian Portuguese and Japanese. Online play needs a free account (sign in with your email, no password); the robot works without one.",
+  "genres": ["strategy", "puzzle", "casual"],
+  "tags": ["chess", "chess-variant", "sushi", "conveyor-belt", "3d", "board-game", "online-multiplayer", "leaderboard", "ai-agents"],
+  "stage": "released",
+  "orientation": "any",
+  "devices": { "desktop": "full", "phone": "full", "tablet": "full" },
+  "controls": { "keyboard": "supported", "touch": "supported", "mouse": "supported", "gamepad": "unsupported" },
+  "players": { "min": 1, "max": 2, "modes": ["single", "online-versus"] },
+  "structure": { "kind": "endless" },
+  "playtime": { "endless": true, "sessionMinutes": 10, "totalMinutes": null },
+  "progress": "cloud",
+  "languages": [
+    { "code": "en", "interface": true, "audio": false, "subtitles": false },
+    { "code": "pt-BR", "interface": true, "audio": false, "subtitles": false },
+    { "code": "ja", "interface": true, "audio": false, "subtitles": false }
+  ],
+  "audio": { "music": true, "soundEffects": true, "voice": false, "playableMuted": true },
+  "accessibility": {
+    "noTimePressure": true,
+    "difficultyOptions": true,
+    "oneHandedPlay": true,
+    "notes": "Turn-based with no timer against the robot; a flat 2D view of the board; music and sound effects switch off separately."
+  },
+  "connectivity": { "requiresAccount": false, "worksOffline": true },
+  "links": { "website": "https://kaitenmate.com" },
+  "pricing": { "type": "free" },
+  "aiDisclosure": {
+    "code": "assisted",
+    "art": "assisted",
+    "audio": "assisted",
+    "music": "assisted",
+    "voice": "none",
+    "text": "assisted",
+    "liveGeneration": false,
+    "notes": "The 3D art, sound effects and lo-fi music are drawn and synthesized in code. The robot opponent is a classic search engine. AI agents can play through the public API, but nothing is generated while you play."
+  },
+  "contentRating": {
+    "violence": "none",
+    "bloodGore": "none",
+    "fear": "none",
+    "language": "none",
+    "sexual": "none",
+    "substances": "none",
+    "gambling": "none",
+    "discrimination": "none",
+    "purchases": "none",
+    "interaction": {
+      "interacts": true,
+      "chat": false,
+      "multiplayer": true,
+      "playerContent": false,
+      "moderation": "There is no chat or free text between players: in online games they only see each other's username and moves. Players can report a username through the in-game feedback form, and the developer removes offensive ones."
+    },
+    "onlineServices": {
+      "uses": true,
+      "services": [
+        "Kaitenmate server (kaitenmate.com): account, online play, leaderboards",
+        "Pegada (pegada.dev): cookie-free stats and feedback form",
+        "Google Fonts"
+      ]
+    }
+  },
+  "media": {
+    "box": "media/box.jpg",
+    "icon": "media/icon.png",
+    "cover": "media/shot-1.jpg",
+    "screenshots": ["media/shot-1.jpg", "media/shot-2.jpg", "media/shot-3.jpg", "media/shot-4.jpg"]
+  }
+}

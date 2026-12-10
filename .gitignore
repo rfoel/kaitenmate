@@ -5,3 +5,5 @@ dist
 
 # respostas das partidas do scripts/agent-match.ts
 agent-match-*.jsonl
+dist-cassette
+kaitenmate-cassette.zip

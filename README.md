@@ -98,6 +98,23 @@ Funciona em qualquer hospedagem que rode Node e aceite WebSocket (Render, Railwa
 Salas, contas e ranking ficam na memória do servidor: reiniciar apaga tudo. Esse servidor não manda
 email (o código de login só aparece no log), então o login e o ranking são para a versão na AWS.
 
+## Cassette (cassette.gg)
+
+O jogo também está na Cassette, em https://cassette.gg/g/kaitenmate. Lá ele roda num frame sem origem (`null`), com o
+`localStorage` da Cassette, que só fica pronto depois de `Cassette.ready`. Por isso o build tem uma entrada própria
+(`src/cassette.ts`), que espera o `Cassette.ready`, manda os links de fora pelo `openExternal` da Cassette e só
+depois carrega o `main.ts`. O worker do robô vai embutido no JS (`src/ai-worker.cassette.ts`), porque o `Worker` do
+frame não busca o arquivo do worker. O online usa o mesmo WebSocket do site (`.env.cassette`).
+
+```bash
+pnpm build:cassette  # gera kaitenmate-cassette.zip (caminhos relativos, script da Cassette, worker embutido)
+```
+
+A ficha da loja fica em `cassette/metadata.json`, e as imagens em `cassette/media/` (vão no zip). O servidor recusa
+partidas online de uma versão diferente da dele: a cada versão nova, o zip precisa subir de novo para
+`POST https://cassette.gg/v1/games/kaitenmate/builds`, com um token do estúdio. O passo a passo está em
+https://cassette.gg/agents/guide.md.
+
 ## Estrutura
 
 - `src/engine/game.ts` — regras puras (esteira, fila, lances). `DEFAULT_CONFIG` controla ritmo e pesos das peças.
