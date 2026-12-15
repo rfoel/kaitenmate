@@ -32,6 +32,12 @@ export default $config({
       // ranking: só os usuários com lb = "LB" (já jogaram ranqueada), ordenados pela nota
       globalIndexes: { Leaderboard: { hashKey: 'lb', rangeKey: 'rating' } },
       ttl: 'expiresAt',
+      // Teto de vazão contra abuso (o pico real é ~1 leitura e ~1 escrita por segundo): passou, a chamada falha em vez de cobrar
+      transform: {
+        table: (args) => {
+          args.onDemandThroughput = { maxReadRequestUnits: 500, maxWriteRequestUnits: 200 };
+        },
+      },
     });
 
     // o domínio é verificado no SES uma vez (produção); outros stages reaproveitam a mesma identidade
@@ -43,6 +49,12 @@ export default $config({
 
     const socket = new sst.aws.ApiGatewayWebSocket('Socket', {
       domain: isProd ? `ws.${DOMAIN}` : undefined,
+      // Limite de mensagens para todos os jogadores juntos, contra abuso: o pico real é bem menos de 1 por segundo
+      transform: {
+        stage: (args) => {
+          args.defaultRouteSettings = { throttlingRateLimit: 50, throttlingBurstLimit: 100 };
+        },
+      },
     });
     // no fim de uma partida valendo nota contra o robô, o servidor refaz as jogadas dele (o difícil pesa):
     // 1 vCPU inteira (1769 MB) e folga no tempo
@@ -51,6 +63,8 @@ export default $config({
       runtime: 'nodejs22.x' as const,
       memory: '1769 MB' as const,
       timeout: '30 seconds' as const,
+      // No máximo 30 execuções ao mesmo tempo por rota (o pico real é 2): segura o custo se alguém martelar o socket
+      concurrency: { reserved: 30 },
       link: [table, socket, email, pegadaKey],
       // permissão para responder aos jogadores conectados
       permissions: [
@@ -78,12 +92,21 @@ export default $config({
         exposeHeaders: ['www-authenticate', 'mcp-session-id'],
         maxAge: '1 day',
       },
+      // Limite de requisições para todos os agentes juntos (não por IP), contra abuso. O pico real foi 570 num
+      // minuto (~10 por segundo), então a folga é maior que a dos outros projetos
+      transform: {
+        stage: (args) => {
+          args.defaultRouteSettings = { throttlingRateLimit: 100, throttlingBurstLimit: 200 };
+        },
+      },
     });
     api.route('$default', {
       handler: 'server/api.handler',
       runtime: 'nodejs22.x',
       memory: '1769 MB',
       timeout: '30 seconds',
+      // No máximo 100 execuções ao mesmo tempo (o pico real é 21): segura o custo se alguém martelar a API
+      concurrency: { reserved: 100 },
       link: [table, email, pegadaKey],
     });
 
