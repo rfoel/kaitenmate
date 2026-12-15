@@ -1,10 +1,12 @@
 // semantic-release (Release workflow, a cada push na main): o número da versão vem dos commits
 // (feat: → 0.x+1.0, fix: → 0.x.y+1, BREAKING CHANGE → 1.0.0; chore:, refactor:, docs:… não lançam).
 // O texto da versão vem da entrada NEXT de src/changelog.ts (scripts/changelog.ts): sem ela, não lança.
+// fix(deps): (atualização de dependência) não lança versão nem pede changelog: não muda nada para quem joga,
+// e vai para produção no deploy de qualquer push.
 export default {
   branches: ['main'],
   plugins: [
-    '@semantic-release/commit-analyzer',
+    ['@semantic-release/commit-analyzer', { releaseRules: [{ scope: 'deps', release: false }] }],
     [
       '@semantic-release/exec',
       {
